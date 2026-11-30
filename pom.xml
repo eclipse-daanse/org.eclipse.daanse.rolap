@@ -73,6 +73,7 @@
   <modules>
     <module>core</module>
     <module>aggmatch</module>
+    <module>connector</module>
     <!--
       cwm.supplier is written but not buildable: it compiles against
       org.eclipse.daanse.olap.cwm.spi, which does not exist in any repository yet.
