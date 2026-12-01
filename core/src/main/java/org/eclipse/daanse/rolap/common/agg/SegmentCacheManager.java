@@ -401,6 +401,16 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
   }
 
   /**
+   * The store operations on {@code header}'s segment still in flight, as one future that completes when the last of
+   * them has run (failures absorbed); {@code null} when none is. A loaded segment's header reaches the index before its
+   * body reaches the stores ({@link SegmentLoadSucceededEvent} queues the put), so a reader that finds the header and
+   * misses the body waits for these before it takes the body for gone.
+   */
+  public CompletableFuture<?> storeOpsInFlight( SegmentHeader header ) {
+    return storeOps.inFlight( header.getUniqueID() );
+  }
+
+  /**
    * Sequences an operation under BOTH segment ids: a rename reads under
    * the old id and writes under the new, so follow-ups on either id must
    * run after it. See {@link SequencedStoreOps} for the ordering rules.

@@ -111,6 +111,15 @@ final class SequencedStoreOps {
         }
     }
 
+    /**
+     * The last operation under {@code id} that has not run to its end, its failure absorbed: once it completes, every
+     * operation submitted under the id before this call has run. {@code null} when none is in flight.
+     */
+    CompletableFuture<?> inFlight(ByteString id) {
+        final CompletableFuture<?> tail = chains.get(id);
+        return tail == null ? null : tail.exceptionally(e -> null);
+    }
+
     /** Replaces the id's chain tail with {@code next}; returns the previous tail, failure-absorbed. */
     private CompletableFuture<?> claimSlot(ByteString id, CompletableFuture<?> next) {
         final CompletableFuture<?>[] prev = new CompletableFuture<?>[1];

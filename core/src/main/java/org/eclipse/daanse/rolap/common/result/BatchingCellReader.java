@@ -391,7 +391,7 @@ public class BatchingCellReader implements CellReader {
             // thread-local cache. Note that this step can't be done by the
             // cacheMgr -- it's our cache.
             for (SegmentHeader header : response.cacheSegments) {
-                final SegmentBody body = cacheMgr.compositeCache.get(header);
+                final SegmentBody body = storedBody(header);
                 if (body == null) {
                     // REVIEW: This is an async call. It will return before the
                     // index is informed that this header is there,
@@ -646,7 +646,7 @@ public class BatchingCellReader implements CellReader {
         if (body != null) {
             return body;
         }
-        body = cacheMgr.compositeCache.get(header);
+        body = storedBody(header);
         if (body == null) {
             if (cube.getStar() != null) {
                 cacheMgr.remove(cube.getStar(), header);
@@ -655,6 +655,26 @@ public class BatchingCellReader implements CellReader {
         }
         headerBodies.put(header, body);
         return body;
+    }
+
+    /**
+     * The body the stores hold for {@code header}. A loaded segment's header is in the index before its body is in the
+     * stores: the load publishes the header, which releases the queries waiting for it, and queues the put of the body
+     * (SegmentCacheManager.SegmentLoadSucceededEvent). A request right after it -- a rollup of the segment just loaded
+     * -- that misses the body waits for the store operations on the segment still in flight and asks again; only a body
+     * missing then is gone (the collector took it, or a flush removed it), and the caller forgets its header.
+     */
+    private SegmentBody storedBody(SegmentHeader header) {
+        final SegmentBody body = cacheMgr.compositeCache.get(header);
+        if (body != null) {
+            return body;
+        }
+        final Future<?> inFlight = cacheMgr.storeOpsInFlight(header);
+        if (inFlight == null) {
+            return null;
+        }
+        awaitSegmentFuture(inFlight, "Waiting for a segment's body to reach the store");
+        return cacheMgr.compositeCache.get(header);
     }
 
     /**
