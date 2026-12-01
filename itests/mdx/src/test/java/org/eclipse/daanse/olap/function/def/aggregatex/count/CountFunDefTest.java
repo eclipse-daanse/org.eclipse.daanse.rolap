@@ -85,11 +85,7 @@ class CountFunDefTest {
 
     /**
      * Tests that the 'null' value is regarded as empty, even if the underlying cell has fact table rows.
-     *
-     * <p>For a fuller test case, see
-
      */
-    // {@link mondrian.xmla.XmlaCognosTest#testCognosMDXSuiteConvertedAdventureWorksToFoodMart_015()}
     @Test
     void testCountExcludeEmptyNull(Context<?> context) {
         assertThatQuery(context.getConnectionWithDefaultRole(),
