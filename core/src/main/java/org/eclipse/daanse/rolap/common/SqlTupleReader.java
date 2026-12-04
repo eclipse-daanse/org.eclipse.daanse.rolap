@@ -1243,7 +1243,7 @@ public TupleList readTuples(
     // "select 0 from <fact> where 1 = 0" — a never-matching query used when no base cube fully joins.
     var b = org.eclipse.daanse.sql.statement.api.SelectStatementBuilder.create();
     b.project( org.eclipse.daanse.sql.statement.api.Expressions.literal( 0, org.eclipse.daanse.sql.model.type.Datatype.INTEGER ), null );
-    b.from( org.eclipse.daanse.rolap.common.sqlbuild.RelationFromMapper.from(baseCubes.iterator().next().getFact() ) );
+    b.from( org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(baseCubes.iterator().next().getDescribedFact() ) );
     b.where( org.eclipse.daanse.sql.statement.api.Predicates.alwaysFalse() );
     org.eclipse.daanse.sql.statement.api.model.SelectStatement statement = b.build();
     return new BuiltSql( statement, SqlRender.render( statement, RelationalContext.of(context).getDialect() ) );
@@ -2081,7 +2081,7 @@ public TupleList readTuples(
    *     filter the recorder appends to WHERE, e.g. a fact declared with
    *     {@code <SQL> store_id in (select distinct …)}) is INCLUDED: the mappers carry the filter in
    *     the {@code FromTable.filter} slot and lift it into a leading WHERE conjunct
-   *     ({@code RelationFromMapper.liftTableFilters} — the recorder's FROM-entry conjunct
+   *     ({@code DescribedRelations.liftTableFilters} — the recorder's FROM-entry conjunct
    *     order).</li>
    * <li><b>same-table</b>: every target hierarchy
    *     degenerate on ONE shared single-table relation (the Store cube's store table, which IS

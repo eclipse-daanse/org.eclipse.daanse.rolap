@@ -111,6 +111,7 @@ class MemberSqlMapperComputedFactJoinTest {
         org.eclipse.daanse.rolap.element.RolapCubeHierarchy h =
                 mock(org.eclipse.daanse.rolap.element.RolapCubeHierarchy.class);
         when(h.getRelation()).thenReturn(relation);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(List.of(l)).when(h).getLevels();
         org.mockito.Mockito.doReturn(h).when(l).getHierarchy();
         when(l.getDepth()).thenReturn(0);

@@ -285,21 +285,21 @@ public final class JoinPlanner {
     /**
      * The FROM clause for a star table (fact or a joined dimension): a plain {@link From#table} for a
      * named table, or — when the table has no name (an inline {@code VALUES} table, or a view) — the
-     * dialect-aware rendering of its relation via {@link RelationFromMapper#from}.
+     * dialect-aware rendering of its relation via {@link DescribedRelations#from}.
      */
     public static FromClause tableFromClause(RolapStar.Table table) {
         String name = table.getTableName();
         if (name == null || name.isBlank()) {
-            return RelationFromMapper.from(table.getRelation());
+            return DescribedRelations.from(table.getDescribedRelation());
         }
         // A star table declared with a schema SQL filter carries it in the FromTable.filter
         // slot — the renderer pushes it into WHERE, matching the recorder's addFromTable conjunct.
-        // Schema-qualified like RelationFromMapper.fromTable — a fact table outside the
+        // Schema-qualified like DescribedRelations.fromTable — a fact table outside the
         // connection's default search path is unreachable otherwise.
         org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs = table.getTable();
-        String schema = ncs != null ? RelationFromMapper.schemaName(ncs) : null;
+        String schema = ncs != null ? DescribedRelations.schemaOf(table.getDescribedRelation()) : null;
         return From.table(From.tableRef(schema, name), TableAlias.of(table.getAlias()),
-                RelationFromMapper.tableFilter(table.getRelation()), java.util.Map.of());
+                DescribedRelations.tableFilter(table.getDescribedRelation()), java.util.Map.of());
     }
 
     /**

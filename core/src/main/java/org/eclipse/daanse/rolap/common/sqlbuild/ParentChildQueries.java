@@ -137,11 +137,11 @@ public final class ParentChildQueries {
         for (RolapProperty property : level.getProperties()) {
             TupleSqlMapper.addAlias(keyTables, property.getExp());
         }
-        java.util.Set<String> fromTables = RelationFromMapper.memberFromTables(hierarchy.getRelation(), keyTables);
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), keyTables);
         org.eclipse.daanse.sql.statement.api.model.FromClause from =
-                RelationFromMapper.fromReferenced(hierarchy.getRelation(), fromTables);
+                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
         if (from == null) {
-            from = RelationFromMapper.from(hierarchy.getRelation());
+            from = DescribedRelations.from(hierarchy.getDescribedRelation());
         }
 
         SelectStatementBuilder q = SelectStatementBuilder.create();

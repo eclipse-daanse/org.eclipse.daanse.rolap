@@ -59,7 +59,7 @@ public final class TupleSqlMapper {
     public static boolean supports(RolapLevel targetLevel) {
         RolapHierarchy hierarchy = targetLevel.getHierarchy();
         return hierarchy.getRelation() != null
-                && RelationFromMapper.supports(hierarchy.getRelation())
+                && DescribedRelations.supports(hierarchy.getDescribedRelation())
                 && plainColumns(targetLevel);
     }
 
@@ -362,7 +362,7 @@ public final class TupleSqlMapper {
                     List.of(), where, nativeOrder, nativeHaving, emitOrderBy, true);
         }
         RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        java.util.Set<String> dimAliases = RelationFromMapper.tableAliases(hierarchy.getRelation());
+        java.util.Set<String> dimAliases = DescribedRelations.tableAliases(hierarchy.getDescribedRelation());
         List<org.eclipse.daanse.sql.statement.api.model.FromClause> items =
                 new java.util.ArrayList<>();
         items.add(fromForLevels(targetLevel, viewAware));
@@ -518,20 +518,20 @@ public final class TupleSqlMapper {
      * A star table as a comma-FROM item, carrying its schema SQL filter (when declared) in the
      * {@code FromTable.filter} slot — the {@code addFromTable} semantics. A
      * {@code buildLevelSelect} consumer LIFTS the slot into a leading explicit WHERE conjunct
-     * ({@link RelationFromMapper#liftTableFilters} — the FROM-entry conjunct order);
+     * ({@link DescribedRelations#liftTableFilters} — the FROM-entry conjunct order);
      * elsewhere the renderer emits the slot as a trailing WHERE conjunct. A star table without a
      * relation-level filter renders as a plain {@code From.table}.
      */
     private static org.eclipse.daanse.sql.statement.api.model.FromClause starTableFrom(
             RolapStar.Table table) {
-        // Schema-qualified like RelationFromMapper.fromTable — the star table's relation may
+        // Schema-qualified like DescribedRelations.fromTable — the star table's relation may
         // live outside the connection's default search path.
         org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs = table.getTable();
-        String schema = ncs != null ? RelationFromMapper.schemaName(ncs) : null;
+        String schema = ncs != null ? DescribedRelations.schemaOf(table.getDescribedRelation()) : null;
         return org.eclipse.daanse.sql.statement.api.From.table(
                 org.eclipse.daanse.sql.statement.api.From.tableRef(schema, table.getTableName()),
                 org.eclipse.daanse.sql.statement.api.model.TableAlias.of(table.getAlias()),
-                RelationFromMapper.tableFilter(table.getRelation()), java.util.Map.of());
+                DescribedRelations.tableFilter(table.getDescribedRelation()), java.util.Map.of());
     }
 
     /**
@@ -665,7 +665,7 @@ public final class TupleSqlMapper {
         }
         RolapLevel first = targetLevels.get(0);
         java.util.Set<String> dimAliases =
-                RelationFromMapper.tableAliases(first.getHierarchy().getRelation());
+                DescribedRelations.tableAliases(first.getHierarchy().getDescribedRelation());
         if (dimAliases.size() != 1) {
             return "multi-table-first-relation: " + dimAliases;
         }
@@ -763,7 +763,7 @@ public final class TupleSqlMapper {
                 new java.util.ArrayList<>();
         for (int t = 1; t < targetLevels.size(); t++) {
             RolapLevel target = targetLevels.get(t);
-            collectProductItems(target.getHierarchy().getRelation(), targetFromTables(target),
+            collectProductItems(target.getHierarchy().getDescribedRelation(), targetFromTables(target),
                     placedAliases, items, joinPreds);
         }
         if (items.size() == 1 && targetLevels.size() > 1 && joinPreds.isEmpty()) {
@@ -838,7 +838,7 @@ public final class TupleSqlMapper {
                 return "level-unsupported: " + target.getUniqueName();
             }
             java.util.Set<String> ownAliases =
-                    RelationFromMapper.tableAliases(target.getHierarchy().getRelation());
+                    DescribedRelations.tableAliases(target.getHierarchy().getDescribedRelation());
             List<RolapLevel> levels = (List<RolapLevel>) target.getHierarchy().getLevels();
             for (int i = 0; i <= target.getDepth(); i++) {
                 RolapLevel lvl = levels.get(i);
@@ -873,7 +873,7 @@ public final class TupleSqlMapper {
 
     /** The FROM-table aliases of one target's relation subset — the tables its
      *  {@link #fromForLevels} FROM contains (levelExpressions' aliases widened by
-     *  {@link RelationFromMapper#memberFromTables}). */
+     *  {@link DescribedRelations#memberFromTables}). */
     private static java.util.Set<String> targetFromTables(RolapLevel targetLevel) {
         RolapHierarchy hierarchy = targetLevel.getHierarchy();
         List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
@@ -887,7 +887,7 @@ public final class TupleSqlMapper {
                 addAlias(levelTables, e);
             }
         }
-        return RelationFromMapper.memberFromTables(hierarchy.getRelation(), levelTables);
+        return DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), levelTables);
     }
 
     /**
@@ -899,41 +899,41 @@ public final class TupleSqlMapper {
      * the assembler pushes edges of disconnected components into WHERE.
      */
     private static void collectProductItems(
-            RelationalSource relation,
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
             java.util.Set<String> included, java.util.Set<String> placedAliases,
             List<org.eclipse.daanse.sql.statement.api.model.FromClause> items,
             List<org.eclipse.daanse.sql.statement.api.expression.Predicate> joinPreds) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-            boolean leftIncluded = hasIncludedTable(join.getLeft().getSource(), included);
-            boolean rightIncluded = hasIncludedTable(join.getRight().getSource(), included);
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+            boolean leftIncluded = hasIncludedTable(join.left().source(), included);
+            boolean rightIncluded = hasIncludedTable(join.right().source(), included);
             int before = items.size();
             if (leftIncluded) {
-                collectProductItems(join.getLeft().getSource(), included, placedAliases, items, joinPreds);
+                collectProductItems(join.left().source(), included, placedAliases, items, joinPreds);
             }
             if (rightIncluded) {
-                collectProductItems(join.getRight().getSource(), included, placedAliases, items, joinPreds);
+                collectProductItems(join.right().source(), included, placedAliases, items, joinPreds);
             }
             if (leftIncluded && rightIncluded && items.size() > before) {
-                joinPreds.add(RelationFromMapper.joinOn(join));
+                joinPreds.add(DescribedRelations.joinOn(join));
             }
             return;
         }
-        String alias = org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias(relation);
+        String alias = DescribedRelations.alias(relation);
         if (included.contains(alias) && placedAliases.add(alias)) {
             // fromReferenced on the single leaf yields the FromTable (incl. the filter slot).
-            items.add(RelationFromMapper.fromReferenced(relation, java.util.Set.of(alias)));
+            items.add(DescribedRelations.fromReferenced(relation, java.util.Set.of(alias)));
         }
     }
 
     /** True when the relation subtree contains an included table alias. */
     private static boolean hasIncludedTable(
-            RelationalSource relation,
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
             java.util.Set<String> included) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-            return hasIncludedTable(join.getLeft().getSource(), included)
-                    || hasIncludedTable(join.getRight().getSource(), included);
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+            return hasIncludedTable(join.left().source(), included)
+                    || hasIncludedTable(join.right().source(), included);
         }
-        return included.contains(org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias(relation));
+        return included.contains(DescribedRelations.alias(relation));
     }
 
     /**
@@ -988,7 +988,7 @@ public final class TupleSqlMapper {
     private static boolean supportsWithParentChild(RolapLevel level) {
         RolapHierarchy hierarchy = level.getHierarchy();
         return hierarchy.getRelation() != null
-                && RelationFromMapper.supports(hierarchy.getRelation())
+                && DescribedRelations.supports(hierarchy.getDescribedRelation())
                 && plainColumns(level, true);
     }
 
@@ -1037,7 +1037,7 @@ public final class TupleSqlMapper {
             return false;
         }
         java.util.Set<String> firstAliases =
-                RelationFromMapper.tableAliases(targetLevels.get(0).getHierarchy().getRelation());
+                DescribedRelations.tableAliases(targetLevels.get(0).getHierarchy().getDescribedRelation());
         for (int t = 1; t < targetLevels.size(); t++) {
             RolapLevel target = targetLevels.get(t);
             List<RolapLevel> levels = (List<RolapLevel>) target.getHierarchy().getLevels();
@@ -1197,7 +1197,7 @@ public final class TupleSqlMapper {
             return "t4-no-fact-adjacent:" + (condition == null ? "same-table-gate-pass" : condition);
         }
         java.util.Set<String> firstAliases =
-                RelationFromMapper.tableAliases(targetLevels.get(0).getHierarchy().getRelation());
+                DescribedRelations.tableAliases(targetLevels.get(0).getHierarchy().getDescribedRelation());
         for (int t = 1; t < targetLevels.size(); t++) {
             RolapLevel target = targetLevels.get(t);
             List<RolapLevel> levels = (List<RolapLevel>) target.getHierarchy().getLevels();
@@ -1416,9 +1416,9 @@ public final class TupleSqlMapper {
     static org.eclipse.daanse.sql.statement.api.model.FromClause fromForLevels(
             RolapLevel targetLevel, boolean viewAware) {
         RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        if (viewAware && !RelationFromMapper.supports(hierarchy.getRelation())) {
+        if (viewAware && !DescribedRelations.supports(hierarchy.getDescribedRelation())) {
             // view / inline-table relation — no snowflake subset applies; render it whole.
-            return RelationFromMapper.from(hierarchy.getRelation());
+            return DescribedRelations.from(hierarchy.getDescribedRelation());
         }
         List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
         int levelDepth = targetLevel.getDepth();
@@ -1437,19 +1437,19 @@ public final class TupleSqlMapper {
         if (hasExpression) {
             // A computed column has no resolvable table alias, so no snowflake subset can be derived;
             // use the whole relation (the guard requires the FROM to match the reference exactly).
-            return RelationFromMapper.from(hierarchy.getRelation());
+            return DescribedRelations.from(hierarchy.getDescribedRelation());
         }
-        java.util.Set<String> fromTables = RelationFromMapper.memberFromTables(hierarchy.getRelation(), levelTables);
-        if (viewAware && !RelationFromMapper.supports(hierarchy.getRelation())) {
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), levelTables);
+        if (viewAware && !DescribedRelations.supports(hierarchy.getDescribedRelation())) {
             // view/inline participates: build the dialect-aware subset (renders view leaves via raw),
             // falling back to the whole relation if the subset doesn't resolve.
             org.eclipse.daanse.sql.statement.api.model.FromClause sub =
-                    RelationFromMapper.fromReferenced(hierarchy.getRelation(), fromTables);
-            return sub != null ? sub : RelationFromMapper.from(hierarchy.getRelation());
+                    DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
+            return sub != null ? sub : DescribedRelations.from(hierarchy.getDescribedRelation());
         }
         org.eclipse.daanse.sql.statement.api.model.FromClause fromClause =
-                RelationFromMapper.fromReferenced(hierarchy.getRelation(), fromTables);
-        return fromClause != null ? fromClause : RelationFromMapper.from(hierarchy.getRelation());
+                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
+        return fromClause != null ? fromClause : DescribedRelations.from(hierarchy.getDescribedRelation());
     }
 
     /**
@@ -1536,7 +1536,7 @@ public final class TupleSqlMapper {
         // Base-FROM provenance: name the dimension + the deepest projected level whose relation table
         // anchors the FROM (rendered only when comments are on; never part of the executed SQL).
         q.from(org.eclipse.daanse.sql.statement.api.From.commentBase(
-                RelationFromMapper.liftTableFilters(from, tableFilters),
+                DescribedRelations.liftTableFilters(from, tableFilters),
                 baseTableComment(firstTarget,
                         org.eclipse.daanse.sql.statement.api.From.baseAlias(from))));
         // Diagnostic provenance (rendered only when comments are on; never part of the executed SQL).
@@ -1556,7 +1556,7 @@ public final class TupleSqlMapper {
         // (a nested AND — e.g. a tuple key — stays one grouped conjunct).
         for (JoinPlanner.JoinStep s : joinSteps) {
             q.join(org.eclipse.daanse.sql.statement.api.model.JoinKind.INNER,
-                    RelationFromMapper.liftTableFilters(
+                    DescribedRelations.liftTableFilters(
                             JoinPlanner.tableFromClause(s.table()), tableFilters),
                     s.on(), "fact join (context)");
         }
@@ -1738,11 +1738,11 @@ public final class TupleSqlMapper {
                 addAlias(keyTables, property.getExp());
             }
         }
-        java.util.Set<String> fromTables = RelationFromMapper.memberFromTables(hierarchy.getRelation(), keyTables);
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), keyTables);
         org.eclipse.daanse.sql.statement.api.model.FromClause from =
-                RelationFromMapper.fromReferenced(hierarchy.getRelation(), fromTables);
+                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
         if (from == null) {
-            from = RelationFromMapper.from(hierarchy.getRelation());
+            from = DescribedRelations.from(hierarchy.getDescribedRelation());
         }
 
         SelectStatementBuilder q = SelectStatementBuilder.create();

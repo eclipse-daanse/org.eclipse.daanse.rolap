@@ -110,10 +110,7 @@ public final class AggTupleQueries {
         SelectStatementBuilder q = SelectStatementBuilder.create();
         // FROM the single agg table (collapsed = every level's key column IS a column of the agg fact),
         // schema-qualified like AggJoinPlanner.aggTableFrom when the agg relation carries one.
-        String aggSchema = firstAgg.getTable()
-                .getRelation() instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts
-                        ? RelationFromMapper.schemaName(ts.getTable())
-                        : null;
+        String aggSchema = DescribedRelations.schemaOf(firstAgg.getTable().getDescribedRelation());
         q.from(org.eclipse.daanse.sql.statement.api.From.table(
                 org.eclipse.daanse.sql.statement.api.From.tableRef(aggSchema, firstAgg.getTable().getName()),
                 org.eclipse.daanse.sql.statement.api.model.TableAlias.of(
@@ -213,7 +210,7 @@ public final class AggTupleQueries {
      *     {@code joinLevelTableToFactTable}: the chain of
      *     {@code aggStar.lookupColumn(starKey.getBitPosition()).getTable()};</li>
      * <li>({@code collapsed && requiresJoinToDim}): the INVERSE dimension subset
-     *     ({@link RelationFromMapper#fromInverse} semantics), then the agg chain, then the
+     *     ({@link DescribedRelations#fromInverse} semantics), then the agg chain, then the
      *     {@link AggJoinPlanner#dimToAggEdge} edge;</li>
      * <li>after all targets: {@code havingJoins} — the native-HAVING compile FROM side
      *     effects ({@link HavingJoin}), replayed in tape position (the filter compile runs in the
@@ -381,7 +378,7 @@ public final class AggTupleQueries {
      * {@code ctx.addToFrom(hierarchy, expression)} whenever the filter source does NOT resolve to
      * an agg column — the referenced dimension table must be joinable): the hierarchy whose
      * relation subset ({@code hierarchy.addToFrom} semantics —
-     * {@link RelationFromMapper#relationSubset}, whole join kept under
+     * {@link DescribedRelations#relationSubset}, whole join kept under
      * {@code FilterChildlessSnowflakeMembers}) joins the FROM. Collected by
      * {@code NativeSqlContext.scratchCollecting} during the constraint's scratch compile
      * ({@code SqlContextConstraint.levelMembersAggHavingWithJoins}) and replayed by
@@ -415,19 +412,19 @@ public final class AggTupleQueries {
 
     /**
      * The {@code RolapHierarchy.addToFrom(query, expression)} form: the smallest relation subset
-     * reaching the expression's table ({@link RelationFromMapper#relationSubset}, whole relation
+     * reaching the expression's table ({@link DescribedRelations#relationSubset}, whole relation
      * when unresolved), registered leaf-per-leaf via {@link #walkRelation}.
      */
     private static void registerLevelRelation(
             java.util.Map<String, FromClause> items,
             List<FoldEdge> edges, RolapHierarchy hierarchy, SqlExpression exp) {
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation =
-                hierarchy.getRelation();
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource sub = relation;
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation =
+                hierarchy.getDescribedRelation();
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource sub = relation;
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
                 && exp != null) {
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource subset =
-                    RelationFromMapper.relationSubset(relation,
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource subset =
+                    DescribedRelations.relationSubset(relation,
                             org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias(exp));
             sub = subset != null ? subset : relation;
         }
@@ -436,19 +433,19 @@ public final class AggTupleQueries {
 
     /**
      * The {@code RolapHierarchy.addToFromInverse(query, expression)} form: the INVERSE
-     * subset ({@link RelationFromMapper#relationSubsetInverse} — leaf-ward subtree kept, root-ward
+     * subset ({@link DescribedRelations#relationSubsetInverse} — leaf-ward subtree kept, root-ward
      * ancestors dropped, no childless-filter consultation), registered leaf-per-leaf. An
      * unresolved subset is a caller bug, exactly as {@code addFrom(null)} would be.
      */
     private static void registerInverseRelation(
             java.util.Map<String, FromClause> items,
             List<FoldEdge> edges, RolapHierarchy hierarchy, SqlExpression exp) {
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation =
-                hierarchy.getRelation();
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource sub = relation;
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation =
+                hierarchy.getDescribedRelation();
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource sub = relation;
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
                 && exp != null) {
-            sub = RelationFromMapper.relationSubsetInverse(relation,
+            sub = DescribedRelations.relationSubsetInverse(relation,
                     org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias(exp));
         }
         if (sub == null) {
@@ -466,21 +463,21 @@ public final class AggTupleQueries {
     private static boolean walkRelation(
             java.util.Map<String, FromClause> items,
             List<FoldEdge> edges,
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-            boolean addedLeft = walkRelation(items, edges, join.getLeft().getSource());
-            boolean addedRight = walkRelation(items, edges, join.getRight().getSource());
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+            boolean addedLeft = walkRelation(items, edges, join.left().source());
+            boolean addedRight = walkRelation(items, edges, join.right().source());
             if (addedLeft || addedRight) {
                 edges.add(new FoldEdge(
-                        org.eclipse.daanse.rolap.common.util.JoinUtil.getLeftAlias(join),
-                        org.eclipse.daanse.rolap.common.util.JoinUtil.getRightAlias(join),
-                        RelationFromMapper.joinOn(join)));
+                        DescribedRelations.leftAlias(join),
+                        DescribedRelations.rightAlias(join),
+                        DescribedRelations.joinOn(join)));
             }
             return addedLeft || addedRight;
         }
-        String alias = org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias(relation);
+        String alias = DescribedRelations.alias(relation);
         if (!items.containsKey(alias)) {
-            items.put(alias, RelationFromMapper.fromReferenced(relation, java.util.Set.of(alias)));
+            items.put(alias, DescribedRelations.fromReferenced(relation, java.util.Set.of(alias)));
             return true;
         }
         return false;

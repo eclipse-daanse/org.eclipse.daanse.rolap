@@ -702,7 +702,7 @@ public final class AggregateSqlMapper {
     /**
      * The FROM clause for a star table (fact or a joined dimension): a plain {@link From#table} for a
      * named table, or — when the table has no name (an inline {@code VALUES} table, or a view) — the
-     * dialect-aware rendering of its relation via {@link RelationFromMapper#from}. Without
+     * dialect-aware rendering of its relation via {@link DescribedRelations#from}. Without
      * the latter branch a joined inline/view dimension renders as an empty FROM item ({@code , as
      * `alias`}) and the query is malformed.
      */
@@ -710,12 +710,12 @@ public final class AggregateSqlMapper {
             Dialect dialect) {
         String name = table.getTableName();
         if (name == null || name.isBlank()) {
-            return RelationFromMapper.from(table.getRelation());
+            return DescribedRelations.from(table.getDescribedRelation());
         }
-        // Schema-qualified like RelationFromMapper.fromTable / AggJoinPlanner.aggTableFrom — a fact
+        // Schema-qualified like DescribedRelations.fromTable / AggJoinPlanner.aggTableFrom — a fact
         // table outside the connection's default search path is unreachable otherwise.
         org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs = table.getTable();
-        String schema = ncs != null ? RelationFromMapper.schemaName(ncs) : null;
+        String schema = ncs != null ? DescribedRelations.schemaOf(table.getDescribedRelation()) : null;
         return From.table(From.tableRef(schema, name), TableAlias.of(table.getAlias()));
     }
 

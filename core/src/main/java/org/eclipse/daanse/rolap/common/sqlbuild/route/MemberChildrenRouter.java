@@ -150,7 +150,7 @@ public final class MemberChildrenRouter {
             } else if (MemberSqlMapper.supportsExoticSingleRelation(level)
                     || MemberSqlMapper.supportsInlineJoinRelation(level)) {
                 // A SINGLE view/inline-relation level (plain supports() AND relaxed supportsComputed() both
-                // reject it — RelationFromMapper.supports declines a view/inline — but its WHOLE relation IS
+                // reject it — DescribedRelations.supports declines a view/inline — but its WHOLE relation IS
                 // the view/inline): build the dimension-only enumeration on the builder. The plain child
                 // SELECT's exotic FROM (FromVariant/FromInline) renders the view/inline (e.g. Warehouse ID,
                 // Store Type, [Shared] Alternative Promotion). A JOIN of plain tables that CONTAINS an

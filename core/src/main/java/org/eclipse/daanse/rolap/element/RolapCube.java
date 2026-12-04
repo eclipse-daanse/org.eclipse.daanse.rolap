@@ -430,6 +430,21 @@ public abstract class RolapCube extends CubeBase {
         return fact;
     }
 
+    /** The fact relation the described one was made of, and that one. */
+    private volatile Object[] describedFact;
+
+    /** The fact relation of this cube as the description has it, what FROMs are built from. */
+    public org.eclipse.daanse.olap.metadata.relational.RelationalSource getDescribedFact() {
+        RelationalSource current = fact;
+        Object[] known = describedFact;
+        if (known != null && known[0] == current) {
+            return (org.eclipse.daanse.olap.metadata.relational.RelationalSource) known[1];
+        }
+        var made = getCatalog().describe(current);
+        describedFact = new Object[] { current, made };
+        return made;
+    }
+
     public void setFact(RelationalSource fact) {
         this.fact = fact;
     }

@@ -21,7 +21,7 @@
  * Cohesive translators:
  * <ul>
  *   <li>{@code JoinPlanner} — star columns, aggregate names, and {@code RolapStar.Condition} joins;</li>
- *   <li>{@code RelationFromMapper} — a hierarchy's {@code RelationalSource} tree → {@code FromClause};</li>
+ *   <li>{@code DescribedRelations} — a hierarchy's {@code RelationalSource} tree → {@code FromClause};</li>
  *   <li>{@code MemberSqlMapper} — member-enumeration SELECTs for a level;</li>
  *   <li>{@code StarPredicateTranslator} — {@code StarPredicate} constraints → builder {@code Predicate}.</li>
  * </ul>

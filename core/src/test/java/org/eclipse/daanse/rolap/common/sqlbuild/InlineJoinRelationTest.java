@@ -35,9 +35,9 @@ import org.junit.jupiter.api.Test;
  * Verifies the inline-join member-children shape — a level whose hierarchy relation is a JOIN
  * containing an INLINE-table leaf ({@code store JOIN inline-nation}):
  * <ol>
- * <li>{@link RelationFromMapper#tableAliases} collects the inline leaf's alias, so
+ * <li>{@link DescribedRelations#tableAliases} collects the inline leaf's alias, so
  *     {@code memberFromTables} keeps the inline side of the subset;</li>
- * <li>{@link RelationFromMapper#fromReferenced} composes the subset as a {@code FromJoin} with a
+ * <li>{@link DescribedRelations#fromReferenced} composes the subset as a {@code FromJoin} with a
  *     {@code FromInline} operand;</li>
  * <li>{@link MemberSqlMapper#supportsInlineJoinRelation} accepts exactly this shape.</li>
  * </ol>
@@ -99,6 +99,7 @@ class InlineJoinRelationTest {
         RolapLevel level = mock(RolapLevel.class);
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
         when(hierarchy.getRelation()).thenReturn(relation);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(hierarchy).when(level).getHierarchy();
         when(level.isParentChild()).thenReturn(parentChild);
         return level;
@@ -109,9 +110,9 @@ class InlineJoinRelationTest {
     void tableAliasesCollectInlineLeaves() {
         JoinSource relation = storeJoinInlineNation();
 
-        assertThat(RelationFromMapper.tableAliases(relation))
+        assertThat(DescribedRelations.tableAliases(DescribedForTests.of(relation)))
                 .containsExactly("store", "nation");
-        assertThat(RelationFromMapper.memberFromTables(relation, Set.of("nation")))
+        assertThat(DescribedRelations.memberFromTables(DescribedForTests.of(relation), Set.of("nation")))
                 .containsExactly("store", "nation");
     }
 
@@ -124,7 +125,7 @@ class InlineJoinRelationTest {
     void fromReferencedComposesInlineLeafAsJoinOperand() {
         JoinSource relation = storeJoinInlineNation();
 
-        FromClause from = RelationFromMapper.fromReferenced(relation, Set.of("store", "nation"));
+        FromClause from = DescribedRelations.fromReferenced(DescribedForTests.of(relation), Set.of("store", "nation"));
 
         assertThat(from).isInstanceOf(FromClause.FromJoin.class);
         FromClause.FromJoin join = (FromClause.FromJoin) from;
@@ -149,6 +150,7 @@ class InlineJoinRelationTest {
         RolapLevel loneInline = mock(RolapLevel.class);
         RolapHierarchy h = mock(RolapHierarchy.class);
         when(h.getRelation()).thenReturn(inlineSource("nation"));
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(inlineSource("nation")); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(h).when(loneInline).getHierarchy();
         assertThat(MemberSqlMapper.supportsInlineJoinRelation(loneInline)).isFalse();
         // A join containing a VIEW leaf stays declined.
