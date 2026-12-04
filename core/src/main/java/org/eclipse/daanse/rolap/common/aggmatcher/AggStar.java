@@ -849,6 +849,21 @@ public class AggStar {
             return relation;
         }
 
+        /** The relation the described one was made of, and that one. */
+        private volatile Object[] described;
+
+        /** This aggregation table's relation as the description has it, what FROMs are built from. */
+        public org.eclipse.daanse.olap.metadata.relational.RelationalSource getDescribedRelation() {
+            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource current = relation;
+            Object[] known = described;
+            if (known != null && known[0] == current) {
+                return (org.eclipse.daanse.olap.metadata.relational.RelationalSource) known[1];
+            }
+            var made = getAggStar().getStar().getCatalog().describe(current);
+            described = new Object[] { current, made };
+            return made;
+        }
+
         /**
          * Get this table's enclosing AggStar.
          */
@@ -1014,7 +1029,7 @@ public class AggStar {
             final boolean failIfExists,
             final boolean joinToParent)
         {
-            query.addFrom(relation, name, failIfExists);
+            query.addFrom(getDescribedRelation(), name, failIfExists);
             if (joinToParent) {
                 if (hasParent()) {
                     getParent().addToFrom(query, failIfExists, joinToParent);
@@ -1544,7 +1559,7 @@ public class AggStar {
             } else {
                 QueryRecorder query = newQueryRecorder();
                 query.addSelect("count(*)", null);
-                query.addFrom(getRelation(), getName(), false);
+                query.addFrom(getDescribedRelation(), getName(), false);
                 sql = org.eclipse.daanse.rolap.common.SqlRender.render(
                     query.buildStatement(), getAggStar().getStar().getDialect(), query.renderOptions()).sql();
             }

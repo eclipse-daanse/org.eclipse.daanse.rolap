@@ -489,26 +489,17 @@ public class RolapCatalog implements Catalog {
 
 		// Create parameters.
 		Set<String> parameterNames = new HashSet<>();
-		for (org.eclipse.daanse.rolap.mapping.model.Parameter mappingParameter : mappingCatalog2.getParameters()) {
-			String name = mappingParameter.getName();
+		// from the description the connector makes, typed by the rule every art shares (common ParameterTypes):
+		// an integer, a truth value or a time is a value as in Mondrian, not a member parameter
+		for (org.eclipse.daanse.olap.metadata.model.ParameterDef parameter
+				: org.eclipse.daanse.rolap.connector.mapping.MappingConnector.parameters(mappingCatalog2)) {
+			String name = parameter.name();
 			if (!parameterNames.add(name)) {
 				throw new OlapRuntimeException(MessageFormat.format(duplicateSchemaParameter, name));
 			}
-			Type type;
-			if (ColumnInternalDataType.STRING == mappingParameter.getDataType()) {
-				type = StringType.INSTANCE;
-			} else if (ColumnInternalDataType.NUMERIC == mappingParameter
-					.getDataType()) {
-				type = NumericType.INSTANCE;
-			} else {
-				type = new MemberType(null, null, null, null);
-			}
-			final String description = Descriptions.localizedBody(mappingParameter, CwmHelper.TYPE_DOCUMENTATION, null).orElse(null);
-			final boolean modifiable = mappingParameter.isModifiable();
-			String defaultValue = mappingParameter.getDefaultValue();
-			RolapCatalogParameter param = new RolapCatalogParameter(this, name, defaultValue, description, type,
-					modifiable);
-//            discard(param);
+			new RolapCatalogParameter(this, name, parameter.defaultValue(),
+					parameter.info().description() == null ? null : parameter.info().description().text(),
+					org.eclipse.daanse.olap.common.ParameterTypes.of(parameter.kind()), parameter.modifiable());
 		}
 
 		// Create cubes. Physical cubes first: virtual cubes resolve their
@@ -1164,6 +1155,25 @@ public class RolapCatalog implements Catalog {
 	@Override
 	public Connection getInternalConnection() {
 		return internalConnection;
+	}
+
+	/**
+	 * The relational half of this catalog's description, translated from the mapping as relations are met:
+	 * the SQL side builds its FROM from it ({@code DescribedRelations}). Guarded by itself: its identity maps
+	 * are filled by concurrent queries.
+	 */
+	private final org.eclipse.daanse.rolap.connector.mapping.RelationalHalf relational =
+			new org.eclipse.daanse.rolap.connector.mapping.RelationalHalf();
+
+	/** The description of a mapping relation, as the SQL side reads it; {@code null} for none. */
+	public org.eclipse.daanse.olap.metadata.relational.RelationalSource describe(
+			org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
+		if (relation == null) {
+			return null;
+		}
+		synchronized (relational) {
+			return relational.source(relation);
+		}
 	}
 
 	public RolapStarRegistry getRolapStarRegistry() {

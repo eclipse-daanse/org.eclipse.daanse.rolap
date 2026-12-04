@@ -41,7 +41,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Verifies that every fact-table FROM emitted by the builder fast paths carries the schema of the
- * star table's relation — the same qualification {@link RelationFromMapper#fromTable} (member/level
+ * star table's relation — the same qualification {@link DescribedRelations#fromTable} (member/level
  * queries) and {@link AggJoinPlanner#aggTableFrom} (agg tables) already apply. Without it a catalog
  * whose fact table lives outside the connection's default search path fails on every cell/segment
  * request ({@code relation "fact" does not exist}) while the dimension queries — correctly
@@ -77,6 +77,12 @@ class SchemaQualifiedFactTableTest {
         when(t.getParentTable()).thenReturn(parent);
         when(t.getJoinCondition()).thenReturn(join);
         when(t.getTable()).thenReturn(ncs);
+        // the same table as the description has it, which the FROM is built from
+        org.eclipse.daanse.olap.metadata.relational.TableDef described = schemaName == null
+                ? org.eclipse.daanse.olap.metadata.relational.TableDef.build(name, columns -> { })
+                : org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef
+                        .build(schemaName, s -> s.table(name, columns -> { })).table(name).orElseThrow();
+        when(t.getDescribedRelation()).thenReturn(org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table.of(described));
         return t;
     }
 

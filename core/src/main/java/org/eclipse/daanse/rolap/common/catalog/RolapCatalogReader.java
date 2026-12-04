@@ -459,17 +459,6 @@ public class RolapCatalogReader
         return NameResolverImpl.lookupCompound(this, parent, names, failIfNotFound, category, matchType);
     }
 
-    public final OlapElement lookupCompoundInternal(
-        OlapElement parent,
-        List<Segment> names,
-        boolean failIfNotFound,
-        DataType category,
-        MatchType matchType)
-    {
-        return Util.lookupCompound(
-            this, parent, names, failIfNotFound, category, matchType);
-    }
-
     @Override
 	public List<NameResolver.Namespace> getNamespaces() {
         return Collections.<NameResolver.Namespace>singletonList(this);

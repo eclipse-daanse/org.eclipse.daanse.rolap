@@ -168,21 +168,21 @@ public final class AggJoinPlanner {
      * table that is the agg table's own name (a DimTable's
      * name is its star alias, distinct from the physical name). A non-table agg relation
      * (view/inline — not produced by the agg matcher) falls back to
-     * {@link RelationFromMapper#from}.
+     * {@link DescribedRelations#from}.
      */
     public static FromClause aggTableFrom(AggStar.Table table) {
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation = table.getRelation();
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts) {
-            return From.table(From.tableRef(RelationFromMapper.schemaName(ts.getTable()), ts.getTable().getName()),
-                    TableAlias.of(table.getName()), RelationFromMapper.tableFilter(ts), Map.of());
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation = table.getDescribedRelation();
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table ts) {
+            return From.table(From.tableRef(DescribedRelations.schemaOf(ts), ts.table().name()),
+                    TableAlias.of(table.getName()), DescribedRelations.tableFilter(ts), Map.of());
         }
-        return RelationFromMapper.from(relation);
+        return DescribedRelations.from(relation);
     }
 
     /**
      * The dimension-to-aggregate join edge for a COLLAPSED level projected with a dimension join:
      * {@code levelKey = aggColumn}. The consumer adds the dimension FROM leaf-first
-     * ({@link RelationFromMapper#fromInverse}) and the agg chain ({@link #aggTableChain}), then
+     * ({@link DescribedRelations#fromInverse}) and the agg chain ({@link #aggTableChain}), then
      * this edge ties them together.
      */
     public static Predicate dimToAggEdge(RolapCubeLevel level, AggStar aggStar) {

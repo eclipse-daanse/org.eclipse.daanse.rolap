@@ -42,7 +42,7 @@ import org.junit.jupiter.api.Test;
  * FoodMart-shaped fixtures ({@code agg_c_10_sales_fact_1997}-style names, mock-built, no XMI):
  * {@code levelTargetExpMap}/{@code requiresJoinToDim} (which columns substitute to the agg table
  * and whether a dimension join is still needed), the agg-table join chain, the
- * {@code dimKey = aggColumn} edge, and the inverse FROM ({@link RelationFromMapper#fromInverse}).
+ * {@code dimKey = aggColumn} edge, and the inverse FROM ({@link DescribedRelations#fromInverse}).
  */
 class AggJoinPlannerTest {
 
@@ -96,6 +96,7 @@ class AggJoinPlannerTest {
         AggStar.Table table = mock(AggStar.Table.class);
         when(table.getName()).thenReturn(name);
         when(table.getRelation()).thenReturn(relation);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
         when(table.hasParent()).thenReturn(parent != null);
         when(table.getParent()).thenReturn(parent);
         when(table.hasJoinCondition()).thenReturn(joinCondition != null);
@@ -248,6 +249,7 @@ class AggJoinPlannerTest {
         AggStar.Table dim = mock(AggStar.Table.class);
         when(dim.getName()).thenReturn("time_alias");
         when(dim.getRelation()).thenReturn(relation);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(dim.getDescribedRelation()).thenReturn(described); }
 
         assertThat(AggJoinPlanner.aggTableFrom(dim)).isEqualTo(
                 From.table(From.tableRef(null, "time_by_day"), TableAlias.of("time_alias"), null, Map.of()));
@@ -269,7 +271,7 @@ class AggJoinPlannerTest {
                 Expressions.column(TableAlias.of(AGG), "month_of_year")));
     }
 
-    // ---- RelationFromMapper.fromInverse (the addToFromInverse twin) ----
+    // ---- DescribedRelations.fromInverse (the addToFromInverse twin) ----
 
     private org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement element(
             org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource source, String keyName) {
@@ -309,7 +311,7 @@ class AggJoinPlannerTest {
         var productClass = tableSource("product_class", "product_class");
         var relation = join(product, "product_class_id", productClass, "product_class_id");
 
-        FromClause from = RelationFromMapper.fromInverse(relation, "product");
+        FromClause from = DescribedRelations.fromInverse(DescribedForTests.of(relation), "product");
 
         assertThat(from).isEqualTo(new FromClause.FromJoin(
                 fromTable("product"), JoinKind.INNER, fromTable("product_class"),
@@ -327,7 +329,7 @@ class AggJoinPlannerTest {
         var productClass = tableSource("product_class", "product_class");
         var relation = join(product, "product_class_id", productClass, "product_class_id");
 
-        assertThat(RelationFromMapper.fromInverse(relation, "product_class"))
+        assertThat(DescribedRelations.fromInverse(DescribedForTests.of(relation), "product_class"))
                 .isEqualTo(fromTable("product_class"));
     }
 
@@ -339,7 +341,7 @@ class AggJoinPlannerTest {
         var inner = join(b, "region_id", c, "region_id");
         var top = join(a, "store_id", inner, "store_id");
 
-        FromClause from = RelationFromMapper.fromInverse(top, "store");
+        FromClause from = DescribedRelations.fromInverse(DescribedForTests.of(top), "store");
 
         assertThat(from).isEqualTo(new FromClause.FromJoin(
                 fromTable("store"), JoinKind.INNER, fromTable("region"),
@@ -352,11 +354,11 @@ class AggJoinPlannerTest {
     @Test
     void nonJoinRelationAndNullAliasMapWhole() {
         var product = tableSource("product", "product");
-        assertThat(RelationFromMapper.fromInverse(product, "product")).isEqualTo(fromTable("product"));
+        assertThat(DescribedRelations.fromInverse(DescribedForTests.of(product), "product")).isEqualTo(fromTable("product"));
 
         var productClass = tableSource("product_class", "product_class");
         var relation = join(product, "product_class_id", productClass, "product_class_id");
-        assertThat(RelationFromMapper.fromInverse(relation, null))
+        assertThat(DescribedRelations.fromInverse(DescribedForTests.of(relation), null))
                 .isInstanceOf(FromClause.FromJoin.class);
     }
 
@@ -366,7 +368,7 @@ class AggJoinPlannerTest {
         var productClass = tableSource("product_class", "product_class");
         var relation = join(product, "product_class_id", productClass, "product_class_id");
 
-        assertThat(RelationFromMapper.relationSubsetInverse(relation, "no_such_table")).isNull();
+        assertThat(DescribedRelations.relationSubsetInverse(DescribedForTests.of(relation), "no_such_table")).isNull();
     }
 
     // ---- schema propagation ----
@@ -386,6 +388,7 @@ class AggJoinPlannerTest {
         AggStar.Table fact = mock(AggStar.Table.class);
         when(fact.getName()).thenReturn(AGG);
         when(fact.getRelation()).thenReturn(ts);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(ts); org.mockito.Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
 
         FromClause from = AggJoinPlanner.aggTableFrom(fact);
 

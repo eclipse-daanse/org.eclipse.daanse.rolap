@@ -94,16 +94,17 @@ public class QueryRecorder {
      */
     private final List<String> fromAliases;
 
-    private final Set<org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource> relations =
-        new HashSet<>();
+    // keyed by identity, as they were by the mapping's EObjects (which do not override equals)
+    private final Set<org.eclipse.daanse.olap.metadata.relational.RelationalSource> relations =
+        java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
-    private final Map<org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource, org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource>
+    private final Map<org.eclipse.daanse.olap.metadata.relational.RelationalSource, org.eclipse.daanse.olap.metadata.relational.RelationalSource>
         mapRelationToRoot =
-        new HashMap<>();
+        new java.util.IdentityHashMap<>();
 
-    private final Map<org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource, List<RelInfo>>
+    private final Map<org.eclipse.daanse.olap.metadata.relational.RelationalSource, List<RelInfo>>
         mapRootToRelations =
-        new HashMap<>();
+        new java.util.IdentityHashMap<>();
 
     /**
      * SELECT alias keyed by the dialect-free builder NODE of the projected expression (not its dialect-rendered
@@ -465,15 +466,19 @@ public class QueryRecorder {
      * @param failIfExists Whether to fail if relation is already present
      * @return true, if relation *was* added to query
      */
+    /**
+     * The relations are the catalog's description: one object per mapping node, so the identity the
+     * snowflake maps are keyed by is the identity the mapping's relations had.
+     */
     public boolean addFrom(
-        final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+        final org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
         final String alias,
         final boolean failIfExists)
     {
         registerRootRelation(relation);
 
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation1) {
-            if (relations.add(relation1)
+        if (relation != null) {
+            if (relations.add(relation)
                 && !ExecutionConfig.current().filterChildlessSnowflakeMembers())
             {
                 // This relation is new to this query. Add a join to any other
@@ -482,57 +487,55 @@ public class QueryRecorder {
                 // (If FilterChildlessSnowflakeMembers were false,
                 // this would be unnecessary. Adding a relation automatically
                 // adds all relations between it and the fact table.)
-                org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource root =
-                    mapRelationToRoot.get(relation1);
-                List<org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource> relationsCopy =
-                    new ArrayList<>(relations);
-                for (org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation2 : relationsCopy) {
-                    if (relation2 != relation1
+                org.eclipse.daanse.olap.metadata.relational.RelationalSource root = mapRelationToRoot.get(relation);
+                List<org.eclipse.daanse.olap.metadata.relational.RelationalSource> relationsCopy = new ArrayList<>(relations);
+                for (org.eclipse.daanse.olap.metadata.relational.RelationalSource relation2 : relationsCopy) {
+                    if (relation2 != relation
                         && mapRelationToRoot.get(relation2) == root)
                     {
-                        addJoinBetween(root, relation1, relation2);
+                        addJoinBetween(root, relation, relation2);
                     }
                 }
             }
         }
 
         return switch (relation) {
-            case org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource view -> {
-                final String viewAlias = alias != null ? alias : RelationUtil.getAlias(view);
+            case org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect view -> {
+                final String viewAlias = alias != null ? alias : view.givenAlias();
                 // Dialect-free: hand the renderer the whole per-dialect view map (it picks the live dialect's
                 // entry at render) instead of resolving a dialect-specific string while building.
                 yield addFromRendered("view", viewAlias, false,
-                        new FromClause.FromVariant(getCodeSet(view).asMap(), TableAlias.of(viewAlias)));
+                        new FromClause.FromVariant(java.util.Map.copyOf(
+                                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.codeSet(view.sql())),
+                                TableAlias.of(viewAlias)));
             }
-            case org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource inlineTable -> {
-                final String inlineAlias = alias != null ? alias : RelationUtil.getAlias(inlineTable);
+            case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Inline inlineTable -> {
+                final String inlineAlias = alias != null ? alias : inlineTable.givenAlias();
                 // Dialect-free: carry the inline-table data as a FromInline node; the renderer generates the
                 // dialect-specific VALUES SQL at render time (no Dialect needed while building).
-                RolapUtil.InlineTableData data = RolapUtil.inlineTableData(inlineTable);
                 yield addFromRendered("inline", inlineAlias, failIfExists,
-                        From.inline(data.columnNames(), data.columnTypes(), data.rows(), TableAlias.of(inlineAlias)));
+                        org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.inline(inlineTable, inlineAlias));
             }
-            case org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table -> {
-                final String tableAlias = alias != null ? alias : RelationUtil.getAlias(table);
+            case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table -> {
+                final String tableAlias = alias != null ? alias
+                        : org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(table);
                 yield addFromTable(
-                    getSchemaName((org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema) table.getTable().getNamespace()),
-                    table.getTable().getName(),
+                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.schemaOf(table),
+                    table.table().name(),
                     tableAlias,
-                    Optional.ofNullable(table.getSqlWhereExpression())
-                        .map(org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement::getBody)
-                        .orElse(null),
-                    getHintMap(table),
+                    table.where() == null ? null : table.where().sql(),
+                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.hintMap(table),
                     failIfExists);
             }
-            case org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join -> addJoin(
-                left(join),
-                getLeftAlias(join),
-                join.getLeft().getKey(),
-                right(join),
-                getRightAlias(join),
-                join.getRight().getKey(),
+            case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join -> addJoin(
+                join.left().source(),
+                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.leftAlias(join),
+                join.left().key(),
+                join.right().source(),
+                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.rightAlias(join),
+                join.right().key(),
                 failIfExists);
-            default -> throw Util.newInternal("bad relation type " + relation);
+            case null -> throw Util.newInternal("bad relation type " + relation);
         };
     }
 
@@ -541,12 +544,12 @@ public class QueryRecorder {
     }
 
 	private boolean addJoin(
-	    org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource left,
+	    org.eclipse.daanse.olap.metadata.relational.RelationalSource left,
         String leftAlias,
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column leftKey,
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource right,
+        org.eclipse.daanse.olap.metadata.relational.ColumnDef leftKey,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource right,
         String rightAlias,
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column rightKey,
+        org.eclipse.daanse.olap.metadata.relational.ColumnDef rightKey,
         boolean failIfExists)
     {
         boolean addLeft = addFrom(left, leftAlias, failIfExists);
@@ -560,18 +563,18 @@ public class QueryRecorder {
             // also added. Structured (dialect-free) ON predicate; a degenerate key-less side renders as just
             // the table alias (renderer guards a null-name Column).
             final Predicate on = Predicates.comparison(
-                    Expressions.column(TableAlias.of(leftAlias), leftKey != null ? leftKey.getName() : null),
+                    Expressions.column(TableAlias.of(leftAlias), leftKey != null ? leftKey.name() : null),
                     ComparisonOperator.EQ,
-                    Expressions.column(TableAlias.of(rightAlias), rightKey != null ? rightKey.getName() : null));
+                    Expressions.column(TableAlias.of(rightAlias), rightKey != null ? rightKey.name() : null));
             track(new QueryTape.JoinEdge(leftAlias, rightAlias, on));
         }
         return added;
     }
 
     private void addJoinBetween(
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource root,
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation1,
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation2)
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource root,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation1,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation2)
     {
         List<RelInfo> relations = mapRootToRelations.get(root);
         int index1 = find(relations, relation1);
@@ -586,20 +589,20 @@ public class QueryRecorder {
                     relInfo.relation(),
                     relInfo.leftAlias() != null
                         ? relInfo.leftAlias()
-                        : RelationUtil.getAlias(relInfo.relation()),
+                        : org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(relInfo.relation()),
                     relInfo.leftKey(),
                     relations.get(i + 1).relation(),
                     relInfo.rightAlias() != null
                         ? relInfo.rightAlias()
-                        : RelationUtil.getAlias(relations.get(i + 1).relation()),
+                        : org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(relations.get(i + 1).relation()),
                     relInfo.rightKey(),
                     false);
         }
     }
 
-    private int find(List<RelInfo> relations, org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
+    private int find(List<RelInfo> relations, org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
         return IntStream.range(0, relations.size())
-            .filter(i -> Utils.equalsQuery(relations.get(i).relation(), relation))
+            .filter(i -> org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(relations.get(i).relation(), relation))
             .findFirst()
             .orElse(-1);
     }
@@ -1025,7 +1028,8 @@ public class QueryRecorder {
         track(new QueryTape.GroupingFunction(columnExpr));
     }
 
-    public void registerRootRelation(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource root) {
+    /** The snowflake shape of a root relation, on the description. */
+    public void registerRootRelation(org.eclipse.daanse.olap.metadata.relational.RelationalSource root) {
         // REVIEW: These data structures describe the star schema's shape; they belong in the
         // schema model rather than being rebuilt for each query.
         if (mapRelationToRoot.containsKey(root)) {
@@ -1044,23 +1048,24 @@ public class QueryRecorder {
 
     private void flatten(
         List<RelInfo> relations,
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource root,
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column leftKey,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource root,
+        org.eclipse.daanse.olap.metadata.relational.ColumnDef leftKey,
         String leftAlias,
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column rightKey,
+        org.eclipse.daanse.olap.metadata.relational.ColumnDef rightKey,
         String rightAlias)
     {
-        if (root instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
+        if (root instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
             flatten(
-                relations, left(join), join.getLeft().getKey(), getLeftAlias(join),
-                join.getRight().getKey(), getRightAlias(join));
+                relations, join.left().source(), join.left().key(),
+                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.leftAlias(join),
+                join.right().key(), org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.rightAlias(join));
             flatten(
-                relations, right(join), leftKey, leftAlias, rightKey,
+                relations, join.right().source(), leftKey, leftAlias, rightKey,
                 rightAlias);
         } else {
             relations.add(
                 new RelInfo(
-                    (org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource) root,
+                    root,
                     leftKey,
                     leftAlias,
                     rightKey,
@@ -1079,10 +1084,10 @@ public class QueryRecorder {
      * @param rightAlias the alias for the right table
      */
     private record RelInfo(
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column leftKey,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
+        org.eclipse.daanse.olap.metadata.relational.ColumnDef leftKey,
         String leftAlias,
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column rightKey,
+        org.eclipse.daanse.olap.metadata.relational.ColumnDef rightKey,
         String rightAlias) {
     }
 

@@ -34,7 +34,6 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
-import org.eclipse.daanse.rolap.common.sqlbuild.RelationFromMapper;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
@@ -174,7 +173,7 @@ public class RolapStatisticsCache {
             return getTableCardinality(table.getTable());
         } else {
             SelectStatementBuilder q = SelectStatementBuilder.create();
-            org.eclipse.daanse.sql.statement.api.model.FromClause from = RelationFromMapper.from(relation);
+            org.eclipse.daanse.sql.statement.api.model.FromClause from = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(star.getCatalog().describe(relation));
             // Diagnostic provenance (rendered only when comments are on; never part of the executed
             // SQL): this whole-relation read is the statistics cache's row-count probe input — the
             // provider wraps it as `select count(*) from (<this>)`.
@@ -245,7 +244,7 @@ public class RolapStatisticsCache {
                 column.getName());
         } else {
             SelectStatementBuilder q = SelectStatementBuilder.create();
-            org.eclipse.daanse.sql.statement.api.model.FromClause from = RelationFromMapper.from(relation);
+            org.eclipse.daanse.sql.statement.api.model.FromClause from = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(star.getCatalog().describe(relation));
             // Diagnostic provenance: the distinct-values read the statistics cache wraps as
             // `select count(*) from (<this>)` — a count-distinct probe for one column/expression.
             q.header("column cardinality " + columnName(expression, from));

@@ -81,6 +81,7 @@ class AggTupleSqlMapperTest {
         AggStar.FactTable fact = mock(AggStar.FactTable.class);
         when(fact.getName()).thenReturn(name);
         when(fact.getRelation()).thenReturn(relation);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
         return fact;
     }
 
@@ -95,6 +96,7 @@ class AggTupleSqlMapperTest {
         AggStar.Table table = mock(AggStar.Table.class);
         when(table.getName()).thenReturn(name);
         when(table.getRelation()).thenReturn(relation);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
         when(table.hasParent()).thenReturn(true);
         when(table.getParent()).thenReturn(parent);
         when(table.hasJoinCondition()).thenReturn(true);
@@ -136,6 +138,7 @@ class AggTupleSqlMapperTest {
             RolapCubeLevel... levels) {
         RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
         when(h.getRelation()).thenReturn(relation);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(List.of(levels)).when(h).getLevels();
         for (RolapCubeLevel level : levels) {
             when(level.getHierarchy()).thenReturn(h);

@@ -1213,6 +1213,21 @@ public class RolapStar {
             return relation;
         }
 
+        /** The relation the described one was made of, and that one. */
+        private volatile Object[] described;
+
+        /** The relation of this star table as the description has it, what FROMs are built from. */
+        public org.eclipse.daanse.olap.metadata.relational.RelationalSource getDescribedRelation() {
+            RelationalSource current = relation;
+            Object[] known = described;
+            if (known != null && known[0] == current) {
+                return (org.eclipse.daanse.olap.metadata.relational.RelationalSource) known[1];
+            }
+            var made = getStar().getCatalog().describe(current);
+            described = new Object[] { current, made };
+            return made;
+        }
+
         /** Chooses an alias which is unique within the star. */
         private String chooseAlias() {
             List<String> aliasList = star.getAliasList();
@@ -1684,7 +1699,7 @@ public class RolapStar {
             boolean failIfExists,
             boolean joinToParent)
         {
-            query.addFrom(relation, alias, failIfExists);
+            query.addFrom(getDescribedRelation(), alias, failIfExists);
             Util.assertTrue((parent == null) == (joinCondition == null));
             if (joinToParent) {
                 if (parent != null) {

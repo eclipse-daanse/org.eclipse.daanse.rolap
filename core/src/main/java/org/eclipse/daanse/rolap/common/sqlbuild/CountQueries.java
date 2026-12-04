@@ -39,27 +39,26 @@ public final class CountQueries {
      * The per-level parent-child and plain-column gates do not apply here: the count projects each
      * counted level's key via {@link JoinPlanner#expressionFor} (a computed key travels as a
      * {@code RawVariant}), and a parent-child level projects its key like any other — the parent
-     * column is ignored. The only remaining limit is a relation {@link RelationFromMapper} cannot
+     * column is ignored. The only remaining limit is a relation {@link DescribedRelations} cannot
      * build (a view/inline shape), which keeps the recorder residue at the call site.
      */
     public static boolean countSupports(RolapLevel targetLevel) {
         RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation =
-                hierarchy.getRelation();
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation = hierarchy.getDescribedRelation();
         if (relation == null) {
             return false;
         }
-        if (RelationFromMapper.supports(relation)) {
+        if (DescribedRelations.supports(relation)) {
             return true;
         }
         // A SINGLE view/inline relation is mapped by levelMemberCountSql via
-        // RelationFromMapper.from (SqlSelectSource -> FromVariant, InlineTableSource -> FromInline),
+        // DescribedRelations.from (SqlSelectSource -> FromVariant, InlineTableSource -> FromInline),
         // so its "select count(*) from (select distinct <keys>) init" builds. GUARD: the writeback
         // [Scenario] dimension's DEGENERATE view has an empty body (renders "from () as foo", broken
         // even on the recorder), so resolvesSingleViewOrInline keeps it declined. Parent-child on a
         // single view/inline is deliberately excluded (matches supportsExoticSingleRelation).
         return MemberSqlMapper.supportsExoticSingleRelation(targetLevel)
-                && RelationFromMapper.resolvesSingleViewOrInline(relation);
+                && DescribedRelations.resolvesSingleViewOrInline(relation);
     }
 
     /**
@@ -86,11 +85,11 @@ public final class CountQueries {
             }
         }
 
-        java.util.Set<String> fromTables = RelationFromMapper.memberFromTables(hierarchy.getRelation(), keyTables);
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), keyTables);
         org.eclipse.daanse.sql.statement.api.model.FromClause from =
-                RelationFromMapper.fromReferenced(hierarchy.getRelation(), fromTables);
+                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
         if (from == null) {
-            from = RelationFromMapper.from(hierarchy.getRelation());
+            from = DescribedRelations.from(hierarchy.getDescribedRelation());
         }
 
         SelectStatementBuilder inner = SelectStatementBuilder.create();
@@ -127,7 +126,7 @@ public final class CountQueries {
     public static boolean leafCountSupports(RolapLevel level) {
         RolapHierarchy hierarchy = level.getHierarchy();
         return hierarchy.getRelation() != null
-                && RelationFromMapper.supports(hierarchy.getRelation())
+                && DescribedRelations.supports(hierarchy.getDescribedRelation())
                 && TupleSqlMapper.isPlainColumn(level.getKeyExp());
     }
 
@@ -140,11 +139,11 @@ public final class CountQueries {
         RolapHierarchy hierarchy = level.getHierarchy();
         java.util.Set<String> keyTables = new java.util.LinkedHashSet<>();
         TupleSqlMapper.addAlias(keyTables, level.getKeyExp());
-        java.util.Set<String> fromTables = RelationFromMapper.memberFromTables(hierarchy.getRelation(), keyTables);
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), keyTables);
         org.eclipse.daanse.sql.statement.api.model.FromClause from =
-                RelationFromMapper.fromReferenced(hierarchy.getRelation(), fromTables);
+                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
         if (from == null) {
-            from = RelationFromMapper.from(hierarchy.getRelation());
+            from = DescribedRelations.from(hierarchy.getDescribedRelation());
         }
         SelectStatementBuilder b = SelectStatementBuilder.create();
         // Diagnostic provenance (rendered only when comments are on; never part of the executed SQL).

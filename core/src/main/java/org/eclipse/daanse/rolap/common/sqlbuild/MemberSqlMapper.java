@@ -43,7 +43,7 @@ import org.eclipse.daanse.sql.statement.api.model.TableAlias;
  * Scope ({@link #supports}): plain-column key/caption/ordinal/property expressions, no parent-child
  * level, no collapsed-aggregate join, no constraint. Emission order:
  * <ol>
- *   <li>FROM = {@link RelationFromMapper} over the hierarchy's relation;</li>
+ *   <li>FROM = {@link DescribedRelations} over the hierarchy's relation;</li>
  *   <li>SELECT key, then the caption column (if any), then each ordinal expression that differs
  *       from the key, then properties;</li>
  *   <li>GROUP BY every selected column when {@code needsGroupBy};</li>
@@ -63,7 +63,7 @@ public final class MemberSqlMapper {
         }
         org.eclipse.daanse.rolap.element.RolapHierarchy h =
                 (org.eclipse.daanse.rolap.element.RolapHierarchy) level.getHierarchy();
-        if (h.getRelation() == null || !RelationFromMapper.supports(h.getRelation())) {
+        if (h.getRelation() == null || !DescribedRelations.supports(h.getDescribedRelation())) {
             return false;
         }
         if (!isPlainColumn(level.getKeyExp())) {
@@ -89,7 +89,7 @@ public final class MemberSqlMapper {
      * A RELAXED {@link #supports}: as {@code supports}, but
      * the plain-column gates on key / caption / ordinal / property are dropped, so a level whose
      * caption / ordinal / property (or key) is a COMPUTED expression is accepted too. Still rejects a
-     * parent-child level and a relation the {@link RelationFromMapper} cannot build — the emission
+     * parent-child level and a relation the {@link DescribedRelations} cannot build — the emission
      * ({@link #projectLevel} via {@link JoinPlanner#expressionFor}) already carries a computed
      * expression as a {@code RawVariant}, so those are the only remaining hard limits. This is the
      * member-children counterpart of {@link TupleSqlMapper#supportsAllowingExpressions} (which already
@@ -104,7 +104,7 @@ public final class MemberSqlMapper {
         }
         org.eclipse.daanse.rolap.element.RolapHierarchy h =
                 (org.eclipse.daanse.rolap.element.RolapHierarchy) level.getHierarchy();
-        return h.getRelation() != null && RelationFromMapper.supports(h.getRelation());
+        return h.getRelation() != null && DescribedRelations.supports(h.getDescribedRelation());
     }
 
     /**
@@ -123,7 +123,7 @@ public final class MemberSqlMapper {
         }
         org.eclipse.daanse.rolap.element.RolapHierarchy h =
                 (org.eclipse.daanse.rolap.element.RolapHierarchy) level.getHierarchy();
-        return h.getRelation() != null && RelationFromMapper.isSingleViewOrInline(h.getRelation());
+        return h.getRelation() != null && DescribedRelations.isSingleViewOrInline(h.getDescribedRelation());
     }
 
     /**
@@ -134,7 +134,7 @@ public final class MemberSqlMapper {
      * InlineTableTest#testInlineTableSnowflake). The FROM model composes a {@code FromInline} as a
      * join operand ({@code FromJoin(left, INNER, FromInline, on)}) and the renderer renders it like
      * any derived table, so the per-level subset FROM reaches the inline leaf now that
-     * {@link RelationFromMapper}'s alias collection includes inline leaves. {@code SqlMemberSource}
+     * {@link DescribedRelations}'s alias collection includes inline leaves. {@code SqlMemberSource}
      * routes the dimension-only member-children enumeration through it.
      */
     public static boolean supportsInlineJoinRelation(RolapLevel level) {
@@ -242,8 +242,8 @@ public final class MemberSqlMapper {
         org.eclipse.daanse.rolap.element.RolapHierarchy hierarchy =
                 (org.eclipse.daanse.rolap.element.RolapHierarchy) level.getHierarchy();
         RolapStar.Table fact = factFor(level, joinTables);
-        Set<String> dimAliases = RelationFromMapper.tableAliases(hierarchy.getRelation());
-        FromClause relationFrom = RelationFromMapper.from(hierarchy.getRelation());
+        Set<String> dimAliases = DescribedRelations.tableAliases(hierarchy.getDescribedRelation());
+        FromClause relationFrom = DescribedRelations.from(hierarchy.getDescribedRelation());
         // The dimension's fact-adjacent table (the fact's FK references it): from the cube level's
         // star key; a plain (shared) level derives it from a contributed join table that is part of
         // the dimension relation.
@@ -329,10 +329,10 @@ public final class MemberSqlMapper {
         for (RolapStar.Table t : joinTables) {
             referenced.add(t);
             if (!dimAliases.contains(t.getAlias()) && addedAliases.add(t.getAlias())) {
-                // Schema-qualified like RelationFromMapper.fromTable — the star table's relation may
+                // Schema-qualified like DescribedRelations.fromTable — the star table's relation may
                 // live outside the connection's default search path.
                 org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs = t.getTable();
-                String schema = ncs != null ? RelationFromMapper.schemaName(ncs) : null;
+                String schema = ncs != null ? DescribedRelations.schemaOf(t.getDescribedRelation()) : null;
                 items.add(From.table(From.tableRef(schema, t.getTableName()), TableAlias.of(t.getAlias())));
             }
         }
@@ -428,7 +428,7 @@ public final class MemberSqlMapper {
         items.add(From.commentBase(JoinPlanner.tableFromClause(fact), factComment));
         addedAliases.add(fact.getAlias());
         List<FromClause> relLeaves = new ArrayList<>();
-        flattenRelation(RelationFromMapper.from(hierarchy.getRelation()), relLeaves);
+        flattenRelation(DescribedRelations.from(hierarchy.getDescribedRelation()), relLeaves);
         for (FromClause leaf : relLeaves) {
             String a = leafAlias(leaf);
             if (a != null && !joinedAliases.contains(a) && addedAliases.add(a)) {
@@ -478,10 +478,7 @@ public final class MemberSqlMapper {
         SelectStatementBuilder q = SelectStatementBuilder.create();
         // FROM the single agg table (collapsed = the agg column's table IS the agg fact table),
         // schema-qualified like AggJoinPlanner.aggTableFrom when the agg relation carries one.
-        String aggSchema = aggColumn.getTable()
-                .getRelation() instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts
-                        ? RelationFromMapper.schemaName(ts.getTable())
-                        : null;
+        String aggSchema = DescribedRelations.schemaOf(aggColumn.getTable().getDescribedRelation());
         q.from(From.table(From.tableRef(aggSchema, aggColumn.getTable().getName()),
                 TableAlias.of(SqlExpressionResolver.getTableAlias(aggColumn.getExpression()))));
         // Diagnostic provenance (rendered only when comments are on; never part of the executed SQL).
@@ -528,7 +525,7 @@ public final class MemberSqlMapper {
      *       a {@code null} table skipped per the {@code AggPlan} contract) and its predicate as a
      *       WHERE conjunct ({@code addMemberConstraint}/context order);</li>
      *   <li>the queried child level's key-expression relation subset
-     *       ({@code RolapHierarchy.addToFrom} semantics: {@link RelationFromMapper#relationSubset},
+     *       ({@code RolapHierarchy.addToFrom} semantics: {@link DescribedRelations#relationSubset},
      *       whole-relation fallback for a computed key — a computed key projects through the
      *       {@code RawVariant} channel of {@link JoinPlanner#expressionFor}, which is why the
      *       route gate is {@link #supportsComputed}, not the strict {@link #supports});</li>
@@ -536,7 +533,7 @@ public final class MemberSqlMapper {
      *       {@code joinLevelTableToFactTable} agg arm): the agg table chain of the level's star-key
      *       agg column — for a collapsed level that is the agg fact itself (usually a FROM no-op);</li>
      *   <li>collapsed only: the key's INVERSE relation subset
-     *       ({@code RolapHierarchy.addToFromInverse} / {@link RelationFromMapper#relationSubsetInverse}),
+     *       ({@code RolapHierarchy.addToFromInverse} / {@link DescribedRelations#relationSubsetInverse}),
      *       the {@code levelKey = aggColumn} edge ({@link AggJoinPlanner#dimToAggEdge}), then the
      *       PARENT-WALK: while the parent level is neither {@code all} nor the CHILD level unique,
      *       the parent's inverse subset + its own {@code parentKey = aggColumn} edge — a walk edge
@@ -567,8 +564,8 @@ public final class MemberSqlMapper {
             Optional<Predicate> memberKeyGroup) {
         org.eclipse.daanse.rolap.element.RolapHierarchy hierarchy =
                 (org.eclipse.daanse.rolap.element.RolapHierarchy) level.getHierarchy();
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation =
-                hierarchy.getRelation();
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation =
+                hierarchy.getDescribedRelation();
 
         AggFromState st = new AggFromState();
         List<Predicate> wheres = new ArrayList<>();
@@ -702,35 +699,35 @@ public final class MemberSqlMapper {
      * subset adds no duplicate edge, mirroring {@code addJoin}'s {@code addLeft || addRight} guard).
      */
     private static void registerRelation(AggFromState st,
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
             int before = st.fromItems.size();
-            registerRelation(st, join.getLeft().getSource());
-            registerRelation(st, join.getRight().getSource());
+            registerRelation(st, join.left().source());
+            registerRelation(st, join.right().source());
             if (st.fromItems.size() > before) {
                 st.edges.add(new AggFromState.Edge(
-                        org.eclipse.daanse.rolap.common.util.JoinUtil.getLeftAlias(join),
-                        org.eclipse.daanse.rolap.common.util.JoinUtil.getRightAlias(join),
-                        RelationFromMapper.joinOn(join)));
+                        DescribedRelations.leftAlias(join),
+                        DescribedRelations.rightAlias(join),
+                        DescribedRelations.joinOn(join)));
             }
         } else {
             st.registerFrom(
-                    org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias(relation),
-                    RelationFromMapper.from(relation));
+                    DescribedRelations.alias(relation),
+                    DescribedRelations.from(relation));
         }
     }
 
     /** {@code RolapHierarchy.addToFrom(query, expression)} subset semantics: the Filter-aware
      *  smallest subset for the expression's table, whole relation for a computed expression (no
      *  table alias) or when no subset resolves. */
-    private static org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relationSubsetFor(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+    private static org.eclipse.daanse.olap.metadata.relational.RelationalSource relationSubsetFor(
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
             SqlExpression expression) {
         String alias = SqlExpressionResolver.getTableAlias(expression);
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
                 && alias != null) {
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource sub =
-                    RelationFromMapper.relationSubset(relation, alias);
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource sub =
+                    DescribedRelations.relationSubset(relation, alias);
             return sub != null ? sub : relation;
         }
         return relation;
@@ -739,14 +736,14 @@ public final class MemberSqlMapper {
     /** {@code RolapHierarchy.addToFromInverse(query, expression)} subset semantics: the INVERSE
      *  (leaf-ward) subset for the expression's table, whole relation for a computed expression or
      *  when no subset resolves. */
-    private static org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relationSubsetInverseFor(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+    private static org.eclipse.daanse.olap.metadata.relational.RelationalSource relationSubsetInverseFor(
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
             SqlExpression expression) {
         String alias = SqlExpressionResolver.getTableAlias(expression);
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
                 && alias != null) {
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource sub =
-                    RelationFromMapper.relationSubsetInverse(relation, alias);
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource sub =
+                    DescribedRelations.relationSubsetInverse(relation, alias);
             return sub != null ? sub : relation;
         }
         return relation;
@@ -796,8 +793,8 @@ public final class MemberSqlMapper {
         // dimension table, the agg table's name when the context put the agg fact first.
         FromClause base = items.get(0).getValue();
         String baseAlias = items.get(0).getKey();
-        String baseComment = RelationFromMapper.tableAliases(
-                ((org.eclipse.daanse.rolap.element.RolapHierarchy) level.getHierarchy()).getRelation())
+        String baseComment = DescribedRelations.tableAliases(
+                ((org.eclipse.daanse.rolap.element.RolapHierarchy) level.getHierarchy()).getDescribedRelation())
                 .contains(baseAlias)
                         ? TupleSqlMapper.baseTableComment(level, baseAlias)
                         : "agg table " + baseAlias;

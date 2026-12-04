@@ -754,6 +754,24 @@ public class RolapHierarchy extends HierarchyBase {
         return relation;
     }
 
+    /** The relation the described one was made of, and that one: a relation set later is described anew. */
+    private volatile Object[] described;
+
+    /**
+     * The relation of this hierarchy as the description has it: what the SQL side builds its FROM
+     * from. The same relation, re-aliased or joined as {@link #getRelation()} is, translated structurally.
+     */
+    public org.eclipse.daanse.olap.metadata.relational.RelationalSource getDescribedRelation() {
+        RelationalSource current = relation;
+        Object[] known = described;
+        if (known != null && known[0] == current) {
+            return (org.eclipse.daanse.olap.metadata.relational.RelationalSource) known[1];
+        }
+        var made = getRolapCatalog().describe(current);
+        described = new Object[] { current, made };
+        return made;
+    }
+
     public org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy getHierarchyMapping() {
         return hierarchyMapping;
     }
@@ -883,10 +901,10 @@ public class RolapHierarchy extends HierarchyBase {
                     .append(" to query: it does not have a <Table>, <View> or <Join>").toString());
         }
         final boolean failIfExists = false;
-        RelationalSource subRelation = relation;
-        if (getRelation() instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource &&  expression != null) {
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource subRelation = getDescribedRelation();
+        if (subRelation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join && expression != null) {
                 subRelation =
-                    relationSubsetInverse(relation, getTableAlias(expression));
+                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.relationSubsetInverse(subRelation, getTableAlias(expression));
         }
         query.addFrom(subRelation, null, failIfExists);
     }
@@ -911,10 +929,11 @@ public class RolapHierarchy extends HierarchyBase {
                 new StringBuilder("cannot add hierarchy ").append(getUniqueName())
                     .append(" to query: it does not have a <Table>, <View> or <Join>").toString());
         }
-        query.registerRootRelation(getRelation());
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource described = getDescribedRelation();
+        query.registerRootRelation(described);
         final boolean failIfExists = false;
-        RelationalSource subRelation = getRelation();
-        if (getRelation() instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource && expression != null) {
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource subRelation = described;
+        if (described instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join && expression != null) {
             // Suppose relation is
             //   (((A join B) join C) join D)
             // and the fact table is
@@ -924,9 +943,9 @@ public class RolapHierarchy extends HierarchyBase {
             // Search for the smallest subset of the relation which
             // uses C.
             subRelation =
-                relationSubset(getRelation(), getTableAlias(expression));
+                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.relationSubset(described, getTableAlias(expression));
             if (subRelation == null) {
-                subRelation = getRelation();
+                subRelation = described;
             }
         }
         query.addFrom(
@@ -954,7 +973,7 @@ public class RolapHierarchy extends HierarchyBase {
                     .append(" to query: it does not have a <Table>, <View> or <Join>").toString());
         }
         final boolean failIfExists = false;
-        RelationalSource subRelation = null;
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource subRelation = null;
         if (table != null) {
             // Suppose relation is
             //   (((A join B) join C) join D)
@@ -964,12 +983,12 @@ public class RolapHierarchy extends HierarchyBase {
             //   F left join ((A join B) join C).
             // Search for the smallest subset of the relation which
             // joins with C.
-            subRelation = lookupRelationSubset(getRelation(), table);
+            subRelation = lookupRelationSubset(getDescribedRelation(), table);
         }
 
         if (subRelation == null) {
             // If no table is found or specified, add the entire base relation.
-            subRelation = getRelation();
+            subRelation = getDescribedRelation();
         }
 
         boolean tableAdded =
@@ -991,74 +1010,17 @@ public class RolapHierarchy extends HierarchyBase {
 
 
     /**
-     * Returns the smallest subset of relation which contains
-     * the relation alias, or null if these is no relation with
-     * such an alias, in inverse join order, used for agg tables.
-     *
-     * @param relation the relation in which to look for table by its alias
-     * @param alias table alias to search for
-     * @return the smallest containing relation or null if no matching table
-     * is found in relation
+     * The smallest subset of the relation that joins the star table, or null when it is none of the relation's
+     * tables: the same table object (on the description, the same TableDef -- one per mapping table).
      */
-    private static RelationalSource relationSubsetInverse(
-        RelationalSource relation,
-        String alias)
-    {
-        // The algorithm lives in RelationFromMapper.relationSubsetInverse (the sqlbuild agg FROM
-        // builder needs the identical inverse subset — one home, same consolidation as relationSubset).
-        return org.eclipse.daanse.rolap.common.sqlbuild.RelationFromMapper.relationSubsetInverse(relation, alias);
-    }
-
-    /**
-     * Returns the smallest subset of relation which contains
-     * the relation alias, or null if these is no relation with
-     * such an alias.
-     * <p>The algorithm lives in {@code RelationFromMapper.relationSubset} (the sqlbuild FROM
-     * builder needs the identical subset — one home, IMPROVEMENTS-03 consolidation).
-     * @param relation the relation in which to look for table by its alias
-     * @param alias table alias to search for
-     * @return the smallest containing relation or null if no matching table
-     * is found in relation
-     */
-    private static RelationalSource relationSubset(
-    		RelationalSource relation,
-        String alias)
-    {
-        return org.eclipse.daanse.rolap.common.sqlbuild.RelationFromMapper.relationSubset(relation, alias);
-    }
-
-    /**
-     * Returns the smallest subset of relation which contains
-     * the table targetTable, or null if the targetTable is not
-     * one of the joining table in relation.
-     *
-     * @param relation the relation in which to look for targetTable
-     * @param targetTable table to add to the query
-     * @return the smallest containing relation or null if no matching table
-     * is found in relation
-     */
-    private static RelationalSource lookupRelationSubset(
-        RelationalSource relation,
-        RolapStar.Table targetTable)
-    {
-        if (relation instanceof TableSource table) {
-            if (table.getTable().equals(targetTable.getTable())) {
-                return relation;
-            } else {
-                // Not the same table if table names are different
-                return null;
-            }
-        } else if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-        	RelationalSource rightRelation =
-                lookupRelationSubset(right(join), targetTable);
-            if (rightRelation == null) {
-                // Keep searching left.
-                return lookupRelationSubset(
-                    left(join), targetTable);
-            } else {
-                // Found a match.
-                return join;
-            }
+    private static org.eclipse.daanse.olap.metadata.relational.RelationalSource lookupRelationSubset(org.eclipse.daanse.olap.metadata.relational.RelationalSource relation, RolapStar.Table targetTable) {
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table) {
+            return targetTable.getDescribedRelation() instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table target
+                    && table.table() == target.table() ? relation : null;
+        }
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource right = lookupRelationSubset(join.right().source(), targetTable);
+            return right == null ? lookupRelationSubset(join.left().source(), targetTable) : join;
         }
         return null;
     }

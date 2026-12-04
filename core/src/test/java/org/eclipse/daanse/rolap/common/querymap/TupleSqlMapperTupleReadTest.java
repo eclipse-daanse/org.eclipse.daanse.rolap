@@ -137,6 +137,7 @@ class TupleSqlMapperTupleReadTest {
             RolapCubeLevel... levels) {
         RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
         when(h.getRelation()).thenReturn(relation);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); }
         // doReturn: getLevels()'s wildcard return defeats when().thenReturn() type inference.
         org.mockito.Mockito.doReturn(List.of(levels)).when(h).getLevels();
         for (RolapCubeLevel level : levels) {
@@ -704,7 +705,7 @@ class TupleSqlMapperTupleReadTest {
     /**
      * A relation table declared with a schema {@code sqlWhereExpression} carries it into WHERE as
      * its own parenthesised conjunct. The filter is lifted out of the {@code FromTable.filter} slot
-     * into a leading explicit conjunct ({@code RelationFromMapper.liftTableFilters}); with no other
+     * into a leading explicit conjunct ({@code DescribedRelations.liftTableFilters}); with no other
      * conjunct the result matches the slot rendering.
      */
     @Test
@@ -729,7 +730,7 @@ class TupleSqlMapperTupleReadTest {
      * A schema {@code <SQL>} filter on a JOINED table (the fact, entering via the fact-join step)
      * LEADS the WHERE — before the explicit constraint conjuncts — matching the FROM-entry conjunct
      * order ({@code [Product].[(All)] x [Store State]} over a fact declared with {@code store_id in
-     * (select distinct …)}). {@code RelationFromMapper.liftTableFilters} places the filter first.
+     * (select distinct …)}). {@code DescribedRelations.liftTableFilters} places the filter first.
      */
     @Test
     void levelMembersEmitsJoinedTableFilterBeforeExplicitConjuncts() {
@@ -741,6 +742,7 @@ class TupleSqlMapperTupleReadTest {
                 "\"sales_fact_1997\".\"store_id\" in (select distinct \"store_id\" from \"store\""
                 + " where \"store\".\"store_state\" = 'CA')");
         when(fact.getRelation()).thenReturn(filteredFact);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(filteredFact); org.mockito.Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
         // A single-element AND renders parenthesised.
         ConstraintContribution.ColumnPredicate country = new ConstraintContribution.ColumnPredicate(
                 store, Predicates.and(List.of(
@@ -1031,6 +1033,7 @@ class TupleSqlMapperTupleReadTest {
                 mock(org.eclipse.daanse.rolap.element.RolapHierarchy.class);
         TableSource storeSource = tableSource("store");
         when(sharedHierarchy.getRelation()).thenReturn(storeSource);
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(storeSource); org.mockito.Mockito.lenient().when(sharedHierarchy.getDescribedRelation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(List.of(shared)).when(sharedHierarchy).getLevels();
         when(shared.getHierarchy()).thenReturn(sharedHierarchy);
         when(shared.getDepth()).thenReturn(0);

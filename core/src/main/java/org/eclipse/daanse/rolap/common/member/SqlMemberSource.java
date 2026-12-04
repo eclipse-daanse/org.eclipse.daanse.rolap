@@ -371,7 +371,7 @@ public class SqlMemberSource
 
         } else {
             // FROM-subquery count where the builder declines: a relation the FROM mapper cannot
-            // express (view/inline shapes RelationFromMapper.supports rejects). The countSupports
+            // express (view/inline shapes DescribedRelations.supports rejects). The countSupports
             // gate above accepts parent-child levels and computed key columns, so those do not reach
             // here.
             RolapUtil.SQL_GEN_LOGGER.debug(
