@@ -59,6 +59,7 @@ final class DefaultAccessRoleCatalog {
     static final String CUBE = "Sales";
     static final String GUEST = "Guest";
     static final String ANALYST = "Analyst";
+    static final String VISITOR = "Visitor";
 
     private DefaultAccessRoleCatalog() {
     }
@@ -75,6 +76,26 @@ final class DefaultAccessRoleCatalog {
             return () -> {
                 Catalog catalog = catalog();
                 catalog.setDefaultAccessRole(role(catalog, GUEST));
+                return catalog;
+            };
+        }
+    }
+
+    /** The default access role is a role the catalog neither owns nor imports, so the catalog does not load. */
+    public static final class ForeignDefault extends Base {
+        @Override
+        public String name() {
+            return "DefaultAccessRoleTest.ForeignDefault";
+        }
+
+        @Override
+        public CatalogMappingSupplier mappingSupplier() {
+            return () -> {
+                Catalog catalog = catalog();
+                AccessRole visitor = CommonFactory.eINSTANCE.createAccessRole();
+                visitor.setName(VISITOR);
+                visitor.getAccessCatalogGrants().add(catalogGrant(CatalogAccess.ALL));
+                catalog.setDefaultAccessRole(visitor);
                 return catalog;
             };
         }
