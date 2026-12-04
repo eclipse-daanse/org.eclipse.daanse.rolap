@@ -452,7 +452,7 @@ public class RolapCell extends ResultCell implements RelationalCell {
         // essential.
         final Statement statement =
             rolapResult.getExecution().getDaanseStatement();
-        final ExecutionImpl execution = new ExecutionImpl(statement, ExecuteDurationUtil.executeDurationValue(statement.getConnection().getContext()));
+        final ExecutionImpl execution = new ExecutionImpl(statement, ExecuteDurationUtil.budgetOf(statement));
 
         final Connection connection = statement.getDaanseConnection();
         int resultSetType = ResultSet.TYPE_SCROLL_INSENSITIVE;

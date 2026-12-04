@@ -32,7 +32,6 @@ package org.eclipse.daanse.rolap.common.connection;
 import java.io.PrintWriter;
 import java.time.Duration;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -209,11 +208,7 @@ public CacheControl getCacheControl( PrintWriter pw ) {
 @Override
 public Result execute( Query query ) {
     final Statement statement = query.getStatement();
-    // A queryTimeout of 0 means "no limit", so it must not become a present
-    // Duration of length zero - that would expire the query immediately.
-    final long timeoutMillis = statement.getQueryTimeoutMillis();
-    ExecutionImpl execution = new ExecutionImpl( statement,
-      timeoutMillis <= 0 ? Optional.empty() : Optional.of(Duration.ofMillis(timeoutMillis)) );
+    ExecutionImpl execution = new ExecutionImpl( statement, ExecuteDurationUtil.budgetOf( statement ) );
     return execute( execution );
   }
 
