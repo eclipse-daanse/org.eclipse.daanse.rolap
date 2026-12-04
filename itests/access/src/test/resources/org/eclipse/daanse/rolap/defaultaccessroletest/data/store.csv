@@ -1,0 +1,4 @@
+store_id,city
+INTEGER,VARCHAR(30)
+1,Jena
+2,Munich

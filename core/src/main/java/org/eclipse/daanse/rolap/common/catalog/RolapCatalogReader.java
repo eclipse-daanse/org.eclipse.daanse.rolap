@@ -409,10 +409,10 @@ public class RolapCatalogReader
 	public CatalogReader withoutAccessControl() {
         assert this.getClass() == RolapCatalogReader.class
             : new StringBuilder("Subclass ").append(getClass()).append(" must override").toString();
-        if (role == catalog.getDefaultRole()) {
+        if (role == catalog.getRootRole()) {
             return this;
         }
-        return new RolapCatalogReader(context,catalog.getDefaultRole(), catalog);
+        return new RolapCatalogReader(context, catalog.getRootRole(), catalog);
     }
 
     @Override
