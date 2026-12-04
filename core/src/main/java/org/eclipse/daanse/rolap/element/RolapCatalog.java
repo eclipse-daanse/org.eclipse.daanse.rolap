@@ -184,7 +184,14 @@ public class RolapCatalog implements Catalog {
 	private List<DatabaseSchemaImpl> rolapDbSchemas = new ArrayList<>();
 
 	/**
-	 * The default role for connections to this schema.
+	 * The role that sees the whole catalog; the engine's own readers and its
+	 * internal connection read with it.
+	 */
+	private final Role rootRole;
+
+	/**
+	 * The role of a connection that names no role: the catalog's default access
+	 * role, or the root role when the catalog has none.
 	 */
 	private Role defaultRole;
 
@@ -253,10 +260,10 @@ public class RolapCatalog implements Catalog {
 		this.id = UUID.randomUUID().toString();
 		this.key = key;
 		rolapStarRegistry = new RolapStarRegistry(this, context);
-		// the order of the next two lines is important
-		this.defaultRole = RoleImpl.createRootRole(this);
+		this.rootRole = RoleImpl.createRootRole(this);
+		this.defaultRole = rootRole;
 
-		this.internalConnection = new InternalRolapConnection(context, this, rolapConnectionProps);
+		this.internalConnection = new InternalRolapConnection(context, this, rolapConnectionProps, rootRole);
 		context.removeConnection(internalConnection);
 		context.removeStatement(internalConnection.getInternalStatement());
 
@@ -275,7 +282,8 @@ public class RolapCatalog implements Catalog {
 	RolapCatalog(RolapCatalogKey key, Connection internalConnection, final RolapContext context) {
 		this.id = UUID.randomUUID().toString();
 		this.key = key;
-		this.defaultRole = RoleImpl.createRootRole(this);
+		this.rootRole = RoleImpl.createRootRole(this);
+		this.defaultRole = rootRole;
 		this.internalConnection = internalConnection;
 		rolapStarRegistry = new RolapStarRegistry(this, context);
 		this.nativeRegistry = new RolapNativeRegistry(context.getConfig(),
@@ -408,6 +416,14 @@ public class RolapCatalog implements Catalog {
 	@Override
 	public Role getDefaultRole() {
 		return defaultRole;
+	}
+
+	/**
+	 * The role that sees the whole catalog, whatever its default access role
+	 * grants.
+	 */
+	public Role getRootRole() {
+		return rootRole;
 	}
 
 //    public SchemaMapping getXMLSchema() {
@@ -1116,9 +1132,13 @@ public class RolapCatalog implements Catalog {
 		}
 	}
 
+	/**
+	 * A reader that sees the whole catalog: it reads with the root role, not with
+	 * the default access role, which only stands in for a caller without a role.
+	 */
 	@Override
 	public CatalogReader getCatalogReaderWithDefaultRole() {
-		return new RolapCatalogReader(context, defaultRole, this).withLocus();
+		return new RolapCatalogReader(context, rootRole, this).withLocus();
 	}
 
 	/**
