@@ -127,6 +127,8 @@ import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.olap.element.db.DatabaseColumnImpl;
 import org.eclipse.daanse.olap.element.db.DatabaseSchemaImpl;
 import org.eclipse.daanse.olap.element.db.DatabaseTableImpl;
+import org.eclipse.emf.ecore.resource.Resource;
+
 /**
  * A RolapCatalog is a collection of {@link RolapCube}s and shared
  * {@link RolapDimension}s. It is shared betweeen {@link Connection}s. It
@@ -247,6 +249,7 @@ public class RolapCatalog implements Catalog {
 	private final static String duplicateSchemaParameter = "Duplicate parameter ''{0}'' in schema";
 	private final static String finalizerErrorRolapCatalog = "An exception was encountered while finalizing a RolapCatalog object instance.";
 	private final static String namedSetHasBadFormula = "Named set ''{0}'' has bad formula";
+	private final static String defaultAccessRoleNotOfCatalog = "Role ''{0}'' not found: the default access role of catalog ''{1}'' must be owned or imported by the catalog";
 
 	/**
 	 * This is ONLY called by other constructors (and MUST be called by them) and
@@ -583,20 +586,14 @@ public class RolapCatalog implements Catalog {
 		}
 
 		// Set default role.
-		if (mappingCatalog2.getDefaultAccessRole() != null) {
-			Role role = lookupRole(mappingCatalog2.getDefaultAccessRole());
+		AccessRole defaultAccessRole = mappingCatalog2.getDefaultAccessRole();
+		if (defaultAccessRole != null) {
+			Role role = lookupRole(defaultAccessRole);
 			if (role == null) {
-
-				String sb = new StringBuilder("Role '").append(mappingCatalog2.getDefaultAccessRole())
-						.append("' not found").toString();
-
-				final RuntimeException ex = new RuntimeException(sb);
-				throw ex;
-			} else {
-				// At this stage, the only roles in mapNameToRole are
-				// RoleImpl roles so it is safe to case.
-				defaultRole = role;
+				throw new OlapRuntimeException(MessageFormat.format(defaultAccessRoleNotOfCatalog,
+						roleName(defaultAccessRole), mappingCatalog2.getName()));
 			}
+			defaultRole = role;
 		}
 
 	}
@@ -1013,6 +1010,15 @@ public class RolapCatalog implements Catalog {
 
 	public Role lookupRole(final org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole accessRoleMapping) {
 		return mapNameToRole.get(accessRoleMapping);
+	}
+
+	/** The name of a role, or its identifier in its resource when it has no name. */
+	private static String roleName(AccessRole role) {
+		if (role.getName() != null && !role.getName().isBlank()) {
+			return role.getName();
+		}
+		Resource resource = role.eResource();
+		return resource == null ? "" : resource.getURIFragment(role);
 	}
 
 	@Override

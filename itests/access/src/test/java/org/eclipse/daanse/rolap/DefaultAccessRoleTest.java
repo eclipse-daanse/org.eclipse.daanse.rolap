@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.daanse.rolap.DefaultAccessRoleCatalog.CUBE;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.Context;
@@ -104,11 +105,28 @@ class DefaultAccessRoleTest {
         assertThat(names(reader.withoutAccessControl().getCubes())).containsExactly(CUBE);
     }
 
+    @Test
+    @RolapContextTest(value = DefaultAccessRoleCatalog.ForeignDefault.class, dbScope = DbScope.PER_TEST)
+    void aDefaultRoleTheCatalogDoesNotHaveIsNamedWhenTheCatalogLoads(Context<?> context) {
+        assertThatThrownBy(() -> context.getConnection(new ConnectionProps(List.of(DefaultAccessRoleCatalog.ANALYST))))
+                .satisfies(e -> assertThat(messages(e)).anySatisfy(message -> assertThat(message)
+                        .contains("'" + DefaultAccessRoleCatalog.VISITOR + "'")
+                        .contains("owned or imported")));
+    }
+
     private static double number(Result result, int... coordinates) {
         return ((Number) result.getCell(coordinates).getValue()).doubleValue();
     }
 
     private static List<String> names(List<? extends Cube> cubes) {
         return cubes.stream().map(OlapElement::getName).toList();
+    }
+
+    private static List<String> messages(Throwable thrown) {
+        List<String> messages = new ArrayList<>();
+        for (Throwable t = thrown; t != null; t = t.getCause()) {
+            messages.add(String.valueOf(t.getMessage()));
+        }
+        return messages;
     }
 }
