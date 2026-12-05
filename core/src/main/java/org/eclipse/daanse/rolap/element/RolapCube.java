@@ -156,7 +156,7 @@ import org.eclipse.daanse.olap.element.KPIImpl;
  * @author jhyde
  * @since 10 August, 2001
  */
-public abstract class RolapCube extends CubeBase {
+public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.rolap.common.binding.StarCubeBinding {
 
     private static String body(org.eclipse.daanse.cwm.model.cwm.objectmodel.core.Expression expression) {
         return expression == null ? null : expression.getBody();
@@ -473,9 +473,66 @@ public abstract class RolapCube extends CubeBase {
         return factCountMeasure;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>This art counts them, so a what-if overlay can ask how many atomic cells a cell covers.
+     */
+    @Override
+    public java.util.Optional<org.eclipse.daanse.olap.api.element.Member> atomicCellCountMeasure() {
+        return java.util.Optional.ofNullable(getAtomicCellCountMeasure());
+    }
+
     public BitKey getClosureColumnBitKey() {
 		return closureColumnBitKey;
 	}
+
+    // the cube's binding in the SQL family: the SQL side reads these through Star.of(cube)
+
+    @Override
+    public RolapStar star() {
+        return getStar();
+    }
+
+    @Override
+    public boolean isVirtual() {
+        return this instanceof RolapVirtualCube;
+    }
+
+    @Override
+    public BitKey closureColumnBitKey() {
+        return getClosureColumnBitKey();
+    }
+
+    @Override
+    public Hierarchy baseHierarchy(Hierarchy hierarchy) {
+        return findBaseCubeHierarchy((RolapHierarchy) hierarchy);
+    }
+
+    @Override
+    public CachePolicy cachePolicy() {
+        return getCachePolicy();
+    }
+
+    @Override
+    public CatalogReader rootReader() {
+        return getCatalogReader();
+    }
+
+    @Override
+    public Optional<ExplicitRules.Group> aggregationRules() {
+        return hasAggGroup() ? Optional.of(getAggGroup()) : Optional.empty();
+    }
+
+    @Override
+    public HierarchyUsage[] usages(Hierarchy hierarchy) {
+        return getUsages(hierarchy);
+    }
+
+    @Override
+    public Optional<RolapWritebackTable> writebackTable() {
+        return getWritebackTable();
+    }
     
     private void fillKpiIfExist(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cube) {
         if (cube != null && cube.getKpis() != null) {

@@ -89,19 +89,24 @@ class TupleSqlMapperT4CensusTest {
         RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
         TableSource relation = tableSource(table); // built OUTSIDE the stubbing (no nested when())
         when(h.getRelation()).thenReturn(relation);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); }
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(List.of(l)).when(h).getLevels();
         org.mockito.Mockito.doReturn(h).when(l).getHierarchy();
         when(l.getDepth()).thenReturn(0);
         when(l.getUniqueName()).thenReturn("[" + table + "].[" + column + "]");
         when(l.getKeyExp()).thenReturn(new RolapColumn(table, column));
+        when(l.keyExp()).thenReturn(new RolapColumn(table, column));
         when(l.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(l.internalType()).thenReturn(BestFitColumnType.STRING);
         when(l.getOrdinalExps()).thenReturn(List.of());
+        when(l.ordinalExps()).thenReturn(List.of());
         when(l.getProperties()).thenReturn(new RolapProperty[0]);
+        when(l.starProperties()).thenReturn(new RolapProperty[0]);
         if (starTable != null) {
             RolapStar.Column starColumn = mock(RolapStar.Column.class);
             when(starColumn.getTable()).thenReturn(starTable);
             when(l.getBaseStarKeyColumn(null)).thenReturn(starColumn);
+            when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starColumn);
         }
         return l;
     }
@@ -127,6 +132,7 @@ class TupleSqlMapperT4CensusTest {
         RolapCubeLevel name = level("customer", "customer_id", customer);
         SqlExpression fullName = computed("CONCAT(\"customer\".\"fname\", ' ', \"customer\".\"lname\")");
         org.mockito.Mockito.doReturn(List.of(fullName)).when(name).getOrdinalExps();
+        org.mockito.Mockito.doReturn(List.of(fullName)).when(name).ordinalExps();
 
         assertThat(token(List.of(name), true)).isEqualTo("t4-arm-computed");
         // The same shape on the ONLY route classifies as computed-residue.
@@ -172,6 +178,7 @@ class TupleSqlMapperT4CensusTest {
         RolapCubeLevel further = level("store", "store_type", store);
         RolapProperty outside = property(new RolapColumn("warehouse", "warehouse_name"));
         when(further.getProperties()).thenReturn(new RolapProperty[] { outside });
+        when(further.starProperties()).thenReturn(new RolapProperty[] { outside });
 
         assertThat(token(List.of(first, further), false)).isEqualTo("t4-projection-scope");
     }

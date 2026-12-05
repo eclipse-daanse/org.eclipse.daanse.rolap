@@ -13,11 +13,13 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.model.ProjectionRef;
@@ -44,11 +46,11 @@ public final class ParentChildQueries {
      * renders parenthesised: {@code WHERE (parent = key)}.
      */
     public static SelectStatement parentChildChildrenSql(
-            org.eclipse.daanse.rolap.api.element.RolapMember member,
+            Member member,
             boolean viewAware) {
-        RolapLevel level = (RolapLevel) member.getLevel();
-        return pcLevelSelect(level, level.getParentExp(),
-                parentEqualsKey(level.getParentExp(), member.getKey(), level, viewAware), viewAware);
+        Level level = member.getLevel();
+        return pcLevelSelect(level, Star.of(level).parentExp().orElse(null),
+                parentEqualsKey(Star.of(level).parentExp().orElse(null), Star.keyOf(member).key(), level, viewAware), viewAware);
     }
 
     /**
@@ -59,11 +61,11 @@ public final class ParentChildQueries {
      * single-quoted.
      */
     public static SelectStatement parentChildRootSql(
-            org.eclipse.daanse.rolap.api.element.RolapMember member,
+            Member member,
             boolean viewAware) {
-        RolapLevel level = (RolapLevel) member.getLevel().getChildLevel();
-        SqlExpression parentExp = level.getParentExp();
-        String npv = level.getNullParentValue();
+        Level level = member.getLevel().getChildLevel();
+        SqlExpression parentExp = Star.of(level).parentExp().orElse(null);
+        String npv = Star.of(level).nullParentValue();
         // The root predicate renders bare — no AND wrap, no parens (unlike PC/PCForLevel, whose
         // parent predicate is wrapped in a one-element AND so it renders parenthesised).
         org.eclipse.daanse.sql.statement.api.expression.Predicate where;
@@ -102,57 +104,57 @@ public final class ParentChildQueries {
      * member.key}, projecting the member's own level.
      */
     public static SelectStatement parentChildChildrenForLevelSql(
-            org.eclipse.daanse.rolap.api.element.RolapMember member, RolapLevel parentChildLevel,
+            Member member, Level parentChildLevel,
             boolean viewAware) {
-        RolapLevel level = (RolapLevel) member.getLevel();
-        return pcLevelSelect(level, parentChildLevel.getParentExp(),
-                parentEqualsKey(parentChildLevel.getParentExp(), member.getKey(), level, viewAware), viewAware);
+        Level level = member.getLevel();
+        return pcLevelSelect(level, Star.of(parentChildLevel).parentExp().orElse(null),
+                parentEqualsKey(Star.of(parentChildLevel).parentExp().orElse(null), Star.keyOf(member).key(), level, viewAware), viewAware);
     }
 
     /** {@code (parentExp = key)} as a single-element AND so it renders parenthesised. */
     private static org.eclipse.daanse.sql.statement.api.expression.Predicate parentEqualsKey(
-            SqlExpression parentExp, Object key, RolapLevel keyTypeLevel,
+            SqlExpression parentExp, Object key, Level keyTypeLevel,
             boolean viewAware) {
         return org.eclipse.daanse.sql.statement.api.Predicates.and(java.util.List.of(
                 org.eclipse.daanse.sql.statement.api.Predicates.comparison(
                         JoinPlanner.expressionFor(parentExp),
                         org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.EQ,
-                        org.eclipse.daanse.sql.statement.api.Expressions.literal(key, keyTypeLevel.getDatatype()))));
+                        org.eclipse.daanse.sql.statement.api.Expressions.literal(key, Star.of(keyTypeLevel).keyDatatype()))));
     }
 
     /** Shared parent-child level projection: FROM (parentExp + the projected level's columns), the given
      *  WHERE, then key (SELECT+GROUP BY, internalType), ordinals (deduped vs key), properties. */
-    private static SelectStatement pcLevelSelect(RolapLevel level, SqlExpression parentExp,
+    private static SelectStatement pcLevelSelect(Level level, SqlExpression parentExp,
             org.eclipse.daanse.sql.statement.api.expression.Predicate where,
             boolean viewAware) {
-        RolapHierarchy hierarchy = level.getHierarchy();
+        Hierarchy hierarchy = level.getHierarchy();
         java.util.Set<String> keyTables = new java.util.LinkedHashSet<>();
         TupleSqlMapper.addAlias(keyTables, parentExp);
-        TupleSqlMapper.addAlias(keyTables, level.getKeyExp());
-        if (level.getOrdinalExps() != null) {
-            for (SqlExpression oe : level.getOrdinalExps()) {
+        TupleSqlMapper.addAlias(keyTables, Star.of(level).keyExp());
+        if (Star.of(level).ordinalExps() != null) {
+            for (SqlExpression oe : Star.of(level).ordinalExps()) {
                 TupleSqlMapper.addAlias(keyTables, oe);
             }
         }
-        for (RolapProperty property : level.getProperties()) {
+        for (RolapProperty property : Star.of(level).starProperties()) {
             TupleSqlMapper.addAlias(keyTables, property.getExp());
         }
-        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), keyTables);
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), keyTables);
         org.eclipse.daanse.sql.statement.api.model.FromClause from =
-                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
+                DescribedRelations.fromReferenced(Star.of(hierarchy).relation(), fromTables);
         if (from == null) {
-            from = DescribedRelations.from(hierarchy.getDescribedRelation());
+            from = DescribedRelations.from(Star.of(hierarchy).relation());
         }
 
         SelectStatementBuilder q = SelectStatementBuilder.create();
         q.from(from);
         q.where(where);
 
-        SqlExpression keyExp = level.getKeyExp();
-        ProjectionRef keyRef = q.project(JoinPlanner.expressionFor(keyExp), level.getInternalType());
+        SqlExpression keyExp = Star.of(level).keyExp();
+        ProjectionRef keyRef = q.project(JoinPlanner.expressionFor(keyExp), Star.of(level).internalType());
         q.groupOn(keyRef);
 
-        List<? extends SqlExpression> ordinals = level.getOrdinalExps();
+        List<? extends SqlExpression> ordinals = Star.of(level).ordinalExps();
         if (ordinals != null && !ordinals.isEmpty()) {
             for (SqlExpression ordinalExp : ordinals) {
                 if (TupleSqlMapper.orderSig(ordinalExp).equals(TupleSqlMapper.orderSig(keyExp))) {
@@ -167,7 +169,7 @@ public final class ParentChildQueries {
             q.orderOn(keyRef, TupleSqlMapper.sortSpec(keyExp.getSortingDirection()));
         }
 
-        for (RolapProperty property : level.getProperties()) {
+        for (RolapProperty property : Star.of(level).starProperties()) {
             ProjectionRef ref = q.project(JoinPlanner.expressionFor(property.getExp()), null);
             if (!property.dependsOnLevelValue()) {
                 q.groupOn(ref);

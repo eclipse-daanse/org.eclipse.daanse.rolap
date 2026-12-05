@@ -26,6 +26,9 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -40,7 +43,6 @@ import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.function.def.nonemptycrossjoin.NonEmptyCrossJoinFunDef;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.connection.AbstractRolapConnection;
 import org.eclipse.daanse.rolap.common.constraint.MeasureConflictDetector;
@@ -48,8 +50,6 @@ import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapVirtualCube;
 
 /**
@@ -104,13 +104,13 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
             super(args, evaluator, false);
         }
 
-        public RolapMember findMember(Object key) {
+        public Member findMember(Object key) {
             for (CrossJoinArg arg : args) {
                 if (arg instanceof MemberListCrossJoinArg crossJoinArg) {
-                    final List<RolapMember> memberList =
+                    final List<Member> memberList =
                         crossJoinArg.getMembers();
-                    for (RolapMember rolapMember : memberList) {
-                        if (key.equals(rolapMember.getKey())) {
+                    for (Member rolapMember : memberList) {
+                        if (key.equals(Star.keyOf(rolapMember).key())) {
                             return rolapMember;
                         }
                     }
@@ -136,7 +136,7 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
             // to alert about not using them
             return null;
         }
-        RolapCube cube = evaluator.getCube();
+        Cube cube = evaluator.getCube();
 
         List<CrossJoinArg[]> allArgs =
             crossJoinArgFactory()
@@ -196,9 +196,9 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
         }
 
         // Verify that args are valid
-        List<RolapLevel> levels = new ArrayList<>();
+        List<Level> levels = new ArrayList<>();
         for (CrossJoinArg cjArg : cjArgs) {
-            RolapLevel level = cjArg.getLevel();
+            Level level = cjArg.getLevel();
             if (level != null) {
                 // Only add non null levels. These levels have real
                 // constraints.
@@ -216,7 +216,7 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
             return null;
         }
 
-        if (cube instanceof RolapVirtualCube
+        if (Star.isVirtual(cube)
             && !evaluator.getQuery().nativeCrossJoinVirtualCube())
         {
             // Something in the query at large (namely, some unsupported
@@ -232,7 +232,7 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
         if (!NonEmptyCrossJoinConstraint.isValidContext(
                 evaluator,
                 false,
-                levels.toArray(RolapLevel[]::new),
+                levels.toArray(Level[]::new),
                 restrictMemberTypes()))
         {
             alertCrossJoinNonNative(

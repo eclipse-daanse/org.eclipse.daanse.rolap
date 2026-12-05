@@ -29,6 +29,9 @@
 package org.eclipse.daanse.rolap.common.constraint;
 
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,9 +41,7 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -73,11 +74,11 @@ public class LevelConstraintGenerator {
    * column's numeric domain instead (no fold, unquoted literal). Non-numeric values keep the
    * declared datatype (they cannot match a numeric column either way).
    */
-  private static Datatype keyDatatypeFor( RolapLevel level, Datatype declared, String[] columnValues ) {
+  private static Datatype keyDatatypeFor( Level level, Datatype declared, String[] columnValues ) {
     if ( declared != Datatype.VARCHAR ) {
       return declared;
     }
-    Datatype physical = level.getKeyColumnPhysicalDatatype();
+    Datatype physical = Star.of( level ).physicalKeyDatatype();
     if ( physical == null || !physical.isNumeric() ) {
       return declared;
     }
@@ -111,16 +112,13 @@ public class LevelConstraintGenerator {
    * substitution exists.
    */
   public static java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> constrainLevelPredicate(
-      RolapLevel level, RolapCube baseCube, AggStar aggStar, String[] columnValue, boolean caseSensitive ) {
-    RolapStar.Column column = null;
-    if ( level instanceof RolapCubeLevel rolapCubeLevel ) {
-      column = rolapCubeLevel.getBaseStarKeyColumn( baseCube );
-    }
+      Level level, Cube baseCube, AggStar aggStar, String[] columnValue, boolean caseSensitive ) {
+    RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
     org.eclipse.daanse.sql.statement.api.expression.SqlExpression colNode;
     Datatype datatype;
     if ( column != null ) {
       if ( column.getNameColumn() == null ) {
-        datatype = keyDatatypeFor( level, level.getDatatype(), columnValue );
+        datatype = keyDatatypeFor( level, Star.of(level).keyDatatype(), columnValue );
       } else {
         column = column.getNameColumn();
         datatype = Datatype.VARCHAR;
@@ -136,10 +134,10 @@ public class LevelConstraintGenerator {
       }
     } else {
       assert ( aggStar == null );
-      SqlExpression exp = level.getNameExp();
+      SqlExpression exp = Star.of(level).nameExp().orElse(null);
       if ( exp == null ) {
-        exp = level.getKeyExp();
-        datatype = keyDatatypeFor( level, level.getDatatype(), columnValue );
+        exp = Star.of(level).keyExp();
+        datatype = keyDatatypeFor( level, Star.of(level).keyDatatype(), columnValue );
       } else {
         datatype = Datatype.VARCHAR;
       }

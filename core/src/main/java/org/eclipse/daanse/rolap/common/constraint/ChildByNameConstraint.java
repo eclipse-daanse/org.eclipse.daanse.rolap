@@ -26,6 +26,10 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -105,9 +109,9 @@ public class ChildByNameConstraint extends DefaultMemberChildrenConstraint {
      */
     @Override
     public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
-        org.eclipse.daanse.rolap.element.RolapCube baseCube,
+        Cube baseCube,
         org.eclipse.daanse.rolap.common.aggmatcher.AggStar aggStar,
-        org.eclipse.daanse.rolap.api.element.RolapMember parent)
+        Member parent)
     {
         org.eclipse.daanse.rolap.common.sql.ContributionResult base =
             super.toContribution(baseCube, aggStar, parent);
@@ -116,7 +120,7 @@ public class ChildByNameConstraint extends DefaultMemberChildrenConstraint {
                 "child-by-name parent restriction outside the builder's scope");
         }
         // The level whose members are being read (the level the name filter applies to).
-        if (parent == null || !(parent.getLevel().getChildLevel() instanceof RolapLevel childLevel)) {
+        if (parent == null || !(parent.getLevel().getChildLevel() instanceof Level childLevel)) {
             return org.eclipse.daanse.rolap.common.sql.ContributionResult.unsupported(
                 "child-by-name without a resolvable child level");
         }

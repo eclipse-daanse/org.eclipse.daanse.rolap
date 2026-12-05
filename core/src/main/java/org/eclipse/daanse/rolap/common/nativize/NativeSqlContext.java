@@ -13,9 +13,9 @@
  */
 package org.eclipse.daanse.rolap.common.nativize;
 
+import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 
 /**
  * The minimal seam {@link RolapNativeSql} needs from a query while it compiles a native
@@ -33,7 +33,7 @@ public interface NativeSqlContext {
     SqlQueryCapabilities capabilities();
 
     /** Ensure the table that {@code expression}'s column belongs to is joined into the FROM. */
-    void addToFrom(RolapHierarchy hierarchy, SqlExpression expression);
+    void addToFrom(Hierarchy hierarchy, SqlExpression expression);
 
     /** The SELECT alias previously assigned to {@code expression} (resolved dialect-free by builder node), or
      *  {@code null} if none. */
@@ -54,7 +54,7 @@ public interface NativeSqlContext {
             }
 
             @Override
-            public void addToFrom(RolapHierarchy hierarchy, SqlExpression expression) {
+            public void addToFrom(Hierarchy hierarchy, SqlExpression expression) {
                 // The scratch query is never executed; its FROM is discarded.
             }
 
@@ -78,7 +78,7 @@ public interface NativeSqlContext {
      * FROM misses the referenced table's snowflake subset.
      */
     static NativeSqlContext scratchCollecting(SqlQueryCapabilities capabilities,
-            java.util.function.BiConsumer<RolapHierarchy, SqlExpression> joinSink) {
+            java.util.function.BiConsumer<Hierarchy, SqlExpression> joinSink) {
         return new NativeSqlContext() {
             @Override
             public SqlQueryCapabilities capabilities() {
@@ -86,7 +86,7 @@ public interface NativeSqlContext {
             }
 
             @Override
-            public void addToFrom(RolapHierarchy hierarchy, SqlExpression expression) {
+            public void addToFrom(Hierarchy hierarchy, SqlExpression expression) {
                 joinSink.accept(hierarchy, expression);
             }
 

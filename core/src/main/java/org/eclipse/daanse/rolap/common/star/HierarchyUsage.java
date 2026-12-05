@@ -69,6 +69,7 @@ import org.slf4j.LoggerFactory;
  * @author jhyde
  * @since 21 March, 2002
  */
+// built from the element tree while the star is built
 public class HierarchyUsage {
     private static final Logger LOGGER = LoggerFactory.getLogger(HierarchyUsage.class);
     private final static String mustSpecifyPrimaryKeyForHierarchy =

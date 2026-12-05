@@ -79,6 +79,11 @@ public class RolapVirtualCubeMeasure
     }
 
     @Override
+    public boolean isVirtualView() {
+        return true;
+    }
+
+    @Override
 	public Object getStarMeasure() {
         return cubeMeasure.getStarMeasure();
     }

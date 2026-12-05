@@ -287,6 +287,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
         when(column.getBitPosition()).thenReturn(bit);
         RolapCubeLevel level = mock(RolapCubeLevel.class);
         when(level.getBaseStarKeyColumn(cube)).thenReturn(column);
+        when(level.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) cube)).thenReturn(column);
         when(level.isUnique()).thenReturn(true);
         RolapMember member = mock(RolapMember.class);
         when(member.getLevel()).thenReturn(level);

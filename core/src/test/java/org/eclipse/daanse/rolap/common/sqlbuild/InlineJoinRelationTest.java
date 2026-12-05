@@ -99,7 +99,7 @@ class InlineJoinRelationTest {
         RolapLevel level = mock(RolapLevel.class);
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
         when(hierarchy.getRelation()).thenReturn(relation);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); }
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(hierarchy).when(level).getHierarchy();
         when(level.isParentChild()).thenReturn(parentChild);
         return level;
@@ -150,7 +150,7 @@ class InlineJoinRelationTest {
         RolapLevel loneInline = mock(RolapLevel.class);
         RolapHierarchy h = mock(RolapHierarchy.class);
         when(h.getRelation()).thenReturn(inlineSource("nation"));
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(inlineSource("nation")); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); }
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(inlineSource("nation")); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(h).when(loneInline).getHierarchy();
         assertThat(MemberSqlMapper.supportsInlineJoinRelation(loneInline)).isFalse();
         // A join containing a VIEW leaf stays declined.
@@ -167,8 +167,12 @@ class InlineJoinRelationTest {
         RolapLevel level = level(storeJoinInlineNation(), false);
         when(level.getKeyExp()).thenReturn(
                 new org.eclipse.daanse.rolap.element.RolapColumn("nation", "nation_name"));
+        when(level.keyExp()).thenReturn(
+                new org.eclipse.daanse.rolap.element.RolapColumn("nation", "nation_name"));
         when(level.getOrdinalExps()).thenReturn(List.of());
+        when(level.ordinalExps()).thenReturn(List.of());
         when(level.getProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
+        when(level.starProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
 
         assertThat(MemberSqlMapper.supports(level)).isFalse();
         assertThat(MemberSqlMapper.supportsComputed(level)).isFalse();

@@ -23,6 +23,8 @@
  */
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.List;
 
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -60,7 +62,7 @@ public class MemberKeyConstraint
 
     @Override
 	public MemberChildrenConstraint getMemberChildrenConstraint(
-        RolapMember parent)
+        Member parent)
     {
         return null;
     }
@@ -92,7 +94,7 @@ public class MemberKeyConstraint
      * restriction). Mirrors {@code LevelConstraintGenerator.constrainKeyValue}.
      */
     @Override
-    public ContributionResult toContribution(RolapCube baseCube, AggStar aggStar) {
+    public ContributionResult toContribution(Cube baseCube, AggStar aggStar) {
         java.util.List<org.eclipse.daanse.sql.statement.api.expression.Predicate> predicates =
             new java.util.ArrayList<>();
         for (int i = 0; i < columnList.size(); i++) {

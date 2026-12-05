@@ -26,15 +26,16 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
 
 /**
  * Restricts the SQL result of {@link org.eclipse.daanse.rolap.common.TupleReader}. This is also
  * used by
- * SqlMemberSource#getMembersInLevel(RolapLevel, TupleConstraint).
+ * SqlMemberSource#getMembersInLevel(Level, TupleConstraint).
  *
  * @see org.eclipse.daanse.rolap.common.TupleReader
  * @see org.eclipse.daanse.rolap.common.member.SqlMemberSource
@@ -57,7 +58,7 @@ public interface TupleConstraint extends SqlConstraint {
      * If null is returned, the parent/children will not be cached (but the
      * level/members still will be).
      */
-    MemberChildrenConstraint getMemberChildrenConstraint(RolapMember parent);
+    MemberChildrenConstraint getMemberChildrenConstraint(Member parent);
 
     /**
      * @return the evaluator currently associated with the constraint; null
@@ -80,7 +81,7 @@ public interface TupleConstraint extends SqlConstraint {
      * declining override carries its own grep-stable reason.
      */
     default ContributionResult toContribution(
-        RolapCube baseCube,
+        Cube baseCube,
         AggStar aggStar)
     {
         return ContributionResult.unsupported(

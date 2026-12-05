@@ -26,6 +26,8 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.element.RolapCube;
@@ -49,9 +51,9 @@ public interface MemberChildrenConstraint extends SqlConstraint {
      * grep-stable reason.
      */
     default ContributionResult toContribution(
-        RolapCube baseCube,
+        Cube baseCube,
         AggStar aggStar,
-        RolapMember parent)
+        Member parent)
     {
         return ContributionResult.unsupported(
             "constraint " + getClass().getSimpleName() + " not expressible as a contribution");

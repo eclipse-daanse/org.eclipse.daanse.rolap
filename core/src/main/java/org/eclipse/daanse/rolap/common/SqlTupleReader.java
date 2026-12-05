@@ -27,6 +27,7 @@
  */
 package org.eclipse.daanse.rolap.common;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import static org.eclipse.daanse.olap.fun.sort.Sorter.hierarchizeTupleList;
 
 import java.sql.ResultSet;
@@ -286,8 +287,9 @@ public class SqlTupleReader implements TupleReader {
           if ( member == null ) {
             if ( constraint instanceof RolapNativeCrossJoin.NonEmptyCrossJoinConstraint
               && childLevel.isParentChild() ) {
+              // the cross-join arg holds api members; this reader works on ROLAP ones
               member =
-                castToNonEmptyCJConstraint( constraint )
+                (RolapMember) castToNonEmptyCJConstraint( constraint )
                   .findMember( value );
             }
             if ( member == null ) {
@@ -432,10 +434,11 @@ public void incrementEmptySets() {
 
   @Override
 public void addLevelMembers(
-    RolapLevel level,
+    Level level,
     MemberBuilder memberBuilder,
-    List<RolapMember> srcMembers ) {
-    targets.add( new Target( level, memberBuilder, srcMembers ) );
+    List<? extends Member> srcMembers ) {
+    // the reader builds ROLAP members on ROLAP levels
+    targets.add( new Target( (RolapLevel) level, memberBuilder, Util.<RolapMember>cast( srcMembers ) ) );
   }
 
   @Override
@@ -497,7 +500,7 @@ public Object getCacheKey() {
   protected void prepareTuples(
     Context context,
     TupleList partialResult,
-    List<List<RolapMember>> newPartialResult, List<TargetBase> targetGroup ) {
+    List<List<Member>> newPartialResult, List<TargetBase> targetGroup ) {
     String message = "Populating member cache with members for "
       + targetGroup;
     SqlStatement stmt = null;
@@ -652,7 +655,7 @@ public Object getCacheKey() {
 public TupleList readMembers(
     Context context,
     TupleList partialResult,
-    List<List<RolapMember>> newPartialResult ) {
+    List<List<Member>> newPartialResult ) {
     int memberCount = countMembers();
     rolapToOrdinalMap = new HashMap<>();
     while ( true ) {
@@ -712,7 +715,7 @@ public TupleList readMembers(
 public TupleList readTuples(
     Context context,
     TupleList partialResult,
-    List<List<RolapMember>> newPartialResult ) {
+    List<List<Member>> newPartialResult ) {
     // The following algorithm will first group targets based on the cubes
     // that are applicable to each.  This allows loading the tuple data
     // in groups that join correctly to the associated fact table.
@@ -1003,8 +1006,8 @@ public TupleList readTuples(
    *
    * @param partialResult list containing the columns and rows corresponding to data fetched through sql
    */
-  private void savePartialResult( List<List<RolapMember>> partialResult ) {
-    List<RolapMember> row = new ArrayList<>();
+  private void savePartialResult( List<List<Member>> partialResult ) {
+    List<Member> row = new ArrayList<>();
     for ( TargetBase target : targets ) {
       if ( target.srcMembers == null ) {
         row.add( target.getCurrMember() );
@@ -2480,11 +2483,10 @@ public TupleList readTuples(
       for ( CrossJoinArg arg : necj.args ) {
         if ( arg instanceof DescendantsCrossJoinArg
           || arg instanceof MemberListCrossJoinArg ) {
-          final RolapLevel level = arg.getLevel();
+          final Level level = arg.getLevel();
           if ( level != null && !level.isAll() ) {
             RolapStar.Column column =
-              ( (RolapCubeLevel) level )
-                .getBaseStarKeyColumn( baseCube );
+              Star.of( level ).starKeyColumn( baseCube );
             if ( column == null ) {
               // this can happen if the constraint includes
               // levels that are not present in the current

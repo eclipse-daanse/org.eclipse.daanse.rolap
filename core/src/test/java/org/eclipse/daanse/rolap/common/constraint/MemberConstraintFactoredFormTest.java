@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.olap.api.element.Member;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -72,7 +73,9 @@ class MemberConstraintFactoredFormTest {
         RolapCubeLevel l = mock(RolapCubeLevel.class);
         when(l.isUnique()).thenReturn(unique);
         when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
+        when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starKeyColumn);
         when(l.getDatatype()).thenReturn(Datatype.VARCHAR);
+        when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         return l;
     }
 
@@ -100,7 +103,7 @@ class MemberConstraintFactoredFormTest {
      */
     @Test
     void factoredFormOnNonRectangleMatchesRecorder() {
-        List<RolapMember> members =
+        List<Member> members =
                 List.of(city("Altadena", ca), city("Arcadia", ca), city("Salem", or));
 
         Optional<ColumnPredicate> cp = MemberConstraintWriter
@@ -119,7 +122,7 @@ class MemberConstraintFactoredFormTest {
      */
     @Test
     void factoredFormKeepsFirstEncounterParentOrder() {
-        List<RolapMember> members =
+        List<Member> members =
                 List.of(city("Salem", or), city("Altadena", ca), city("Arcadia", ca));
 
         Optional<ColumnPredicate> cp = MemberConstraintWriter
@@ -137,7 +140,7 @@ class MemberConstraintFactoredFormTest {
      */
     @Test
     void defaultProducerKeepsTupleFormOnNonRectangle() {
-        List<RolapMember> members =
+        List<Member> members =
                 List.of(city("Altadena", ca), city("Arcadia", ca), city("Salem", or));
 
         Optional<ColumnPredicate> cp = MemberConstraintWriter
@@ -153,7 +156,7 @@ class MemberConstraintFactoredFormTest {
     /** A rectangle (all cities in ONE state): both producers emit the identical factored form. */
     @Test
     void rectangleIsFactoredInBothProducers() {
-        List<RolapMember> members = List.of(city("Altadena", ca), city("Arcadia", ca));
+        List<Member> members = List.of(city("Altadena", ca), city("Arcadia", ca));
 
         Optional<ColumnPredicate> factored = MemberConstraintWriter
                 .memberConstraintContributionFactored(null, members, false, false);

@@ -89,14 +89,18 @@ class MemberSqlMapperContextTest {
 
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
         when(hierarchy.getRelation()).thenReturn(customerSource);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); }
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         RolapLevel level = mock(RolapLevel.class);
         when(level.getHierarchy()).thenReturn(hierarchy);
         when(level.getKeyExp()).thenReturn(new RolapColumn("customer", "gender"));
+        when(level.keyExp()).thenReturn(new RolapColumn("customer", "gender"));
         when(level.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(level.internalType()).thenReturn(BestFitColumnType.STRING);
         when(level.hasCaptionColumn()).thenReturn(false);
         when(level.getOrdinalExps()).thenReturn(List.of());
+        when(level.ordinalExps()).thenReturn(List.of());
         when(level.getProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
+        when(level.starProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
 
         // Contribution: a context restriction (time.the_year = 1997) AND the parent key
         // (customer.country = 'USA'), the parent key a nested AND so it stays a grouped conjunct.
@@ -146,17 +150,21 @@ class MemberSqlMapperContextTest {
         RolapLevel level = mock(RolapLevel.class);
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
         when(hierarchy.getRelation()).thenReturn(customerSource);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); }
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getLevels()).thenReturn((List) List.of(level));
         when(level.getHierarchy()).thenReturn(hierarchy);
         when(level.getDepth()).thenReturn(0);
         when(level.isAll()).thenReturn(false);
         when(level.getUniqueName()).thenReturn("[Customers].[Name]");
         when(level.getKeyExp()).thenReturn(new RolapColumn("customer", "customer_id"));
+        when(level.keyExp()).thenReturn(new RolapColumn("customer", "customer_id"));
         when(level.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(level.internalType()).thenReturn(BestFitColumnType.STRING);
         when(level.hasCaptionColumn()).thenReturn(false);
         when(level.getOrdinalExps()).thenReturn(List.of());
+        when(level.ordinalExps()).thenReturn(List.of());
         when(level.getProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
+        when(level.starProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
 
         // where = parent-key group (a nested AND, one grouped conjunct) AND the by-name filter.
         Predicate parentGroup = Predicates.and(List.of(Predicates.comparison(

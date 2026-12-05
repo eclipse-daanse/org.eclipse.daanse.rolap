@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.result;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.Arrays;
 
 import org.eclipse.daanse.olap.api.access.HierarchyAccess;
@@ -40,7 +41,6 @@ import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluatorRoot;
 import org.eclipse.daanse.rolap.element.CompoundSlicerRolapMember;
-import org.eclipse.daanse.rolap.element.RolapBaseCubeMeasure;
 import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapCubeMember;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
@@ -77,7 +77,7 @@ public class RolapResult extends ResultImpl {
 
     @Override
     protected CellReader createCellReader( Cube cube ) {
-        batchingReader = new BatchingCellReader( execution, (RolapCube) cube, aggregationManager() );
+        batchingReader = new BatchingCellReader( execution, cube, aggregationManager() );
         return batchingReader;
     }
 
@@ -117,7 +117,7 @@ public class RolapResult extends ResultImpl {
     @Override
     protected void beforeExecute( Cube cube ) {
         // only has an effect if caching has been disabled
-        ( (RolapCube) cube ).clearCachedAggregations();
+        Star.of( cube ).clearCachedAggregations();
     }
 
     @Override
@@ -132,9 +132,12 @@ public class RolapResult extends ResultImpl {
 
     @Override
     protected boolean needsDistinctRewrite( Member measure ) {
-        return measure instanceof RolapBaseCubeMeasure baseCubeMeasure
-                && baseCubeMeasure.getAggregator() == DistinctCountAggregator.INSTANCE;
+        return Star.isBaseMeasure( measure )
+                && Star.of( measure ).aggregator() == DistinctCountAggregator.INSTANCE;
     }
+
+    // the hooks below build ROLAP elements (rollup member, compound slicer placeholder) or narrow the result to ROLAP
+    // types for callers
 
     @Override
     protected Member limitedRollupMember( Member source, Expression exp, HierarchyAccess access ) {

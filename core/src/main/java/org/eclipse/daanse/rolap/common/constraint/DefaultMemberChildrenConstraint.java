@@ -27,6 +27,8 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.List;
 
 import org.eclipse.daanse.rolap.api.element.RolapMember;
@@ -52,9 +54,9 @@ public class DefaultMemberChildrenConstraint
 
     @Override
     public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
-        RolapCube baseCube,
+        Cube baseCube,
         AggStar aggStar,
-        RolapMember parent)
+        Member parent)
     {
         // Only the parent-member key restriction, on the dimension's own tables — no fact join.
         return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(new ConstraintContribution(

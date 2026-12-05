@@ -27,6 +27,8 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.util.List;
 
 import org.eclipse.daanse.rolap.api.element.RolapMember;
@@ -40,9 +42,9 @@ import org.eclipse.daanse.rolap.element.RolapLevel;
 public interface CrossJoinArg {
     CrossJoinArg[] EMPTY_ARRAY = new CrossJoinArg[0];
 
-    RolapLevel getLevel();
+    Level getLevel();
 
-    List<RolapMember> getMembers();
+    List<Member> getMembers();
 
     boolean isPreferInterpreter(boolean joinArg);
 }

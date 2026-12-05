@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.olap.api.element.Member;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -99,7 +100,9 @@ class MemberConstraintAggThreadingTest {
         RolapCubeLevel l = mock(RolapCubeLevel.class);
         when(l.isUnique()).thenReturn(unique);
         when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
+        when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starKeyColumn);
         when(l.getDatatype()).thenReturn(Datatype.VARCHAR);
+        when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         return l;
     }
 
@@ -173,7 +176,9 @@ class MemberConstraintAggThreadingTest {
         RolapCubeLevel shared = mock(RolapCubeLevel.class);
         when(shared.isUnique()).thenReturn(true);
         when(shared.getKeyExp()).thenReturn(new RolapColumn("shared_dim", "key_col"));
+        when(shared.keyExp()).thenReturn(new RolapColumn("shared_dim", "key_col"));
         when(shared.getDatatype()).thenReturn(Datatype.VARCHAR);
+        when(shared.keyDatatype()).thenReturn(Datatype.VARCHAR);
         RolapMember m = member("X", shared, null);
 
         assertThat(MemberConstraintWriter.generateSingleValueInPredicatePure(
@@ -187,7 +192,7 @@ class MemberConstraintAggThreadingTest {
      *  table (the base join channel) while the predicate is fully agg-substituted. */
     @Test
     void memberConstraintContributionSubstitutesPredicateAndKeepsBaseTable() {
-        List<RolapMember> members = List.of(city("Altadena", ca), city("Arcadia", ca));
+        List<Member> members = List.of(city("Altadena", ca), city("Arcadia", ca));
 
         Optional<ColumnPredicate> cp = MemberConstraintWriter.memberConstraintContribution(
                 null, aggStar, members, false, false);
@@ -203,7 +208,7 @@ class MemberConstraintAggThreadingTest {
      *  agg column nodes. */
     @Test
     void tupleInMemberSetSubstitutesTheAggColumns() {
-        List<RolapMember> members =
+        List<Member> members =
                 List.of(city("Altadena", ca), city("Arcadia", ca), city("Salem", or));
 
         Optional<ColumnPredicate> cp = MemberConstraintWriter.memberConstraintContribution(
@@ -223,7 +228,7 @@ class MemberConstraintAggThreadingTest {
     /** The 4-arg (no aggStar) overload is untouched — base column nodes, base table. */
     @Test
     void baseContributionOverloadIsUntouched() {
-        List<RolapMember> members = List.of(city("Altadena", ca), city("Arcadia", ca));
+        List<Member> members = List.of(city("Altadena", ca), city("Arcadia", ca));
 
         Optional<ColumnPredicate> cp = MemberConstraintWriter.memberConstraintContribution(
                 null, members, false, false);

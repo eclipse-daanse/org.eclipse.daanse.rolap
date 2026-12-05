@@ -27,6 +27,7 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -44,14 +45,12 @@ import org.eclipse.daanse.olap.api.query.component.MemberExpression;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.query.component.MdxVisitorImpl;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.constraint.CalculatedMemberExpander;
 import org.eclipse.daanse.rolap.common.constraint.ContextConstraintWriter;
 import org.eclipse.daanse.rolap.common.constraint.SlicerAnalyzer;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
-import org.eclipse.daanse.rolap.element.RolapCube;
 
 /**
  * Computes a Filter(set, condition) in SQL.
@@ -130,7 +129,7 @@ public class RolapNativeFilter extends RolapNativeSet {
      */
     @Override
     protected org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
-        RolapCube baseCube, AggStar aggStar, CalcLift lift ) {
+        Cube baseCube, AggStar aggStar, CalcLift lift ) {
       java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> having;
       try {
         // Compile against a scratch seam: the emitted node is self-contained (columns carry their table
@@ -258,19 +257,19 @@ public class RolapNativeFilter extends RolapNativeSet {
       final int maxConstraints = getEvaluator().getQuery().getConnection().getContext().getConfig().maxConstraints();
       for ( CrossJoinArg arg : args ) {
         if ( canApplyCrossJoinArgConstraint( arg ) ) {
-          List<RolapMember> argMembers = arg.getMembers();
+          List<Member> argMembers = arg.getMembers();
           if ( argMembers != null && argMembers.size() > maxConstraints ) {
             return false;
           }
         }
       }
       RolapEvaluator evaluator = getEvaluator();
-      for ( Set<RolapMember> slicerSet : SlicerAnalyzer.getSlicerMemberMap( evaluator ).values() ) {
+      for ( Set<Member> slicerSet : SlicerAnalyzer.getSlicerMemberMap( evaluator ).values() ) {
         if ( slicerSet.size() > maxConstraints ) {
           return false;
         }
       }
-      for ( List<RolapMember> roleMembers : ContextConstraintWriter.getRoleConstraintMembers(
+      for ( List<Member> roleMembers : ContextConstraintWriter.getRoleConstraintMembers(
           evaluator.getCatalogReader(), evaluator.getMembers() ).values() ) {
         if ( roleMembers.size() > maxConstraints ) {
           return false;

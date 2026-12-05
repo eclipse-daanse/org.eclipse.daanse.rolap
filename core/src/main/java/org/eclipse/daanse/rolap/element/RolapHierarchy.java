@@ -141,7 +141,7 @@ import org.eclipse.daanse.olap.cellformatter.FormatStringCellFormatter;
  * @author jhyde
  * @since 10 August, 2001
   */
-public class RolapHierarchy extends HierarchyBase {
+public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.rolap.common.binding.StarHierarchyBinding {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RolapHierarchy.class);
     private final static String levelMustHaveNameExpression =
@@ -551,6 +551,31 @@ public class RolapHierarchy extends HierarchyBase {
     @Override
     public int hashCode() {
         return super.hashCode();
+    }
+
+    @Override
+    public boolean isClosure() {
+        return false;
+    }
+
+    @Override
+    public org.eclipse.daanse.olap.metadata.relational.RelationalSource relation() {
+        return getDescribedRelation();
+    }
+
+    @Override
+    public String uniqueKeyLevelName() {
+        return getUniqueKeyLevelName();
+    }
+
+    @Override
+    public MemberReader memberReader() {
+        return getMemberReader();
+    }
+
+    @Override
+    public org.eclipse.daanse.olap.api.element.Cube cube() {
+        return null;
     }
 
     public RolapHierarchy getClosureFor() {

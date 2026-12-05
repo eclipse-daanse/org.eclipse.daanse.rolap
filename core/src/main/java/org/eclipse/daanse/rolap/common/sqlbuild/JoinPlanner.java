@@ -13,6 +13,9 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Optional;
@@ -314,28 +317,28 @@ public final class JoinPlanner {
      * are produced here; richer constraints (context/slicer, multi-value {@code IN}) are not.
      */
     public static Optional<Predicate> memberKeyConstraint(
-            org.eclipse.daanse.rolap.api.element.RolapMember parent) {
+            Member parent) {
         java.util.List<Predicate> equalities = new java.util.ArrayList<>();
-        for (org.eclipse.daanse.rolap.api.element.RolapMember m = parent;
+        for (Member m = parent;
                 m != null && !m.isAll(); m = m.getParentMember()) {
             if (m.isNull()) {
                 org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
                         "member-key {}: always-false (null member)", m);
                 return Optional.of(Predicates.or(java.util.List.of())); // always false → 1 = 0
             }
-            org.eclipse.daanse.rolap.element.RolapLevel level =
-                    (org.eclipse.daanse.rolap.element.RolapLevel) m.getLevel();
+            Level level =
+                    m.getLevel();
             // A regular member can have a NULL key (the Util.sqlNullValue sentinel, displayed as "#null") —
             // m.isNull() (the FLAG_NULL member type) is NOT that. Constrain it with IS NULL, else the
             // equality `key = <null literal>` matches no rows and the null-key parent appears childless.
-            if (m.getKey() == org.eclipse.daanse.olap.common.Util.sqlNullValue) {
+            if (Star.keyOf(m).key() == org.eclipse.daanse.olap.common.Util.sqlNullValue) {
                 org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
                         "member-key {}: IS NULL (null-key sentinel)", m);
-                equalities.add(Predicates.isNull(expressionFor(level.getKeyExp())));
+                equalities.add(Predicates.isNull(expressionFor(Star.of(level).keyExp())));
             } else {
                 org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace("member-key {}: key=literal", m);
-                equalities.add(Predicates.comparison(expressionFor(level.getKeyExp()), ComparisonOperator.EQ,
-                        Expressions.literal(m.getKey(), level.getDatatype())));
+                equalities.add(Predicates.comparison(expressionFor(Star.of(level).keyExp()), ComparisonOperator.EQ,
+                        Expressions.literal(Star.keyOf(m).key(), Star.of(level).keyDatatype())));
             }
             // Ancestors above the first unique level are redundant — a unique key already identifies the member.
             if (level.isUnique()) {

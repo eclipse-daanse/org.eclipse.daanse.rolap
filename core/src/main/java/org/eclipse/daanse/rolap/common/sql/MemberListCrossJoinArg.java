@@ -27,22 +27,23 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.constraint.MemberConstraintWriter;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 
 /**
  * Represents an enumeration {member1, member2, ...}.
  * All members must to the same level and are non-calculated.
  */
 public class MemberListCrossJoinArg implements CrossJoinArg {
-    private final List<RolapMember> members;
-    private final RolapLevel level;
+    private final List<Member> members;
+    private final Level level;
     private final boolean restrictMemberTypes;
     private final boolean hasCalcMembers;
     private final boolean hasNonCalcMembers;
@@ -50,8 +51,8 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
     private final boolean exclude;
 
     private MemberListCrossJoinArg(
-        RolapLevel level,
-        List<RolapMember> members,
+        Level level,
+        List<Member> members,
         boolean restrictMemberTypes,
         boolean hasCalcMembers,
         boolean hasNonCalcMembers,
@@ -112,7 +113,7 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
      */
     public static CrossJoinArg create(
         RolapEvaluator evaluator,
-        final List<RolapMember> args,
+        final List<Member> args,
         final boolean restrictMemberTypes,
         boolean exclude)
     {
@@ -122,8 +123,8 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
             return null;
         }
 
-        RolapLevel level = null;
-        RolapLevel nullLevel = null;
+        Level level = null;
+        Level nullLevel = null;
         boolean hasCalcMembers = false;
         boolean hasNonCalcMembers = false;
 
@@ -134,7 +135,7 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
             hasNonCalcMembers = true;
         }
         boolean hasAllMember = false;
-        for (RolapMember m : args) {
+        for (Member m : args) {
             if (m.isNull()) {
                 // we're going to filter out null members anyway;
                 // don't choke on the fact that their level
@@ -166,7 +167,7 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
             }
             if (level == null) {
                 level = m.getLevel();
-            } else if (!level.equalsOlapElement(m.getLevel())) {
+            } else if (!Star.sameElement(level, m.getLevel())) {
                 // Members should be on the same level.
                 return null;
             }
@@ -181,14 +182,14 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
         // level will be null for an empty CJ input that is pushed down
         // to the native evaluator.
         // This case is not treated as a non-native input.
-        if ((level != null) && (!level.isSimple()
+        if ((level != null) && (!Star.of(level).isSimple()
             && !supportedParentChild(level, args)))
         {
             return null;
         }
-        List<RolapMember> members = new ArrayList<>();
+        List<Member> members = new ArrayList<>();
 
-        for (RolapMember m : args) {
+        for (Member m : args) {
             if (m.isNull()) {
                 // filter out null members
                 continue;
@@ -202,11 +203,11 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
     }
 
     private static boolean supportedParentChild(
-        RolapLevel level, List<RolapMember> args)
+        Level level, List<Member> args)
     {
         if (level.isParentChild()) {
             boolean allArgsLeaf = true;
-            for (RolapMember rolapMember : args) {
+            for (Member rolapMember : args) {
             if (!rolapMember.isParentChildLeaf()) {
                 allArgsLeaf = false;
                 break;
@@ -218,12 +219,12 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
     }
 
     @Override
-	public RolapLevel getLevel() {
+	public Level getLevel() {
         return level;
     }
 
     @Override
-	public List<RolapMember> getMembers() {
+	public List<Member> getMembers() {
         return members;
     }
 

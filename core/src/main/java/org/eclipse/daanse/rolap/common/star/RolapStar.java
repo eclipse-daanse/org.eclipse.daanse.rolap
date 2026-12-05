@@ -590,7 +590,7 @@ public class RolapStar {
      * Retrieves the {@link RolapStar.Measure} in which a measure is stored.
  */
     public static Measure getStarMeasure(Member member) {
-        return (Measure) ((RolapStoredMeasure) member).getStarMeasure();
+        return org.eclipse.daanse.rolap.common.binding.Star.of(member).starMeasure();
     }
 
     /**
@@ -1266,6 +1266,7 @@ public class RolapStar {
             }
         }
 
+        // makeMeasure, makeColumns and addJoin build the star from the element tree, on the ROLAP element types
         public void makeMeasure(RolapBaseCubeMeasure measure) {
           // the lock lives on the STAR: this mutates star-wide state (the
           // bit-position counter and the column list), and two tables of one

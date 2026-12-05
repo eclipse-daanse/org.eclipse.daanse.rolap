@@ -26,6 +26,8 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.List;
 import java.util.Set;
 
@@ -34,7 +36,6 @@ import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.olap.common.ConfigConstants;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeCrossJoin;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
@@ -47,8 +48,6 @@ import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstrain
 import org.eclipse.daanse.rolap.common.constraint.DefaultTupleConstraint;
 import org.eclipse.daanse.rolap.common.constraint.DescendantsConstraint;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 
 /**
  * Creates the right constraint for common tasks.
@@ -159,7 +158,7 @@ public class SqlConstraintFactory {
             long totalCard = 1;
             for (Level level : levels) {
                 totalCard *=
-                    getLevelCardinality((RolapLevel) level);
+                    getLevelCardinality(level);
                 if (totalCard > threshold) {
                     return false;
                 }
@@ -169,7 +168,7 @@ public class SqlConstraintFactory {
     }
 
     public MemberChildrenConstraint getChildByNameConstraint(
-        RolapMember parent,
+        Member parent,
         NameSegment childName, int levelPreCacheThreshold)
     {
         // Ragged hierarchies span multiple levels, so SQL WHERE does not work
@@ -181,7 +180,7 @@ public class SqlConstraintFactory {
     }
 
     public MemberChildrenConstraint getChildrenByNamesConstraint(
-        RolapMember parent,
+        Member parent,
         List<NameSegment> childNames, int levelPreCacheThreshold)
     {
         if (useDefaultMemberChildrenConstraint(parent, levelPreCacheThreshold)) {
@@ -190,8 +189,8 @@ public class SqlConstraintFactory {
         return new ChildByNameConstraint(childNames);
     }
 
-    private boolean useDefaultMemberChildrenConstraint(RolapMember parent, int levelPreCacheThreshold) {
-        boolean nativeNonEmpty = parent.getHierarchy().getRolapCatalog().getInternalConnection()
+    private boolean useDefaultMemberChildrenConstraint(Member parent, int levelPreCacheThreshold) {
+        boolean nativeNonEmpty = parent.getHierarchy().getDimension().getCatalog().getInternalConnection()
             .getContext().getConfig().enableNativeNonEmpty();
         return !nativeNonEmpty
             || parent.getHierarchy().isRagged()
@@ -201,7 +200,7 @@ public class SqlConstraintFactory {
     }
 
     private boolean isDegenerate(Level level) {
-        if (level instanceof RolapCubeLevel) {
+        if (Star.isCubeLevel(level)) {
             RolapCubeHierarchy hier = (RolapCubeHierarchy)level
                 .getHierarchy();
             return hier.isUsingCubeFact();
@@ -209,8 +208,8 @@ public class SqlConstraintFactory {
         return false;
     }
 
-    private int getChildLevelCardinality(RolapMember parent) {
-        RolapLevel level = (RolapLevel)parent.getLevel().getChildLevel();
+    private int getChildLevelCardinality(Member parent) {
+        Level level = parent.getLevel().getChildLevel();
         if (level == null) {
             // couldn't determine child level, give most pessimistic answer
             return Integer.MAX_VALUE;
@@ -218,13 +217,13 @@ public class SqlConstraintFactory {
         return getLevelCardinality(level);
     }
 
-    private int getLevelCardinality(RolapLevel level) {
+    private int getLevelCardinality(Level level) {
         return getCatalogReader(level)
             .getLevelCardinality(level, true, true);
     }
 
-    private CatalogReader getCatalogReader(RolapLevel level) {
-        return level.getHierarchy().getRolapCatalog().getCatalogReaderWithDefaultRole();
+    private CatalogReader getCatalogReader(Level level) {
+        return level.getHierarchy().getDimension().getCatalog().getCatalogReaderWithDefaultRole();
     }
 
     /**
@@ -238,9 +237,10 @@ public class SqlConstraintFactory {
      * @return constraint
      */
     public TupleConstraint getDescendantsConstraint(
-        List<RolapMember> parentMembers,
+        List<? extends Member> parentMembers,
         MemberChildrenConstraint mcc)
     {
-        return new DescendantsConstraint(parentMembers, mcc);
+        // a read-only view: the member readers hand their own (ROLAP-typed) lists
+        return new DescendantsConstraint(java.util.Collections.unmodifiableList(parentMembers), mcc);
     }
 }

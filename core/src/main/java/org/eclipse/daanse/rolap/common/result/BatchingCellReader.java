@@ -26,6 +26,8 @@
 
 package org.eclipse.daanse.rolap.common.result;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -70,7 +72,6 @@ import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager.SegmentCacheIndex
 import org.eclipse.daanse.rolap.common.agg.SegmentWithData;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
 
 /**
  * A BatchingCellReader doesn't really Read cells: when asked
@@ -92,7 +93,7 @@ public class BatchingCellReader implements CellReader {
 
     private final int cellRequestLimit;
 
-    private final RolapCube cube;
+    private final Cube cube;
 
     /**
      * Records the number of requests. The field is used for correctness: if
@@ -217,7 +218,7 @@ public class BatchingCellReader implements CellReader {
  */
     public BatchingCellReader(
         Execution execution,
-        RolapCube cube,
+        Cube cube,
         OlapAggregationManager aggMgr)
     {
         this.execution = execution;
@@ -397,8 +398,8 @@ public class BatchingCellReader implements CellReader {
                     // index is informed that this header is there,
                     // so a LoadBatchCommand might still return
                     // it on the next iteration.
-                    if (cube.getStar() != null) {
-                        cacheMgr.remove(cube.getStar(), header);
+                    if (Star.of(cube).star() != null) {
+                        cacheMgr.remove(Star.of(cube).star(), header);
                     }
                     ++failureCount;
                     continue;
@@ -414,8 +415,8 @@ public class BatchingCellReader implements CellReader {
                     // instead of aborting the query on every locate
                     LOGGER.warn("dropping unconvertible store segment {}", header.getUniqueID(), e);
                     headerBodies.remove(header);
-                    if (cube.getStar() != null) {
-                        cacheMgr.remove(cube.getStar(), header);
+                    if (Star.of(cube).star() != null) {
+                        cacheMgr.remove(Star.of(cube).star(), header);
                     }
                     ++failureCount;
                     continue;
@@ -648,8 +649,8 @@ public class BatchingCellReader implements CellReader {
         }
         body = storedBody(header);
         if (body == null) {
-            if (cube.getStar() != null) {
-                cacheMgr.remove(cube.getStar(), header);
+            if (Star.of(cube).star() != null) {
+                cacheMgr.remove(Star.of(cube).star(), header);
             }
             return null;
         }
@@ -710,7 +711,7 @@ public class BatchingCellReader implements CellReader {
     /** Returns the SQL dialect. Overridden in some unit tests. */
     public Dialect getDialect() {
 
-        final RolapStar star = cube.getStar();
+        final RolapStar star = Star.of(cube).star();
         if (star != null) {
             return star.getDialect();
         } else {

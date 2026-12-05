@@ -49,7 +49,6 @@ import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -190,7 +189,7 @@ public class JdbcSchema {
 
                 // agg stuff
                 public boolean collapsed = false;
-                public RolapLevel level = null;
+                public org.eclipse.daanse.olap.api.element.Level level = null;
 
                 // for subtables
                 public RolapStar.Table rTable;

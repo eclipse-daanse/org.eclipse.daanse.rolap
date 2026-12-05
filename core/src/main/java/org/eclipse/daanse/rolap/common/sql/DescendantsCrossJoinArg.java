@@ -27,11 +27,11 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.eclipse.daanse.rolap.api.element.RolapMember;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 
 /**
  * Represents one of:
@@ -44,25 +44,25 @@ import org.eclipse.daanse.rolap.element.RolapLevel;
  *
  */
 public class DescendantsCrossJoinArg implements CrossJoinArg {
-    RolapMember member;
-    RolapLevel level;
+    Member member;
+    Level level;
 
-    public DescendantsCrossJoinArg(RolapLevel level, RolapMember member) {
+    public DescendantsCrossJoinArg(Level level, Member member) {
         this.level = level;
         this.member = member;
     }
 
     @Override
-	public RolapLevel getLevel() {
+	public Level getLevel() {
         return level;
     }
 
     @Override
-	public List<RolapMember> getMembers() {
+	public List<Member> getMembers() {
         if (member == null) {
             return null;
         }
-        final List<RolapMember> list = new ArrayList<>();
+        final List<Member> list = new ArrayList<>();
         list.add(member);
         return list;
     }

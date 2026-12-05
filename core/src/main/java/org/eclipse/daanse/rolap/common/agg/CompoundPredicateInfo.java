@@ -24,6 +24,10 @@
  */
 package org.eclipse.daanse.rolap.common.agg;
 
+import org.eclipse.daanse.olap.api.element.StoredMeasure;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -50,13 +54,8 @@ import org.eclipse.daanse.rolap.common.agg.ValueColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
-import org.eclipse.daanse.rolap.element.RolapMeasure;
 import org.eclipse.daanse.rolap.common.constraint.CalculatedMemberExpander;
 import org.eclipse.daanse.rolap.common.constraint.TupleConstraintStruct;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 
 /**
  * Constructs a Pair of BitKey and StarPredicate for a tuple list and
@@ -66,11 +65,11 @@ import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 public class CompoundPredicateInfo {
 
   private final Pair<BitKey, StarPredicate> predicate;
-  private final RolapMeasure measure;
+  private final Member measure;
   private boolean satisfiable = true;
   private SegmentPredicate wirePredicate;
 
-  public CompoundPredicateInfo( List<List<Member>> tupleList, RolapMeasure measure, Evaluator evaluator ) {
+  public CompoundPredicateInfo( List<List<Member>> tupleList, Member measure, Evaluator evaluator ) {
       if (measure == null) {
           throw new IllegalArgumentException("measure should not be null");
       }
@@ -98,31 +97,30 @@ public class CompoundPredicateInfo {
     return satisfiable;
   }
 
-  public RolapCube getCube() {
-    return measure.isCalculated() ? null : ( (RolapStoredMeasure) measure ).getCube();
+  public Cube getCube() {
+    return measure.isCalculated() ? null : ( (StoredMeasure) measure ).getCube();
   }
 
-  private static RolapStar getStar( RolapMeasure measure ) {
+  private static RolapStar getStar( Member measure ) {
     if ( measure.isCalculated() ) {
       return null;
     }
-    final RolapStoredMeasure storedMeasure = (RolapStoredMeasure) measure;
-    final RolapStar.Measure starMeasure = (RolapStar.Measure) storedMeasure.getStarMeasure();
+    final RolapStar.Measure starMeasure = Star.of( measure ).starMeasure();
     assert starMeasure != null;
     return starMeasure.getStar();
   }
 
-  private Pair<BitKey, StarPredicate> predicateFromTupleList( List<List<Member>> tupleList, RolapMeasure measure,
+  private Pair<BitKey, StarPredicate> predicateFromTupleList( List<List<Member>> tupleList, Member measure,
       Evaluator evaluator ) {
     if ( measure.isCalculated() ) {
       // need a base measure to build predicates
       return null;
     }
-    RolapCube cube = ( (RolapStoredMeasure) measure ).getCube();
+    Cube cube = ( (StoredMeasure) measure ).getCube();
 
     BitKey compoundBitKey;
     StarPredicate compoundPredicate;
-    Map<BitKey, List<RolapCubeMember[]>> compoundGroupMap;
+    Map<BitKey, List<Member[]>> compoundGroupMap;
     boolean unsatisfiable;
     RolapStar rolapStar = getStar( measure );
     int starColumnCount = rolapStar != null ? rolapStar.getColumnCount() : 0;
@@ -201,34 +199,34 @@ public class CompoundPredicateInfo {
    * possible that only part of the aggregationList can be applied, which still leads to a (partial) constraint that is
    * represented by the compoundGroupMap.
    */
-  private boolean makeCompoundGroup( int starColumnCount, RolapCube baseCube, List<List<Member>> aggregationList,
-      Map<BitKey, List<RolapCubeMember[]>> compoundGroupMap ) {
+  private boolean makeCompoundGroup( int starColumnCount, Cube baseCube, List<List<Member>> aggregationList,
+      Map<BitKey, List<Member[]>> compoundGroupMap ) {
     // The more generalized aggregation as aggregating over tuples.
     // The special case is a tuple defined by only one member.
     int unsatisfiableTupleCount = 0;
     for ( List<Member> aggregation : aggregationList ) {
-      if ( !( !aggregation.isEmpty() && ( aggregation.get( 0 ) instanceof RolapCubeMember
+      if ( !( !aggregation.isEmpty() && ( Star.isCubeMember( aggregation.get( 0 ) )
           || aggregation.get( 0 ) instanceof VisualTotalMember ) ) ) {
         ++unsatisfiableTupleCount;
         continue;
       }
 
       BitKey bitKey = BitKey.Factory.makeBitKey( starColumnCount );
-      RolapCubeMember[] tuple;
+      Member[] tuple;
 
-      tuple = new RolapCubeMember[aggregation.size()];
+      tuple = new Member[aggregation.size()];
       int i = 0;
       for ( Member member : aggregation ) {
         if ( member instanceof VisualTotalMember ) {
-          tuple[i] = (RolapCubeMember) ( (VisualTotalMember) member ).getMember();
+          tuple[i] = ( (VisualTotalMember) member ).getMember();
         } else {
-          tuple[i] = (RolapCubeMember) member;
+          tuple[i] = member;
         }
         i++;
       }
 
       boolean tupleUnsatisfiable = false;
-      for ( RolapCubeMember member : tuple ) {
+      for ( Member member : tuple ) {
         // Tuple cannot be constrained if any of the member cannot be.
         tupleUnsatisfiable = makeCompoundGroupForMember( member, baseCube, bitKey );
         if ( tupleUnsatisfiable ) {
@@ -248,19 +246,19 @@ public class CompoundPredicateInfo {
     return ( unsatisfiableTupleCount == aggregationList.size() );
   }
 
-  private void addTupleToCompoundGroupMap( RolapCubeMember[] tuple, BitKey bitKey,
-      Map<BitKey, List<RolapCubeMember[]>> compoundGroupMap ) {
+  private void addTupleToCompoundGroupMap( Member[] tuple, BitKey bitKey,
+      Map<BitKey, List<Member[]>> compoundGroupMap ) {
       compoundGroupMap.computeIfAbsent(bitKey, k -> new ArrayList<>()).add( tuple );
   }
 
-  private boolean makeCompoundGroupForMember( RolapCubeMember member, RolapCube baseCube, BitKey bitKey ) {
-    RolapCubeMember levelMember = member;
+  private boolean makeCompoundGroupForMember( Member member, Cube baseCube, BitKey bitKey ) {
+    Member levelMember = member;
     boolean memberUnsatisfiable = false;
     while ( levelMember != null ) {
-      RolapCubeLevel level = levelMember.getLevel();
+      Level level = levelMember.getLevel();
       // Only need to constrain the nonAll levels
       if ( !level.isAll() ) {
-        RolapStar.Column column = level.getBaseStarKeyColumn( baseCube );
+        RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
         if ( column != null ) {
           bitKey.set( column.getBitPosition() );
         } else {
@@ -276,18 +274,18 @@ public class CompoundPredicateInfo {
     return memberUnsatisfiable;
   }
 
-  private StarPredicate makeCompoundPredicate( Map<BitKey, List<RolapCubeMember[]>> compoundGroupMap,
-      RolapCube baseCube, Evaluator evaluator ) {
+  private StarPredicate makeCompoundPredicate( Map<BitKey, List<Member[]>> compoundGroupMap,
+      Cube baseCube, Evaluator evaluator ) {
     List<StarPredicate> compoundPredicateList = new ArrayList<>();
-    for ( List<RolapCubeMember[]> group : compoundGroupMap.values() ) {
+    for ( List<Member[]> group : compoundGroupMap.values() ) {
       // e.g [USA].[CA], [Canada].[BC]
       StarPredicate compoundGroupPredicate = null;
       List<StarPredicate> tuplePredicateList = new ArrayList<>();
-      for ( RolapCubeMember[] tuple : group ) {
+      for ( Member[] tuple : group ) {
         // [USA].[CA]
         StarPredicate tuplePredicate = null;
 
-        for ( RolapCubeMember member : tuple ) {
+        for ( Member member : tuple ) {
           tuplePredicate = makePredicateForMember( member, baseCube, tuplePredicate, evaluator );
         }
         if ( tuplePredicate != null ) {
@@ -326,15 +324,15 @@ public class CompoundPredicateInfo {
     return compoundPredicate;
   }
 
-  private StarPredicate makePredicateForMember( RolapCubeMember member, RolapCube baseCube,
+  private StarPredicate makePredicateForMember( Member member, Cube baseCube,
       StarPredicate memberPredicate, Evaluator evaluator ) {
     while ( member != null ) {
-      RolapCubeLevel level = member.getLevel();
+      Level level = member.getLevel();
       if ( !level.isAll() ) {
-        RolapStar.Column column = level.getBaseStarKeyColumn( baseCube );
+        RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
         StarPredicate addPredicate = null;
         if ( !member.isCalculated() ) {
-          addPredicate = new ValueColumnPredicate( column, member.getKey() );
+          addPredicate = new ValueColumnPredicate( column, Star.keyOf( member ).key() );
         } else {
           addPredicate = makeCalculatedMemberPredicate( member, baseCube, evaluator );
         }
@@ -353,7 +351,7 @@ public class CompoundPredicateInfo {
     return memberPredicate;
   }
 
-  private StarPredicate makeCalculatedMemberPredicate( RolapCubeMember member, RolapCube baseCube,
+  private StarPredicate makeCalculatedMemberPredicate( Member member, Cube baseCube,
       Evaluator evaluator ) {
     assert member.getExpression() instanceof ResolvedFunCallImpl;
 
@@ -371,21 +369,20 @@ public class CompoundPredicateInfo {
     }
   }
 
-  private StarPredicate makeUnaryPredicate( RolapCubeMember member, RolapCube baseCube, Evaluator evaluator ) {
+  private StarPredicate makeUnaryPredicate( Member member, Cube baseCube, Evaluator evaluator ) {
     TupleConstraintStruct constraint = new TupleConstraintStruct();
     CalculatedMemberExpander.expandSupportedCalculatedMember( member, evaluator, constraint );
     List<Member> expandedMemberList = constraint.getMembers();
     for ( Member checkMember : expandedMemberList ) {
-      if ( checkMember == null || checkMember.isCalculated() || !( checkMember instanceof RolapCubeMember ) ) {
+      if ( checkMember == null || checkMember.isCalculated() || !Star.isCubeMember( checkMember ) ) {
         throw new UnsupportedCalculatedMemberException( member.getName() );
       }
     }
     List<StarPredicate> predicates = new ArrayList<>( expandedMemberList.size() );
     for ( Member iMember : expandedMemberList ) {
-      RolapCubeMember iCubeMember = ( (RolapCubeMember) iMember );
-      RolapCubeLevel iLevel = iCubeMember.getLevel();
-      RolapStar.Column iColumn = iLevel.getBaseStarKeyColumn( baseCube );
-      Object iKey = iCubeMember.getKey();
+      Level iLevel = iMember.getLevel();
+      RolapStar.Column iColumn = Star.of( iLevel ).starKeyColumn( baseCube );
+      Object iKey = Star.keyOf( iMember ).key();
       StarPredicate iPredicate = new ValueColumnPredicate( iColumn, iKey );
       predicates.add( iPredicate );
     }

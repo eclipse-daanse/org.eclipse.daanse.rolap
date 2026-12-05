@@ -29,6 +29,9 @@
 
 package org.eclipse.daanse.rolap.common;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.execution.GuardedStatement;
 import org.eclipse.daanse.olap.common.ExecutionConfig;
 import static org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias;
@@ -616,28 +619,29 @@ public class RolapUtil {
      * @return whether the GROUP BY is needed
      */
     public static boolean isGroupByNeeded(
-            RolapHierarchy hierarchy,
-            List<RolapLevel> levels,
+            Hierarchy hierarchy,
+            List<? extends Level> levels,
             int levelDepth ) {
+        final String uniqueKeyLevelName = Star.of( hierarchy ).uniqueKeyLevelName();
         // Figure out if we need to generate GROUP BY at all.  It may only be
         // eliminated if we are at a depth that includes the unique key level,
         // and all properties of included levels depend on the level value.
         boolean needsGroupBy = false;  // figure out if we need GROUP BY at all
 
-        if ( hierarchy.getUniqueKeyLevelName() == null ) {
+        if ( uniqueKeyLevelName == null ) {
             needsGroupBy = true;
         } else {
             boolean foundUniqueKeyLevelName = false;
             for ( int i = 0; i <= levelDepth; i++ ) {
-                RolapLevel lvl = levels.get( i );
+                Level lvl = levels.get( i );
 
                 // can ignore the "all" level
                 if ( !( lvl.isAll() ) ) {
-                    if ( hierarchy.getUniqueKeyLevelName().equals(
+                    if ( uniqueKeyLevelName.equals(
                             lvl.getName() ) ) {
                         foundUniqueKeyLevelName = true;
                     }
-                    for ( RolapProperty p : lvl.getProperties() ) {
+                    for ( RolapProperty p : Star.of( lvl ).starProperties() ) {
                         if ( !p.dependsOnLevelValue() ) {
                             needsGroupBy = true;
                             // GROUP BY is required, so break out of

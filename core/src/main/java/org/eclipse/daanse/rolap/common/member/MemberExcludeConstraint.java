@@ -25,6 +25,12 @@
 
 package org.eclipse.daanse.rolap.common.member;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Dimension;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Cube;
 import static java.util.Arrays.asList;
 
 import java.util.Collections;
@@ -33,7 +39,6 @@ import java.util.Map;
 
 import java.util.Optional;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.constraint.ContextConstraintWriter;
@@ -43,8 +48,6 @@ import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 
 /**
  * Constraint which excludes the members in the list received in constructor.
@@ -52,19 +55,19 @@ import org.eclipse.daanse.rolap.element.RolapLevel;
  * @author Pedro Vale
  */
 public class MemberExcludeConstraint implements TupleConstraint {
-    private final List<RolapMember> excludes;
+    private final List<Member> excludes;
     private final Object cacheKey;
-    private final RolapLevel level;
+    private final Level level;
     private final RolapNativeSet.SetConstraint csc;
-    private final Map<RolapLevel, List<RolapMember>> roles;
+    private final Map<Level, List<Member>> roles;
 
     /**
      * Creates a MemberExcludeConstraint.
      *
      */
     public MemberExcludeConstraint(
-        List<RolapMember> excludes,
-        RolapLevel level,
+        List<Member> excludes,
+        Level level,
         RolapNativeSet.SetConstraint csc)
     {
         this.excludes = excludes;
@@ -73,7 +76,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
         this.csc = csc;
 
         roles = (csc == null)
-            ? Collections.<RolapLevel, List<RolapMember>>emptyMap()
+            ? Collections.<Level, List<Member>>emptyMap()
             : ContextConstraintWriter.getRolesConstraints(csc.getEvaluator());
     }
 
@@ -103,7 +106,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
 
     @Override
 	public MemberChildrenConstraint getMemberChildrenConstraint(
-        RolapMember parent)
+        Member parent)
     {
         return DefaultMemberChildrenConstraint.instance();
     }
@@ -137,7 +140,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
     }
 
     @Override
-    public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(RolapCube baseCube, AggStar aggStar) {
+    public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(Cube baseCube, AggStar aggStar) {
         if (aggStar != null) {
             return bail("exclude-agg-star");
         }
@@ -150,12 +153,12 @@ public class MemberExcludeConstraint implements TupleConstraint {
             return toContributionCscComposition(baseCube);
         }
         // Mirror addMemberConstraint's first-unique-parent scan to derive fromLevel.
-        RolapMember firstUniqueParent = excludes.get(0);
+        Member firstUniqueParent = excludes.get(0);
         for (; firstUniqueParent != null && !firstUniqueParent.getLevel().isUnique();
              firstUniqueParent = firstUniqueParent.getParentMember()) {
             // advance to the first unique parent level
         }
-        RolapLevel firstUniqueParentLevel =
+        Level firstUniqueParentLevel =
             (firstUniqueParent != null) ? firstUniqueParent.getLevel() : null;
         Optional<List<org.eclipse.daanse.sql.statement.api.expression.Predicate>> parts =
             MemberConstraintWriter.generateSingleValueInPredicatePure(
@@ -194,30 +197,29 @@ public class MemberExcludeConstraint implements TupleConstraint {
      * never joins the fact; {@link #addConstraintOps} is empty). Anything non-composable bails with a
      * grep-stable {@code exclude-csc-*} reason.
      */
-    private org.eclipse.daanse.rolap.common.sql.ContributionResult toContributionCscComposition(RolapCube baseCube) {
+    private org.eclipse.daanse.rolap.common.sql.ContributionResult toContributionCscComposition(Cube baseCube) {
         if (excludes.isEmpty()) {
             return bail("exclude-csc-empty-excludes"); // defensive — toContribution bails earlier
         }
-        org.eclipse.daanse.rolap.element.RolapHierarchy hierarchy = level.getHierarchy();
-        if (!level.isAll() && hierarchy instanceof org.eclipse.daanse.rolap.element.RolapCubeHierarchy ch
-                && baseCube != null && !ch.getCube().equalsOlapElement(baseCube)) {
-            hierarchy = baseCube.findBaseCubeHierarchy(hierarchy);
+        Hierarchy hierarchy = level.getHierarchy();
+        if (!level.isAll() && Star.isCubeHierarchy(hierarchy)
+                && baseCube != null && !Star.sameElement(Star.of(hierarchy).cube(), baseCube)) {
+            hierarchy = Star.of(baseCube).baseHierarchy(hierarchy);
             if (hierarchy == null) {
                 return bail("exclude-csc-no-base-hierarchy");
             }
         }
-        @SuppressWarnings("unchecked")
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        List<? extends Level> levels = hierarchy.getLevels();
         int levelDepth = level.getDepth();
         List<org.eclipse.daanse.sql.statement.api.expression.Predicate> conjuncts =
             new java.util.ArrayList<>();
         for (int i = 0; i <= levelDepth && i < levels.size(); i++) {
-            RolapLevel currLevel = levels.get(i);
+            Level currLevel = levels.get(i);
             if (currLevel.isAll()) {
                 continue;
             }
             // (1) the exclude itself, on its level (addLevelConstraintOps order).
-            if (currLevel.equalsOlapElement(this.level)) {
+            if (Star.sameElement(currLevel, this.level)) {
                 Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> cp =
                     MemberConstraintWriter.memberConstraintContributionFactoredExclude(
                         baseCube, excludes, true);
@@ -228,7 +230,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
             }
             // (2) the csc's cross-join args constrained on this level, in arg order.
             for (CrossJoinArg cja : csc.args) {
-                if (cja.getLevel() == null || !cja.getLevel().equalsOlapElement(currLevel)) {
+                if (cja.getLevel() == null || !Star.sameElement(cja.getLevel(), currLevel)) {
                     continue;
                 }
                 ArgConjunct arg = cscArgConjunct(baseCube, cja);
@@ -241,14 +243,14 @@ public class MemberExcludeConstraint implements TupleConstraint {
             }
             // (3) the role-access member restriction on this level.
             if (roles.containsKey(currLevel)) {
-                List<RolapMember> roleMembers = roles.get(currLevel);
+                List<Member> roleMembers = roles.get(currLevel);
                 Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> cp =
                     MemberConstraintWriter.memberConstraintContributionFactored(
                         baseCube, roleMembers, true, false);
                 if (cp.isPresent()) {
                     conjuncts.add(cp.get().predicate());
                 } else {
-                    boolean addsNothing = roleMembers.stream().allMatch(RolapMember::isAll)
+                    boolean addsNothing = roleMembers.stream().allMatch(Member::isAll)
                         || roleMembers.stream().allMatch(m -> m.isCalculated() && !m.isParentChildLeaf());
                     if (!addsNothing) {
                         return bail("exclude-csc-role-inexpressible");
@@ -278,8 +280,8 @@ public class MemberExcludeConstraint implements TupleConstraint {
      * ({@code canApplyCrossJoinArgConstraint}) or base-cube gate here: {@code addLevelConstraintOps}
      * applies every level-matching arg unconditionally, so the twin does too.
      */
-    private ArgConjunct cscArgConjunct(RolapCube baseCube, CrossJoinArg cja) {
-        List<RolapMember> argMembers;
+    private ArgConjunct cscArgConjunct(Cube baseCube, CrossJoinArg cja) {
+        List<Member> argMembers;
         boolean argRestrict;
         boolean argExclude;
         if (cja instanceof org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg mlArg) {
@@ -301,14 +303,14 @@ public class MemberExcludeConstraint implements TupleConstraint {
             return new ArgConjunct(org.eclipse.daanse.sql.statement.api.Predicates.raw(
                 argExclude ? "(1 = 1)" : "(1 = 0)"));
         }
-        if (argMembers.stream().anyMatch(RolapMember::isNull)) {
+        if (argMembers.stream().anyMatch(Member::isNull)) {
             return null; // which addMemberConstraint branch runs is not modelled (see SetConstraint)
         }
         Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> cp =
             MemberConstraintWriter.memberConstraintContribution(
                 baseCube, argMembers, argRestrict, argExclude);
         if (cp.isEmpty()) {
-            boolean addsNothing = argMembers.stream().allMatch(RolapMember::isAll)
+            boolean addsNothing = argMembers.stream().allMatch(Member::isAll)
                 || argMembers.stream().allMatch(m -> m.isCalculated() && !m.isParentChildLeaf());
             return addsNothing ? ArgConjunct.ADDS_NOTHING : null;
         }

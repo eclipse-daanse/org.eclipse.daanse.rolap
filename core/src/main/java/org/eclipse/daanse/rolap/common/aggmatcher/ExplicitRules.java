@@ -26,6 +26,8 @@
 
 package org.eclipse.daanse.rolap.common.aggmatcher;
 
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import static java.util.Collections.EMPTY_LIST;
 import static java.util.Collections.EMPTY_MAP;
 import static org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias;
@@ -124,7 +126,7 @@ public class ExplicitRules {
          * Cube associated with that cube.
          */
         public static ExplicitRules.Group make(
-            final RolapCube cube,
+            final Cube cube,
             final org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube xmlCube)
         {
             Group group = new Group(cube);
@@ -163,11 +165,11 @@ public class ExplicitRules {
             return group;
         }
 
-        private final RolapCube cube;
+        private final Cube cube;
         private List<TableDef> tableDefs;
         private List<Exclude> excludes;
 
-        public Group(final RolapCube cube) {
+        public Group(final Cube cube) {
             this.cube = cube;
             this.excludes = Collections.emptyList();
             this.tableDefs = Collections.emptyList();
@@ -176,7 +178,7 @@ public class ExplicitRules {
         /**
          * Get the RolapCube associated with this Group.
          */
-        public RolapCube getCube() {
+        public Cube getCube() {
             return cube;
         }
 
@@ -184,7 +186,7 @@ public class ExplicitRules {
          * Get the RolapStar associated with this Group's RolapCube.
          */
         public RolapStar getStar() {
-            return getCube().getStar();
+            return Star.of(getCube()).star();
         }
 
         /**
@@ -661,7 +663,7 @@ public class ExplicitRules {
             private final String name;
             private final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column;
             private final boolean collapsed;
-            private RolapLevel rlevel;
+            private org.eclipse.daanse.olap.api.element.Level rlevel;
             private final List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> ordinalColumns;
             private final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column captionColumn;
             private final Map<String, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> properties;
@@ -723,12 +725,12 @@ public class ExplicitRules {
             /**
              * Get the RolapLevel associated with level name.
              */
-            public RolapLevel getRolapLevel() {
+            public org.eclipse.daanse.olap.api.element.Level getRolapLevel() {
                 return rlevel;
             }
 
             public SqlExpression getRolapFieldName() {
-                return rlevel.getKeyExp();
+                return Star.of(rlevel).keyExp();
             }
 
 
@@ -762,10 +764,10 @@ public class ExplicitRules {
                                 msgRecorder.getContext(),
                                 nameInner));
                     } else {
-                        RolapCube cube = ExplicitRules.TableDef.this.getCube();
-                        CatalogReader schemaReader = cube.getCatalogReader();
-                        RolapLevel level =
-                            (RolapLevel) schemaReader.lookupCompound(
+                        Cube cube = ExplicitRules.TableDef.this.getCube();
+                        CatalogReader schemaReader = Star.of(cube).rootReader();
+                        org.eclipse.daanse.olap.api.element.Level level =
+                            (org.eclipse.daanse.olap.api.element.Level) schemaReader.lookupCompound(
                                 cube,
                                 names,
                                 false,
@@ -974,8 +976,8 @@ public class ExplicitRules {
                                 msgRecorder.getContext(),
                                 nameInner));
                     } else {
-                        RolapCube cube = ExplicitRules.TableDef.this.getCube();
-                        CatalogReader schemaReader = cube.getCatalogReader();
+                        Cube cube = ExplicitRules.TableDef.this.getCube();
+                        CatalogReader schemaReader = Star.of(cube).rootReader();
                         Member member = (Member) schemaReader.lookupCompound(
                             cube,
                             names,
@@ -997,7 +999,7 @@ public class ExplicitRules {
                                         names.get(1).toString()));
                             }
                         }
-                        RolapStar star = cube.getStar();
+                        RolapStar star = Star.of(cube).star();
                         rolapMeasure =
                             names.get(1) instanceof NameSegment nameSegment
                                 ? star.getFactTable().lookupMeasureByName(
@@ -1189,7 +1191,7 @@ public class ExplicitRules {
         /**
          * Get the RolapCube associated with this mapping.
          */
-        RolapCube getCube() {
+        Cube getCube() {
             return aggGroup.getCube();
         }
 

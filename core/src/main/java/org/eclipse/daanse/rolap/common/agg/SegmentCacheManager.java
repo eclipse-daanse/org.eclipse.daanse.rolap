@@ -24,6 +24,10 @@
  */
 package org.eclipse.daanse.rolap.common.agg;
 
+import org.eclipse.daanse.olap.api.element.Catalog;
+import org.eclipse.daanse.olap.api.element.StoredMeasure;
+import org.eclipse.daanse.rolap.common.binding.StarCatalogBinding;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.Instant;
@@ -86,8 +90,6 @@ import org.eclipse.daanse.rolap.common.cache.SegmentCacheIndexImpl;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogKey;
 import org.eclipse.daanse.rolap.common.star.BitKeyExplain;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -266,9 +268,8 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
           // full header listing over the wire
           final Set<SegmentCache.StarKey> knownStars = cache.knownStars();
           factTablesToPrime.addAll( knownStars );
-          for ( Object catalog : context.getCatalogCache().getCachedCatalogs() ) {
-            var rolapCatalog = (RolapCatalog) catalog;
-            for ( RolapStar star : rolapCatalog.getRolapStarRegistry().getStars() ) {
+          for ( Catalog catalog : context.getCatalogCache().getCachedCatalogs() ) {
+            for ( RolapStar star : Star.of( catalog ).starRegistry().getStars() ) {
               primeStarFrom( cache, star, knownStars );
             }
           }
@@ -1089,20 +1090,19 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
       final List<Pair<RolapStar, SegmentHeader>> headers =
         new ArrayList<>();
       for ( Member member : measures ) {
-        if ( !( member instanceof RolapStoredMeasure storedMeasure ) ) {
+        if ( !Star.isStored( member ) ) {
           continue;
         }
-        final RolapStar star = storedMeasure.getCube().getStar();
+        final StoredMeasure storedMeasure = (StoredMeasure) member;
+        final RolapStar star = Star.of( storedMeasure.getCube() ).star();
         final SegmentCacheIndex index =
           cacheMgr.indexRegistry.getIndex( star );
         for ( SegmentHeader header : index.intersectRegion(
             new SegmentIdentity.RegionKey(
               member.getDimension().getCatalog().getName(),
-              ( (RolapCatalog) member.getDimension().getCatalog() )
-                .getChecksum(),
+              Star.of( member.getDimension().getCatalog() ).checksum(),
               storedMeasure.getCube().getName(),
-              storedMeasure.getCube().getStar()
-                .getFactTable().getAlias(),
+              star.getFactTable().getAlias(),
               storedMeasure.getName() ),
             flushRegion ) ) {
           headers.add( Pair.of( star, header ) );
@@ -1820,14 +1820,14 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
    */
   public RolapStar getStar(SegmentHeader header ) {
     for ( var catalog0 : context.getCatalogCache().getCachedCatalogs() ) {
-      RolapCatalog schema = (RolapCatalog) catalog0;
-      if ( !schema.getChecksum().equals( header.schemaChecksum ) ) {
+      StarCatalogBinding schema = Star.of( catalog0 );
+      if ( !schema.checksum().equals( header.schemaChecksum ) ) {
         continue;
       }
       // schema match - but stars build lazily: keep scanning when this
       // content-identical catalog has not built the star yet (returning
       // its null aborted the walk and NPEd downstream)
-      RolapStar star = schema.getRolapStarRegistry().getStar( header.rolapStarFactTableName );
+      RolapStar star = schema.starRegistry().getStar( header.rolapStarFactTableName );
       if ( star != null ) {
         return star;
       }
@@ -1839,9 +1839,9 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
   public List<RolapStar> getStars( SegmentHeader header ) {
     List<RolapStar> result = new ArrayList<>();
     for ( var catalog0 : context.getCatalogCache().getCachedCatalogs() ) {
-      RolapCatalog schema = (RolapCatalog) catalog0;
-      if ( schema.getChecksum().equals( header.schemaChecksum ) ) {
-        RolapStar star = schema.getRolapStarRegistry().getStar( header.rolapStarFactTableName );
+      StarCatalogBinding schema = Star.of( catalog0 );
+      if ( schema.checksum().equals( header.schemaChecksum ) ) {
+        RolapStar star = schema.starRegistry().getStar( header.rolapStarFactTableName );
         if ( star != null ) {
           result.add( star );
         }

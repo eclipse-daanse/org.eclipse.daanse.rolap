@@ -25,6 +25,9 @@
  */
 package org.eclipse.daanse.rolap.common.aggmatcher;
 
+import org.eclipse.daanse.olap.api.element.Catalog;
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.sql.SQLException;
 import java.text.MessageFormat;
 import java.util.ArrayList;
@@ -40,8 +43,6 @@ import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationMatchRulesSupplier;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.util.PojoUtil;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.common.aggmatcher.ListRecorder;
 import org.eclipse.daanse.rolap.common.aggmatcher.MessageRecorder;
 import org.eclipse.daanse.rolap.common.aggmatcher.RecorderException;
@@ -68,7 +69,7 @@ public class AggTableManager {
     private static final Logger LOGGER =
         LoggerFactory.getLogger(AggTableManager.class);
 
-    private final RolapCatalog schema;
+    private final Catalog schema;
     private final Context<?> context;
     private final static String aggLoadingError = "Error while loading/reloading aggregates.";
     private final static String aggLoadingExceededErrorCount =
@@ -78,7 +79,7 @@ public class AggTableManager {
         "Context ''{0}'': For Fact table ''{1}'', the column ''{2}'' is neither a measure or foreign key\".";
 
 
-    public AggTableManager(final RolapCatalog schema, Context context) {
+    public AggTableManager(final Catalog schema, Context context) {
         this.schema = schema;
 		this.context = context;
     }
@@ -285,7 +286,7 @@ public class AggTableManager {
     }
 
     private Collection<RolapStar> getStars() {
-        return schema.getRolapStarRegistry().getStars();
+        return Star.of(schema).starRegistry().getStars();
     }
 
     /**
@@ -296,10 +297,8 @@ public class AggTableManager {
     protected List<ExplicitRules.Group> getAggGroups(RolapStar star) {
         List<ExplicitRules.Group> aggGroups =
             new ArrayList<>();
-        for (RolapCube cube : schema.getCubesWithStar(star)) {
-            if (cube.hasAggGroup() && cube.getAggGroup().hasRules()) {
-                aggGroups.add(cube.getAggGroup());
-            }
+        for (Cube cube : Star.of(schema).cubesWithStar(star)) {
+            Star.of(cube).aggregationRules().filter(ExplicitRules.Group::hasRules).ifPresent(aggGroups::add);
         }
         return aggGroups;
     }

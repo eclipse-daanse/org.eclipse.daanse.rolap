@@ -13,10 +13,11 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.util.List;
 
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 
@@ -42,9 +43,9 @@ public final class CountQueries {
      * column is ignored. The only remaining limit is a relation {@link DescribedRelations} cannot
      * build (a view/inline shape), which keeps the recorder residue at the call site.
      */
-    public static boolean countSupports(RolapLevel targetLevel) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation = hierarchy.getDescribedRelation();
+    public static boolean countSupports(Level targetLevel) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation = Star.of(hierarchy).relation();
         if (relation == null) {
             return false;
         }
@@ -67,29 +68,29 @@ public final class CountQueries {
      * {@code SqlMemberSource.makeLevelMemberCountSql}. The inner SELECT projects each non-all level's
      * key from the target depth up to (and including) the first {@code unique} level, in that order.
      */
-    public static SelectStatement levelMemberCountSql(RolapLevel targetLevel) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+    public static SelectStatement levelMemberCountSql(Level targetLevel) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        List<? extends Level> levels = hierarchy.getLevels();
 
-        List<RolapLevel> keyLevels = new java.util.ArrayList<>();
+        List<Level> keyLevels = new java.util.ArrayList<>();
         java.util.Set<String> keyTables = new java.util.LinkedHashSet<>();
         for (int i = targetLevel.getDepth(); i >= 0; i--) {
-            RolapLevel level = levels.get(i);
+            Level level = levels.get(i);
             if (level.isAll()) {
                 continue;
             }
             keyLevels.add(level);
-            TupleSqlMapper.addAlias(keyTables, level.getKeyExp());
+            TupleSqlMapper.addAlias(keyTables, Star.of(level).keyExp());
             if (level.isUnique()) {
                 break;
             }
         }
 
-        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), keyTables);
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), keyTables);
         org.eclipse.daanse.sql.statement.api.model.FromClause from =
-                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
+                DescribedRelations.fromReferenced(Star.of(hierarchy).relation(), fromTables);
         if (from == null) {
-            from = DescribedRelations.from(hierarchy.getDescribedRelation());
+            from = DescribedRelations.from(Star.of(hierarchy).relation());
         }
 
         SelectStatementBuilder inner = SelectStatementBuilder.create();
@@ -100,8 +101,8 @@ public final class CountQueries {
         inner.from(org.eclipse.daanse.sql.statement.api.From.commentBase(from,
                 TupleSqlMapper.baseTableComment(targetLevel,
                         org.eclipse.daanse.sql.statement.api.From.baseAlias(from))));
-        for (RolapLevel level : keyLevels) {
-            inner.project(JoinPlanner.expressionFor(level.getKeyExp()), null, null,
+        for (Level level : keyLevels) {
+            inner.project(JoinPlanner.expressionFor(Star.of(level).keyExp()), null, null,
                     "level key " + level.getUniqueName());
         }
 
@@ -123,11 +124,11 @@ public final class CountQueries {
      * can be rendered by the builder: renderable relation and a plain-column key (so the FROM table
      * can be derived the same way the generic count does).
      */
-    public static boolean leafCountSupports(RolapLevel level) {
-        RolapHierarchy hierarchy = level.getHierarchy();
-        return hierarchy.getRelation() != null
-                && DescribedRelations.supports(hierarchy.getDescribedRelation())
-                && TupleSqlMapper.isPlainColumn(level.getKeyExp());
+    public static boolean leafCountSupports(Level level) {
+        Hierarchy hierarchy = level.getHierarchy();
+        return Star.of(hierarchy).relation() != null
+                && DescribedRelations.supports(Star.of(hierarchy).relation())
+                && TupleSqlMapper.isPlainColumn(Star.of(level).keyExp());
     }
 
     /**
@@ -135,15 +136,15 @@ public final class CountQueries {
      * {@code SqlMemberSource.makeLevelMemberCountSql} (no DISTINCT, no sub-query). FROM is derived from
      * the key's table exactly as the generic {@link #levelMemberCountSql} derives its inner FROM.
      */
-    public static SelectStatement leafCountSql(RolapLevel level) {
-        RolapHierarchy hierarchy = level.getHierarchy();
+    public static SelectStatement leafCountSql(Level level) {
+        Hierarchy hierarchy = level.getHierarchy();
         java.util.Set<String> keyTables = new java.util.LinkedHashSet<>();
-        TupleSqlMapper.addAlias(keyTables, level.getKeyExp());
-        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), keyTables);
+        TupleSqlMapper.addAlias(keyTables, Star.of(level).keyExp());
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), keyTables);
         org.eclipse.daanse.sql.statement.api.model.FromClause from =
-                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
+                DescribedRelations.fromReferenced(Star.of(hierarchy).relation(), fromTables);
         if (from == null) {
-            from = DescribedRelations.from(hierarchy.getDescribedRelation());
+            from = DescribedRelations.from(Star.of(hierarchy).relation());
         }
         SelectStatementBuilder b = SelectStatementBuilder.create();
         // Diagnostic provenance (rendered only when comments are on; never part of the executed SQL).

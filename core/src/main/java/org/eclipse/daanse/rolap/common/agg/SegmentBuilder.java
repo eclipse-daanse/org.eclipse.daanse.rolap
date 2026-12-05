@@ -22,6 +22,8 @@
  *   SmartCity Jena - initial
  */
 package org.eclipse.daanse.rolap.common.agg;
+import org.eclipse.daanse.olap.api.element.Catalog;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.spi.body.DenseIntSegmentBody;
 import org.eclipse.daanse.olap.spi.body.DenseDoubleSegmentBody;
@@ -68,7 +70,6 @@ import org.eclipse.daanse.rolap.common.agg.Segment.ExcludedRegion;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -916,10 +917,10 @@ public class SegmentBuilder {
             SegmentBuilder.toConstrainedColumns(segment.predicates);
         final List<SegmentPredicate> cp =
             SegmentPredicates.toWire(segment.compoundPredicateList);
-        final RolapCatalog schema = segment.star.getCatalog();
+        final Catalog schema = segment.star.getCatalog();
         return new SegmentHeader(
             schema.getName(),
-            schema.getChecksum(),
+            Star.of(schema).checksum(),
             segment.measure.getCubeName(),
             segment.measure.getName(),
             cc,

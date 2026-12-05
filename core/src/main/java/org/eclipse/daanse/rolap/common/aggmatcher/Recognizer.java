@@ -26,6 +26,9 @@
 
 package org.eclipse.daanse.rolap.common.aggmatcher;
 
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.render;
 import static org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias;
 
@@ -52,11 +55,7 @@ import org.eclipse.daanse.rolap.aggregator.countbased.SumFromAvgAggregator;
 import org.eclipse.daanse.rolap.common.Utils;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapLevel;
-import org.eclipse.daanse.rolap.element.RolapVirtualCube;
 import org.eclipse.daanse.rolap.common.aggmatcher.MessageRecorder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -534,7 +533,7 @@ public abstract class Recognizer {
         // 3) determine if level columns are represented
 
         // In generaly, there is only one cube.
-        for (RolapCube cube : findCubes()) {
+        for (Cube cube : findCubes()) {
             List<? extends Dimension> dims = cube.getDimensions();
             // start dimensions at 1 (0 is measures)
             for (int j = 1; j < dims.size(); j++) {
@@ -552,7 +551,7 @@ public abstract class Recognizer {
                 List<? extends Hierarchy> hierarchies = dim.getHierarchies();
                 for (Hierarchy hierarchy : hierarchies) {
                     HierarchyUsage[] hierarchyUsages =
-                        cube.getUsages(hierarchy);
+                        Star.of(cube).usages(hierarchy);
                     for (HierarchyUsage hierarchyUsage : hierarchyUsages) {
                         // Search through the notSeenForeignKeys list
                         // making sure that this HierarchyUsage's
@@ -636,7 +635,7 @@ public abstract class Recognizer {
         final String levelColumnName,
         final String symbolicName,
         final boolean isCollapsed,
-        final RolapLevel rLevel,
+        final Level rLevel,
         List<JdbcSchema.Table.Column> ordinalColumns,
         JdbcSchema.Table.Column captionColumn,
         Map<String, JdbcSchema.Table.Column> properties
@@ -981,16 +980,15 @@ public abstract class Recognizer {
     /**
      * Finds all cubes that use this fact table.
      */
-    protected List<RolapCube> findCubes() {
+    protected List<Cube> findCubes() {
         String name = dbFactTable.getName();
 
-        List<RolapCube> list = new ArrayList<>();
-        RolapCatalog schema = star.getCatalog();
-        for (RolapCube cube : schema.getCubeList()) {
-            if (cube instanceof RolapVirtualCube) {
+        List<Cube> list = new ArrayList<>();
+        for (Cube cube : star.getCatalog().getCubes()) {
+            if (Star.of(cube).isVirtual()) {
                 continue;
             }
-            RolapStar cubeStar = cube.getStar();
+            RolapStar cubeStar = Star.of(cube).star();
             String factTableName = getFactTableName(cubeStar);
             if (name.equals(factTableName)) {
                 list.add(cube);

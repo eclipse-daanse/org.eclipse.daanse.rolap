@@ -26,6 +26,8 @@
  */
 package org.eclipse.daanse.rolap.common.member;
 
+import org.eclipse.daanse.rolap.common.binding.StarLevelBinding;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.render;
 
 import java.sql.ResultSet;
@@ -733,14 +735,15 @@ RME is this right
      * @param level the level to check
      * @return true if multiple relational columns are involved in this level
      */
-    public static boolean levelContainsMultipleColumns(RolapLevel level) {
+    public static boolean levelContainsMultipleColumns(Level level) {
         if (level.isAll()) {
             return false;
         }
-        SqlExpression keyExp = level.getKeyExp();
-        SqlExpression captionExp = level.getCaptionExp();
+        final StarLevelBinding binding = Star.of(level);
+        SqlExpression keyExp = binding.keyExp();
+        SqlExpression captionExp = binding.captionExp().orElse(null);
 
-        if (level.getOrdinalExps() != null && !level.getOrdinalExps().isEmpty()) {
+        if (binding.ordinalExps() != null && !binding.ordinalExps().isEmpty()) {
             return true;
         }
 
@@ -748,7 +751,7 @@ RME is this right
             return true;
         }
 
-        RolapProperty[] properties = level.getProperties();
+        RolapProperty[] properties = binding.starProperties();
         for (RolapProperty property : properties) {
             if (!property.getExp().equals(keyExp)) {
                 return true;
@@ -769,13 +772,13 @@ RME is this right
      */
     public static boolean isLevelCollapsed(
         AggStar aggStar,
-        RolapCubeLevel level)
+        Level level)
     {
         boolean levelCollapsed = false;
         if (level.isAll()) {
             return levelCollapsed;
         }
-        RolapStar.Column starColumn = level.getStarKeyColumn();
+        RolapStar.Column starColumn = Star.of(level).starKeyColumn();
         int bitPos = starColumn.getBitPosition();
         AggStar.Table.Column aggColumn = aggStar.lookupColumn(bitPos);
         if (aggColumn.getTable() instanceof AggStar.FactTable) {
