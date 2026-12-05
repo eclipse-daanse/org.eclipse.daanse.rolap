@@ -57,8 +57,6 @@ import org.eclipse.daanse.olap.api.element.OlapElement;
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.MapContextConfig;
-import org.eclipse.daanse.olap.exceptions.RoleUnionGrantsException;
-import org.eclipse.daanse.olap.exceptions.UnknownRoleException;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.catalog.CatalogContentKey;
@@ -135,165 +133,11 @@ class RolapCatalogTest {
         return new RolapCatalog(key,  rolapConnectionMock, contextMock);
     }
 
-    private CatalogReader mockCatalogReader(DataType category, OlapElement element) {
-        CatalogReader reader = mock(CatalogReader.class);
-        when(reader.withLocus()).thenReturn(reader);
-        when(reader.lookupCompound(
-            any(OlapElement.class), anyList(),
-            anyBoolean(), eq(category)))
-            .thenReturn(element);
-        return reader;
-    }
 
     private RolapCube mockCube(RolapCatalog schema) {
         RolapCube cube = mock(RolapCube.class);
         when(cube.getCatalog()).thenReturn(schema);
         return cube;
-    }
-
-    @Test
-    void createUnionRoleThrowsExceptionWhenSchemaGrantsExist() {
-    	org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role = CommonFactory.eINSTANCE.createAccessRole();
-    	org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant accessCatalogGrant = CommonFactory.eINSTANCE.createAccessCatalogGrant();
-    	role.getAccessCatalogGrants().add(accessCatalogGrant);
-
-        try {
-            createSchema().createUnionRole(role);
-        } catch (OlapRuntimeException ex) {
-            assertDaanseException(
-                new RoleUnionGrantsException(), ex);
-            return;
-        }
-        fail("Should fail if union and schema grants exist simultaneously");
-    }
-
-    @Test
-    void createUnionRoleThrowsExceptionWhenRoleNameIsUnknown() {
-        final String roleName = "non-existing role name";
-        org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole usage = CommonFactory.eINSTANCE.createAccessRole();
-        usage.setName(roleName);
-
-        org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role = CommonFactory.eINSTANCE.createAccessRole();
-        role.getReferencedAccessRoles().add(usage);
-
-        try {
-            createSchema().createUnionRole(role);
-        } catch (OlapRuntimeException ex) {
-            assertDaanseException(
-                new UnknownRoleException(roleName), ex);
-            return;
-        }
-        fail("Should fail if union and schema grants exist simultaneously");
-    }
-
-
-    @Test
-    void handleSchemaGrant() {
-        RolapCatalog schema = createSchema();
-        schema = spy(schema);
-        doNothing().when(schema)
-            .handleCubeGrant(
-                any(RoleImpl.class), any( org.eclipse.daanse.rolap.mapping.model.access.olap.AccessCubeGrant.class));
-
-        AccessCubeGrant cubeGrant1 = OlapFactory.eINSTANCE.createAccessCubeGrant();
-        AccessCubeGrant cubeGrant2 = OlapFactory.eINSTANCE.createAccessCubeGrant();
-        
-        AccessCatalogGrant grant = CommonFactory.eINSTANCE.createAccessCatalogGrant();
-        grant.setCatalogAccess(CatalogAccess.CUSTOM);
-        grant.getCubeGrants().add(cubeGrant1);
-        grant.getCubeGrants().add(cubeGrant2);
-
-        org.eclipse.daanse.olap.access.RoleImpl role = new org.eclipse.daanse.olap.access.RoleImpl();
-
-        schema.handleCatalogGrant(role, grant);
-        assertThat(role.getAccess(schema)).isEqualTo(org.eclipse.daanse.olap.api.access.AccessCatalog.CUSTOM);
-        verify(schema, times(2))
-            .handleCubeGrant(eq(role), any(AccessCubeGrant.class));
-    }
-
-
-    @Test
-    void handleCubeGrantThrowsExceptionWhenCubeIsUnknown() {
-        RolapCatalog schema = createSchema();
-        schema = spy(schema);
-        doReturn(null).when(schema).lookupCube(anyString());
-
-        PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
-        cube.setName("cube");
-        
-        AccessCubeGrant grant = OlapFactory.eINSTANCE.createAccessCubeGrant();
-        grant.setCube(cube); 
-
-        try {
-            schema.handleCubeGrant(new org.eclipse.daanse.olap.access.RoleImpl(), grant);
-        } catch (OlapRuntimeException e) {
-            String message = e.getMessage();
-            assertThat(message.contains(grant.getCube().getName())).as(message).isTrue();
-            return;
-        }
-        fail("Should fail if cube is unknown");
-    }
-
-    @Test
-    void handleCubeGrantGrantsCubeDimensionsAndHierarchies() {
-        RolapCatalog schema = createSchema();
-        schema = spy(schema);
-        doNothing().when(schema)
-            .handleHierarchyGrant(
-                any(org.eclipse.daanse.olap.access.RoleImpl.class),
-                any(RolapCube.class),
-                any(CatalogReader.class),
-                any(AccessHierarchyGrant.class));
-
-        final Dimension dimension = mock(Dimension.class);
-        CatalogReader reader = mockCatalogReader(org.eclipse.daanse.olap.api.DataType.DIMENSION, dimension);
-
-        RolapCube cube = mockCube(schema);
-        when(cube.getCatalogReader(any())).thenReturn(reader);
-        doReturn(cube).when(schema).lookupCube(any(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class));
-
-        StandardDimension dim = DimensionFactory.eINSTANCE.createStandardDimension();
-        dim.setName("dimension");
-
-        AccessDimensionGrant dimensionGrant = OlapFactory.eINSTANCE.createAccessDimensionGrant();
-
-        dimensionGrant.setDimension(dim);
-        dimensionGrant.setDimensionAccess(DimensionAccess.NONE);
-
-        PhysicalCube c = CubeFactory.eINSTANCE.createPhysicalCube();
-        c.setName("cube");
-
-        AccessCubeGrant grant = OlapFactory.eINSTANCE.createAccessCubeGrant();
-        grant.setCube(c);
-        grant.setCubeAccess(CubeAccess.CUSTOM);
-        
-        AccessHierarchyGrant accessHierarchyGrant = OlapFactory.eINSTANCE.createAccessHierarchyGrant();
-        
-        grant.getDimensionGrants().addAll(List.of(dimensionGrant));
-        grant.getHierarchyGrants().addAll(List.of(accessHierarchyGrant));
-
-        org.eclipse.daanse.olap.access.RoleImpl role = new org.eclipse.daanse.olap.access.RoleImpl();
-
-        schema.handleCubeGrant(role, grant);
-
-        assertThat(role.getAccess(cube)).isEqualTo(org.eclipse.daanse.olap.api.access.AccessCube.CUSTOM);
-        assertThat(role.getAccess(dimension)).isEqualTo(org.eclipse.daanse.olap.api.access.AccessDimension.NONE);
-        verify(schema, times(1))
-            .handleHierarchyGrant(
-                eq(role),
-                eq(cube),
-                eq(reader),
-                any(AccessHierarchyGrant.class));
-    }
-
-    @Test
-    void handleHierarchyGrantValidMembers() {
-        doTestHandleHierarchyGrant(org.eclipse.daanse.olap.api.access.AccessHierarchy.CUSTOM, org.eclipse.daanse.olap.api.access.AccessMember.ALL);
-    }
-
-    @Test
-    void handleHierarchyGrantNoValidMembers() {
-        doTestHandleHierarchyGrant(org.eclipse.daanse.olap.api.access.AccessHierarchy.NONE, null);
     }
 
     @Test
@@ -443,57 +287,6 @@ class RolapCatalogTest {
     }
 
 
-    private void doTestHandleHierarchyGrant(
-        org.eclipse.daanse.olap.api.access.AccessHierarchy expectedHierarchyAccess,
-        org.eclipse.daanse.olap.api.access.AccessMember expectedMemberAccess)
-    {
-        RolapCatalog schema = createSchema();
-        RolapCube cube = mockCube(schema);
-        org.eclipse.daanse.olap.access.RoleImpl role = new org.eclipse.daanse.olap.access.RoleImpl();
-
-        AccessMemberGrant memberGrant = OlapFactory.eINSTANCE.createAccessMemberGrant();
-        memberGrant.setMember(org.eclipse.daanse.rolap.mapping.model.provider.util.Expressions.mdx("member"));
-        memberGrant.setMemberAccess(MemberAccess.ALL);
-
-        ExplicitHierarchy h = HierarchyFactory.eINSTANCE.createExplicitHierarchy();
-        AccessHierarchyGrant grant = OlapFactory.eINSTANCE.createAccessHierarchyGrant();
-        grant.setHierarchyAccess(HierarchyAccess.CUSTOM);
-        grant.setRollupPolicy(RollupPolicy.FULL);
-        grant.setHierarchy(h);
-        grant.getMemberGrants().add(memberGrant);
-
-        Level level = mock(Level.class);
-        Hierarchy hierarchy = mock(Hierarchy.class);
-        when(hierarchy.getLevels()).thenAnswer(setupDummyListAnswer(level));
-        when(level.getHierarchy()).thenReturn(hierarchy);
-        when(cube.lookupHierarchy(any(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy.class))).thenReturn(hierarchy);
-        Dimension dimension = mock(Dimension.class);
-        when(hierarchy.getDimension()).thenReturn(dimension);
-
-        CatalogReader reader = mockCatalogReader(DataType.HIERARCHY, hierarchy);
-        Context context = mock(Context.class);
-        //TestConfig config = new TestConfig();
-        //config.setIgnoreInvalidMembers(true);
-        when(context.getConfig()).thenReturn(new MapContextConfig(
-                () -> Map.of(ConfigConstants.IGNORE_INVALID_MEMBERS, Boolean.TRUE)));
-        when(reader.getContext()).thenReturn(context);
-
-
-        Member member = mock(Member.class);
-        when(member.getHierarchy()).thenReturn(hierarchy);
-        when(member.getLevel()).thenReturn(level);
-
-        if (expectedMemberAccess != null) {
-            when(reader.getMemberByUniqueName(
-                anyList(), anyBoolean())).thenReturn(member);
-        }
-
-        schema.handleHierarchyGrant(role, cube, reader, grant);
-        assertThat(role.getAccess(hierarchy)).isEqualTo(expectedHierarchyAccess);
-        if (expectedMemberAccess != null) {
-            assertThat(role.getAccess(member)).isEqualTo(expectedMemberAccess);
-        }
-    }
 
     private static  <N> Answer<List<N>> setupDummyListAnswer(N... values) {
         final List<N> someList = new LinkedList<>(Arrays.asList(values));

@@ -570,10 +570,15 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.bi
 	        mapMappingToRolapDatabaseSchema.put(dbSchemaMapping, rolapDbSchema);
 	    }
 
-		// Create roles.
-		for (org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole roleMapping : Packages.available(mappingCatalog2, AccessRole.class)) {
-			Role role = createRole(roleMapping);
-			mapNameToRole.put(roleMapping, role);
+		// Create roles: the mapping connector translates them into the description, and the binder every art
+		// shares binds them to this catalog -- the same rules as the programmatic provider.
+		java.util.List<AccessRole> roleMappings = java.util.List.copyOf(Packages.available(mappingCatalog2, AccessRole.class));
+		java.util.List<org.eclipse.daanse.olap.metadata.model.RoleDef> roleDefs =
+				org.eclipse.daanse.rolap.connector.mapping.MappingConnector.roles(mappingCatalog2);
+		org.eclipse.daanse.olap.access.RoleBinder roleBinder = new org.eclipse.daanse.olap.access.RoleBinder(this,
+				context.getConfig().ignoreInvalidMembers());
+		for (int i = 0; i < roleMappings.size(); i++) {
+			mapNameToRole.put(roleMappings.get(i), roleBinder.bind(roleDefs.get(i)));
 		}
 
 		// Set default role.
@@ -612,216 +617,7 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.bi
 		return formula.getNamedSet();
 	}
 
-	private Role createRole(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole roleMapping) {
-		if (!roleMapping.getReferencedAccessRoles().isEmpty()) {
-			return createUnionRole(roleMapping);
-		}
 
-		RoleImpl role = new RoleImpl();
-		for (org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant catalogGrantMapings : roleMapping.getAccessCatalogGrants()) {
-			handleCatalogGrant(role, catalogGrantMapings);
-		}
-		role.makeImmutable();
-		return role;
-	}
-
-	// package-local visibility for testing purposes
-	public Role createUnionRole(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole roleMapping) {
-		if (!roleMapping.getAccessCatalogGrants().isEmpty()) {
-			throw new RoleUnionGrantsException();
-		}
-
-		List<? extends org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole> referencedRoleMappings = roleMapping.getReferencedAccessRoles();
-		List<Role> roleList = new ArrayList<>(referencedRoleMappings.size());
-		for (org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole refRoleMapping : referencedRoleMappings) {
-			Role role = mapNameToRole.get(refRoleMapping);
-			if (role == null) {
-				throw new UnknownRoleException(refRoleMapping.getName());
-			}
-			roleList.add(role);
-		}
-		return RoleImpl.union(roleList);
-	}
-
-	// package-local visibility for testing purposes
-	public void handleCatalogGrant(RoleImpl role, org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant schemaGrantMapings) {
-		role.grant(this, getAccessCatalog(schemaGrantMapings.getCatalogAccess().getLiteral(), AccessCatalog.ALLOWED_SET));
-		for (org.eclipse.daanse.rolap.mapping.model.access.olap.AccessCubeGrant cubeGrant : schemaGrantMapings.getCubeGrants()) {
-			handleCubeGrant(role, cubeGrant);
-		}
-		for (org.eclipse.daanse.rolap.mapping.model.access.database.AccessDatabaseSchemaGrant databaseSchemaGrant : schemaGrantMapings.getDatabaseSchemaGrants()) {
-		    handleDatabaseSchemaGrant(role, databaseSchemaGrant);
-		}
-	}
-
-	public void handleDatabaseSchemaGrant(RoleImpl role, org.eclipse.daanse.rolap.mapping.model.access.database.AccessDatabaseSchemaGrant databaseSchemaGrant) {
-        DatabaseSchemaImpl databaseSchema = lookupDatabaseSchema(databaseSchemaGrant.getDatabaseSchema());
-        if (databaseSchema == null) {
-            throw Util.newError(
-                    new StringBuilder("Unknown databaseSchema '").append(databaseSchemaGrant.getDatabaseSchema().getName()).append("'").toString());
-        }
-        role.grant(databaseSchema, getAccessDatabaseSchema(databaseSchemaGrant.getDatabaseSchemaAccess().name(), AccessDatabaseSchema.ALLOWED_SET));
-        for (org.eclipse.daanse.rolap.mapping.model.access.database.AccessTableGrant tableGrant : databaseSchemaGrant.getTableGrants()) {
-            handleTableGrant(role, tableGrant);
-        }
-    }
-
-    private void handleTableGrant(RoleImpl role, org.eclipse.daanse.rolap.mapping.model.access.database.AccessTableGrant tableGrant) {
-        DatabaseTableImpl table = lookupTable(tableGrant.getTable());
-        if (table == null) {
-            throw Util.newError(
-                    new StringBuilder("Unknown table '").append(tableGrant.getTable().getName()).append("'").toString());
-        }
-        role.grant(table, getAccessTable(tableGrant.getTableAccess().name(), AccessDatabaseTable.ALLOWED_SET));
-        for (org.eclipse.daanse.rolap.mapping.model.access.database.AccessColumnGrant columnGrant : tableGrant.getColumnGrants()) {
-            handleColumnGrant(role, columnGrant);
-        }
-    }
-
-    private void handleColumnGrant(RoleImpl role, org.eclipse.daanse.rolap.mapping.model.access.database.AccessColumnGrant columnGrant) {
-        DatabaseColumnImpl column = lookupColumn(columnGrant.getColumn());
-        if (column == null) {
-            throw Util.newError(
-                    new StringBuilder("Unknown column '").append(columnGrant.getColumn().getName()).append("'").toString());
-        }
-        role.grant(column, getAccessColumn(columnGrant.getColumnAccess().name(), AccessDatabaseColumn.ALLOWED_SET));
-    }
-
-    private AccessDatabaseColumn getAccessColumn(String accessString, Set<AccessDatabaseColumn> allowedSet) {
-        final AccessDatabaseColumn access = AccessDatabaseColumn.valueOf(accessString.toUpperCase());
-        if (allowedSet.contains(access)) {
-            return access; // value is ok
-        }
-        throw Util.newError(new StringBuilder("Bad value access='").append(accessString).append("'").toString());
-    }
-
-    private DatabaseColumnImpl lookupColumn(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
-        return mapMappingToRolapDatabaseColumn.get(column);
-    }
-
-    private AccessDatabaseTable getAccessTable(String accessString, Set<AccessDatabaseTable> allowedSet) {
-        final AccessDatabaseTable access = AccessDatabaseTable.valueOf(accessString.toUpperCase());
-        if (allowedSet.contains(access)) {
-            return access; // value is ok
-        }
-        throw Util.newError(new StringBuilder("Bad value access='").append(accessString).append("'").toString());
-    }
-
-    private DatabaseTableImpl lookupTable(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table) {
-        return mapMappingToRolapDatabaseTable.get(table);
-    }
-
-    private AccessDatabaseSchema getAccessDatabaseSchema(String accessString, Set<AccessDatabaseSchema> allowedSet) {
-        final AccessDatabaseSchema access = AccessDatabaseSchema.valueOf(accessString.toUpperCase());
-        if (allowedSet.contains(access)) {
-            return access; // value is ok
-        }
-        throw Util.newError(new StringBuilder("Bad value access='").append(accessString).append("'").toString());
-    }
-
-    private DatabaseSchemaImpl lookupDatabaseSchema(org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema databaseSchema) {
-        return mapMappingToRolapDatabaseSchema.get(databaseSchema);
-    }
-
-    // package-local visibility for testing purposes
-	public void handleCubeGrant(RoleImpl role, org.eclipse.daanse.rolap.mapping.model.access.olap.AccessCubeGrant cubeGrant) {
-		RolapCube cube = lookupCube(cubeGrant.getCube());
-		if (cube == null) {
-			throw Util.newError(
-					new StringBuilder("Unknown cube '").append(cubeGrant.getCube().getName()).append("'").toString());
-		}
-		role.grant(cube, getAccessCube(cubeGrant.getCubeAccess().name(), AccessCube.ALLOWED_SET));
-
-		CatalogReader reader = cube.getCatalogReader(null);
-		for (org.eclipse.daanse.rolap.mapping.model.access.olap.AccessDimensionGrant accessDimGrantMapping : cubeGrant.getDimensionGrants()) {
-			Dimension dimension;
-			if (accessDimGrantMapping.getDimension() != null) {
-				dimension = lookup(cube, reader, DataType.DIMENSION, accessDimGrantMapping.getDimension().getName());// not
-																														// sure
-																														// here
-																														// with
-																														// switch
-																														// to
-																														// mapping
-			} else {
-				dimension = lookup(cube, reader, DataType.DIMENSION, "Measures");
-			}
-			role.grant(dimension, getAccessDimension(accessDimGrantMapping.getDimensionAccess().name(), AccessDimension.ALLOWED_SET));
-		}
-
-		for (org.eclipse.daanse.rolap.mapping.model.access.olap.AccessHierarchyGrant hierarchyGrant : cubeGrant.getHierarchyGrants()) {
-			handleHierarchyGrant(role, cube, reader, hierarchyGrant);
-		}
-	}
-
-	// package-local visibility for testing purposes
-	public void handleHierarchyGrant(RoleImpl role, RolapCube cube, CatalogReader reader,
-			org.eclipse.daanse.rolap.mapping.model.access.olap.AccessHierarchyGrant hierarchyGrant) {
-		Hierarchy hierarchy;
-		if (hierarchyGrant.getHierarchy() != null) {
-			hierarchy = cube.lookupHierarchy(hierarchyGrant.getHierarchy());
-		} else {
-			hierarchy = lookup(cube, reader, DataType.HIERARCHY, "[Measures]");
-		}
-
-		final AccessHierarchy hierarchyAccess = getAccessHierarchy(hierarchyGrant.getHierarchyAccess().name(), AccessHierarchy.ALLOWED_SET);
-		// Level topLevel = findLevelForHierarchyGrant(
-		// cube, reader, hierarchyAccess, hierarchyGrant.getTopLevel(), "topLevel");
-		Level topLevel = cube.lookupLevel(hierarchyGrant.getTopLevel(), hierarchy);
-		// Level bottomLevel = findLevelForHierarchyGrant(
-		// cube, reader, hierarchyAccess, hierarchyGrant.getBottomLevel(),
-		// "bottomLevel");
-		Level bottomLevel = cube.lookupLevel(hierarchyGrant.getBottomLevel(), hierarchy);
-		RollupPolicy rollupPolicy;
-		if (hierarchyGrant.getRollupPolicy() != null) {
-			try {
-				rollupPolicy = RollupPolicy.valueOf(hierarchyGrant.getRollupPolicy().getLiteral().toUpperCase());
-			} catch (IllegalArgumentException e) {
-				throw Util.newError(new StringBuilder("Illegal rollupPolicy value '")
-						.append(hierarchyGrant.getRollupPolicy()).append("'").toString());
-			}
-		} else {
-			rollupPolicy = RollupPolicy.FULL;
-		}
-		role.grant(hierarchy, hierarchyAccess, topLevel, bottomLevel, rollupPolicy);
-
-		final boolean ignoreInvalidMembers = reader.getContext()
-		        .getConfig().ignoreInvalidMembers();
-
-		int membersRejected = 0;
-		if (!hierarchyGrant.getMemberGrants().isEmpty()) {
-			if (hierarchyAccess != AccessHierarchy.CUSTOM) {
-				throw Util.newError("You may only specify <MemberGrant> if <Hierarchy> has access='custom'");
-			}
-
-			for (org.eclipse.daanse.rolap.mapping.model.access.olap.AccessMemberGrant memberGrant : hierarchyGrant.getMemberGrants()) {
-				Member member = reader.withLocus().getMemberByUniqueName(Util.parseIdentifier(memberGrant.getMember().getBody()),
-						!ignoreInvalidMembers);
-				if (member == null) {
-					// They asked to ignore members that don't exist
-					// (e.g. [Store].[USA].[Foo]), so ignore this grant
-					// too.
-					assert ignoreInvalidMembers;
-					membersRejected++;
-					continue;
-				}
-				if (member.getHierarchy() != hierarchy) {
-					throw Util.newError(new StringBuilder("Member '").append(member).append("' is not in hierarchy '")
-							.append(hierarchy).append("'").toString());
-				}
-				role.grant(member, getAccessMember(memberGrant.getMemberAccess().name(), AccessMember.ALLOWED_SET));
-			}
-		}
-
-		if (membersRejected > 0 && hierarchyGrant.getMemberGrants().size() == membersRejected) {
-			if (LOGGER.isTraceEnabled()) {
-				LOGGER.trace(
-						"Rolling back grants of Hierarchy '{}' to NONE, because it contains no valid restricted members",
-						hierarchy.getUniqueName());
-			}
-			role.grant(hierarchy, AccessHierarchy.NONE, null, null, rollupPolicy);
-		}
-	}
 
 	private <T extends OlapElement> T lookup(RolapCube cube, CatalogReader reader, DataType category, String name) {
 		List<Segment> segments = Util.parseIdentifier(name);
