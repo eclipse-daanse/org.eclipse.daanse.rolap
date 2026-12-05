@@ -299,8 +299,7 @@ public final class JoinPlanner {
         // slot — the renderer pushes it into WHERE, matching the recorder's addFromTable conjunct.
         // Schema-qualified like DescribedRelations.fromTable — a fact table outside the
         // connection's default search path is unreachable otherwise.
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs = table.getTable();
-        String schema = ncs != null ? DescribedRelations.schemaOf(table.getDescribedRelation()) : null;
+        String schema = DescribedRelations.schemaOf(table.getDescribedRelation());
         return From.table(From.tableRef(schema, name), TableAlias.of(table.getAlias()),
                 DescribedRelations.tableFilter(table.getDescribedRelation()), java.util.Map.of());
     }
@@ -318,27 +317,42 @@ public final class JoinPlanner {
      */
     public static Optional<Predicate> memberKeyConstraint(
             Member parent) {
+        if (parent == null || parent.isAll()) {
+            return Optional.empty();
+        }
+        if (parent.isNull()) {
+            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
+                    "member-key {}: always-false (null member)", parent);
+            return Optional.of(Predicates.or(java.util.List.of())); // always false → 1 = 0
+        }
+        java.util.List<Object> keyPath = new java.util.ArrayList<>();
+        for (Member m = parent; m != null && !m.isAll(); m = m.getParentMember()) {
+            keyPath.add(0, Star.keyOf(m).key());
+        }
+        return memberKeyConstraint(parent.getLevel(), keyPath);
+    }
+
+    /**
+     * {@link #memberKeyConstraint(Member)} from a key path (the keys from the top level down to the member's
+     * level), for a caller that holds no member -- the SQL family's member source.
+     */
+    public static Optional<Predicate> memberKeyConstraint(Level memberLevel, java.util.List<Object> keyPath) {
         java.util.List<Predicate> equalities = new java.util.ArrayList<>();
-        for (Member m = parent;
-                m != null && !m.isAll(); m = m.getParentMember()) {
-            if (m.isNull()) {
-                org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
-                        "member-key {}: always-false (null member)", m);
-                return Optional.of(Predicates.or(java.util.List.of())); // always false → 1 = 0
-            }
-            Level level =
-                    m.getLevel();
+        Level level = memberLevel;
+        for (int i = keyPath.size() - 1; i >= 0 && level != null && !level.isAll(); i--, level = level.getParentLevel()) {
+            Object key = keyPath.get(i);
             // A regular member can have a NULL key (the Util.sqlNullValue sentinel, displayed as "#null") —
-            // m.isNull() (the FLAG_NULL member type) is NOT that. Constrain it with IS NULL, else the
+            // a null member (the FLAG_NULL member type) is NOT that. Constrain it with IS NULL, else the
             // equality `key = <null literal>` matches no rows and the null-key parent appears childless.
-            if (Star.keyOf(m).key() == org.eclipse.daanse.olap.common.Util.sqlNullValue) {
+            if (key == org.eclipse.daanse.olap.common.Util.sqlNullValue
+                    || key == org.eclipse.daanse.olap.provider.api.spi.MemberKeys.MISSING) {
                 org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
-                        "member-key {}: IS NULL (null-key sentinel)", m);
+                        "member-key {}: IS NULL (null-key sentinel)", level);
                 equalities.add(Predicates.isNull(expressionFor(Star.of(level).keyExp())));
             } else {
-                org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace("member-key {}: key=literal", m);
+                org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace("member-key {}: key=literal", level);
                 equalities.add(Predicates.comparison(expressionFor(Star.of(level).keyExp()), ComparisonOperator.EQ,
-                        Expressions.literal(Star.keyOf(m).key(), Star.of(level).keyDatatype())));
+                        Expressions.literal(key, Star.of(level).keyDatatype())));
             }
             // Ancestors above the first unique level are redundant — a unique key already identifies the member.
             if (level.isUnique()) {

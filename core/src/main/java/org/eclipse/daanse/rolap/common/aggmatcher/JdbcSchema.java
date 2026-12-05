@@ -177,7 +177,7 @@ public class JdbcSchema {
                 public RolapStar.Measure rMeasure;
 
                 // hierarchy stuff
-                public org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation;
+                public org.eclipse.daanse.olap.metadata.relational.RelationalSource relation;
                 public SqlExpression joinExp;
                 public String levelColumnName;
 

@@ -235,6 +235,13 @@ public final class DescribedRelations {
         };
     }
 
+    /** The name of a relation's table, else its alias (RelationUtil.getTableName); a join has none. */
+    public static String tableName(RelationalSource relation) {
+        return relation instanceof RelationalSource.Table table
+                ? table.table() != null ? table.table().name() : null
+                : alias(relation);
+    }
+
     /** The alias of the left join key (JoinUtil.getLeftAlias). */
     public static String leftAlias(RelationalSource.Join join) {
         if (join.left().alias() != null) {

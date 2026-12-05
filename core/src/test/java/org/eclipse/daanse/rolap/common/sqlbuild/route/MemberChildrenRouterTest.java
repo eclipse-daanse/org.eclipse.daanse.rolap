@@ -57,7 +57,6 @@ class MemberChildrenRouterTest {
         when(customerSource.getTable()).thenReturn(ncs);
 
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        when(hierarchy.getRelation()).thenReturn(customerSource);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getUniqueName()).thenReturn("[Customer]");
         when(hierarchy.getDimension()).thenReturn(mock(Dimension.class));

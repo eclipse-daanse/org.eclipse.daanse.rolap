@@ -529,8 +529,7 @@ public final class TupleSqlMapper {
             RolapStar.Table table) {
         // Schema-qualified like DescribedRelations.fromTable — the star table's relation may
         // live outside the connection's default search path.
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs = table.getTable();
-        String schema = ncs != null ? DescribedRelations.schemaOf(table.getDescribedRelation()) : null;
+        String schema = DescribedRelations.schemaOf(table.getDescribedRelation());
         return org.eclipse.daanse.sql.statement.api.From.table(
                 org.eclipse.daanse.sql.statement.api.From.tableRef(schema, table.getTableName()),
                 org.eclipse.daanse.sql.statement.api.model.TableAlias.of(table.getAlias()),

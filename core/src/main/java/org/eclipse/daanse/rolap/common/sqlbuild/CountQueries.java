@@ -170,20 +170,19 @@ public final class CountQueries {
      * {@code TableSource} (a view / inline aggregate fact is outside this trivial builder's scope).
      */
     public static SelectStatement aggTableCountSql(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
             String alias) {
-        if (!(relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts)
-                || ts.getTable() == null
-                || ts.getTable().getName() == null || ts.getTable().getName().isBlank()) {
+        if (!(relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table ts)
+                || ts.table() == null
+                || ts.table().name() == null || ts.table().name().isBlank()) {
             return null;
         }
-        String schema = ts.getTable().getNamespace()
-                instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema s ? s.getName() : null;
+        String schema = DescribedRelations.schemaOf(ts);
         org.eclipse.daanse.sql.statement.api.model.TableAlias tableAlias =
                 org.eclipse.daanse.sql.statement.api.model.TableAlias.of(alias);
         org.eclipse.daanse.sql.statement.api.model.FromClause from = schema == null
-                ? org.eclipse.daanse.sql.statement.api.From.table(ts.getTable().getName(), tableAlias)
-                : org.eclipse.daanse.sql.statement.api.From.table(schema, ts.getTable().getName(), tableAlias);
+                ? org.eclipse.daanse.sql.statement.api.From.table(ts.table().name(), tableAlias)
+                : org.eclipse.daanse.sql.statement.api.From.table(schema, ts.table().name(), tableAlias);
         SelectStatementBuilder b = SelectStatementBuilder.create();
         // Structured node that renders exactly as lower-case "count(*)" (see levelMemberCountSql):
         // the aggregate NAME is emitted verbatim and Raw("*") verbatim, no dialect consulted.

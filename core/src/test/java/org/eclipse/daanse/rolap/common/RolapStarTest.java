@@ -54,8 +54,8 @@ class RolapStarTest {
             super(schema, context, fact);
         }
 
-        public RelationalSource cloneRelationForTests(
-            RelationalSource rel,
+        public org.eclipse.daanse.olap.metadata.relational.RelationalSource cloneRelationForTests(
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource rel,
             String possibleName)
         {
             return cloneRelation(rel, possibleName);
@@ -74,7 +74,7 @@ class RolapStarTest {
         return new RolapStarForTests(
             rs.getCatalog(),
             rs.getContext(),
-            rs.getFactTable().getRelation());
+            rs.getFactSource());
     }
 
    //Below there are tests for mondrian.rolap.RolapStar.ColumnComparator

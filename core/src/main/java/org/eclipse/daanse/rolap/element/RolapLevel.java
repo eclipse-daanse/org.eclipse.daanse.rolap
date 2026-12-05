@@ -679,13 +679,13 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
     private void checkColumn(org.eclipse.daanse.rolap.element.RolapColumn nameColumn) {
         final RolapHierarchy rolapHierarchy = (RolapHierarchy) hierarchy;
         if (nameColumn.getTable() == null) {
-            final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource table = rolapHierarchy.getUniqueTable();
+            final org.eclipse.daanse.olap.metadata.relational.RelationalSource table = rolapHierarchy.getUniqueTable();
             if (table == null) {
                 throw Util.newError(
                     new StringBuilder("must specify a table for level ").append(getUniqueName())
                     .append(" because hierarchy has more than one table").toString());
             }
-            nameColumn.setTable(RelationUtil.getAlias(table));
+            nameColumn.setTable(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(table));
         } else {
             if (!rolapHierarchy.tableExists(nameColumn.getTable())) {
                 throw Util.newError(
@@ -1051,6 +1051,11 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
     @Override
     public org.eclipse.daanse.sql.model.type.Datatype keyDatatype() {
         return getDatatype();
+    }
+
+    @Override
+    public org.eclipse.daanse.olap.api.element.Level sharedLevel() {
+        return this;
     }
 
     @Override

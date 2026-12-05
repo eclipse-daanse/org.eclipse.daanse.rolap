@@ -1061,7 +1061,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
     private void writeHierarchy(FileWriter writer, int index, Hierarchy h, CatalogReader catalogReader) {
         try {
             String name = h.getName() == null ? "Hierarchy" + index : h.getName();
-            String tables = getTable(((RolapHierarchy) h).getRelation());
+            String tables = getTable(((RolapHierarchy) h).getDescribedRelation());
             String levels = h.getLevels() != null ? catalogReader.getHierarchyLevels(h).stream().map(l -> l.getName())
                     .collect(Collectors.joining(", ")) : EMPTY_STRING;
             writer.write("##### Hierarchy ");
@@ -1189,6 +1189,19 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
             }
         }
         return null;
+    }
+
+    /** The tables of a described relation, as {@link #getTable} names those of a mapping relation. */
+    private String getTable(org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
+        return switch (relation) {
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table -> table.table() != null ? table.table().name() : null;
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Inline inline -> "";
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect view -> view.sql().stream()
+                .filter(s -> s.dialects().contains("generic")).findFirst()
+                .map(org.eclipse.daanse.olap.metadata.relational.SqlStatement::sql).orElse("");
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join -> getTable(join.left().source()) + "," + getTable(join.right().source());
+        case null -> "";
+        };
     }
 
     private String getTable(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {

@@ -91,7 +91,6 @@ import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.test.StatisticsProvider;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.RolapUtil;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.sql.SqlStatisticsProviderNew;
 import org.junit.jupiter.api.AfterEach;
@@ -5378,7 +5377,7 @@ public class BasicQueryTest {
       for ( SqlStatisticsProviderNew statisticsProvider : statisticsProviders ) {
         long rowCount =
             statisticsProvider.getTableCardinality( context, null,
-                "customer", new ExecutionImpl( ( (RolapCatalog) connection.getCatalog() )
+                "customer", new ExecutionImpl( connection.getCatalog()
                     .getInternalConnection().getInternalStatement(), Optional.empty() ) );
         if ( statisticsProvider instanceof SqlStatisticsProviderNew ) {
           assertTrue(rowCount > 10000 && rowCount < 15000, "Row count estimate: " + rowCount + " (actual 10281)");
@@ -5386,7 +5385,7 @@ public class BasicQueryTest {
 
         long valueCount =
             statisticsProvider.getColumnCardinality(context, null,
-                "customer", "gender", new ExecutionImpl( ( (RolapCatalog) connection.getCatalog() )
+                "customer", "gender", new ExecutionImpl( connection.getCatalog()
                     .getInternalConnection().getInternalStatement(), Optional.empty() ) );
         assertTrue(statisticsProvider instanceof SqlStatisticsProviderNew ? valueCount == -1 : valueCount == 2, "Value count estimate: " + valueCount + " (actual 2)");
       }

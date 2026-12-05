@@ -97,7 +97,7 @@ public class RolapCubeLevel extends RolapLevel implements CubeLevel {
         if (parentCubeLevel != null) {
             parentCubeLevel.childCubeLevel = this;
         }
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource hierarchyRel = cubeHierarchy.getRelation();
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource hierarchyRel = cubeHierarchy.getDescribedRelation();
         keyExp = convertExpression(level.getKeyExp(), hierarchyRel);
         nameExp = convertExpression(level.getNameExp(), hierarchyRel);
         captionExp = convertExpression(level.getCaptionExp(), hierarchyRel);
@@ -153,7 +153,7 @@ public class RolapCubeLevel extends RolapLevel implements CubeLevel {
 
     private RolapProperty[] convertProperties(
         RolapProperty[] properties,
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource rel)
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource rel)
     {
         if (properties == null) {
             return new RolapProperty[0];
@@ -187,7 +187,7 @@ public class RolapCubeLevel extends RolapLevel implements CubeLevel {
      */
     private SqlExpression convertExpression(
             SqlExpression exp,
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource rel)
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource rel)
     {
         if (getHierarchy().isUsingCubeFact()) {
             // no conversion necessary
@@ -195,13 +195,11 @@ public class RolapCubeLevel extends RolapLevel implements CubeLevel {
         } else if (exp == null || rel == null) {
             return null;
         } else if (exp instanceof org.eclipse.daanse.rolap.element.RolapColumn col) {
-            if (rel instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table) {
+            if (rel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table) {
                 return new org.eclipse.daanse.rolap.element.RolapColumn(
-                    RelationUtil.getAlias(table),
+                    table.sqlAlias(),
                     col.getName(), col.getSortingDirection());
-            } else if (rel instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource
-                || rel instanceof org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource)
-            {
+            } else {
                 // need to determine correct name of alias for this level.
                 // this may be defined in level
                 // col.table
@@ -214,9 +212,6 @@ public class RolapCubeLevel extends RolapLevel implements CubeLevel {
             // with the new aliased name
             return exp;
         }
-        throw new RolapRuntimeException(
-            new StringBuilder("conversion of Class ").append(exp.getClass())
-            .append(" unsupported at this time").toString());
     }
 
     public void setStarKeyColumn(RolapStar.Column column) {
@@ -234,6 +229,11 @@ public class RolapCubeLevel extends RolapLevel implements CubeLevel {
 
     public LevelReader getLevelReader() {
         return levelReader;
+    }
+
+    @Override
+    public org.eclipse.daanse.olap.api.element.Level sharedLevel() {
+        return getRolapLevel();
     }
 
     @Override

@@ -201,6 +201,12 @@ class RolapCubeHierarchyTest {
     RolapCube factCube = mock(RolapCube.class);
     org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource factCube_Fact = mock(org.eclipse.daanse.rolap.mapping.model.database.source.TableSource.class);
     boolean factCube_Fact_equals = false;
+    org.eclipse.daanse.cwm.model.cwm.resource.relational.Table hierarchyTable = mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Table.class);
+    doReturn("HierarchyTable").when(hierarchyTable).getName();
+    doReturn(hierarchyTable).when((org.eclipse.daanse.rolap.mapping.model.database.source.TableSource) rolapHierarchy_relation).getTable();
+    org.eclipse.daanse.cwm.model.cwm.resource.relational.Table factTable = mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Table.class);
+    doReturn("FactTable").when(factTable).getName();
+    doReturn(factTable).when((org.eclipse.daanse.rolap.mapping.model.database.source.TableSource) factCube_Fact).getTable();
 
       // check
       assertThat(factCube_Fact.equals(rolapHierarchy_relation)).isEqualTo(factCube_Fact_equals);
@@ -223,8 +229,13 @@ class RolapCubeHierarchyTest {
     doReturn(rolapHierarchy_hierarchy).when(rolapHierarchy).getHierarchy();
     doReturn(rolapHierarchy_levels).when(rolapHierarchy).getLevels();
     doReturn(rolapHierarchy_uniqueName).when(rolapHierarchy).getUniqueName();
-    doReturn(rolapHierarchy_relation).when(rolapHierarchy).getRelation();
+    // the cube hierarchy compares the hierarchy's described relation with the described fact of its cube
+    doReturn(org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(rolapHierarchy_relation))
+        .when(rolapHierarchy).getDescribedRelation();
     doReturn(factCube_Fact).when(factCube).getFact();
+    doReturn(cubeDimension_schema).when(factCube).getCatalog();
+    doReturn(org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(factCube_Fact))
+        .when(cubeDimension_schema).describe(factCube_Fact);
 
     RolapCubeHierarchy rch = new RolapCubeHierarchy(
         cubeDimension, cubeDim, rolapHierarchy, subName, ordinal, factCube);
@@ -288,8 +299,13 @@ class RolapCubeHierarchyTest {
     doReturn(rolapHierarchy_hierarchy).when(rolapHierarchy).getHierarchy();
     doReturn(rolapHierarchy_levels).when(rolapHierarchy).getLevels();
     doReturn(rolapHierarchy_uniqueName).when(rolapHierarchy).getUniqueName();
-    doReturn(rolapHierarchy_relation).when(rolapHierarchy).getRelation();
+    // the cube hierarchy compares the hierarchy's described relation with the described fact of its cube
+    doReturn(org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(rolapHierarchy_relation))
+        .when(rolapHierarchy).getDescribedRelation();
     doReturn(factCube_Fact).when(factCube).getFact();
+    doReturn(cubeDimension_schema).when(factCube).getCatalog();
+    doReturn(org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(factCube_Fact))
+        .when(cubeDimension_schema).describe(factCube_Fact);
 
     RolapCubeHierarchy rch = new RolapCubeHierarchy(
         cubeDimension, cubeDim, rolapHierarchy, subName, ordinal, factCube);

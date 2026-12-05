@@ -84,7 +84,6 @@ class MemberSqlMapperAggTest {
         org.eclipse.daanse.rolap.mapping.model.database.source.TableSource relation =
                 tableSource(name, name);
         when(table.getName()).thenReturn(name);
-        when(table.getRelation()).thenReturn(relation);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
         when(table.hasParent()).thenReturn(parent != null);
         when(table.getParent()).thenReturn(parent);
@@ -140,7 +139,6 @@ class MemberSqlMapperAggTest {
             org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
         org.eclipse.daanse.rolap.element.RolapCubeHierarchy h =
                 mock(org.eclipse.daanse.rolap.element.RolapCubeHierarchy.class);
-        when(h.getRelation()).thenReturn(relation);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
         return h;
     }

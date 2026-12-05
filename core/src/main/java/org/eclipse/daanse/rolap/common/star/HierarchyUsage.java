@@ -30,7 +30,6 @@
 package org.eclipse.daanse.rolap.common.star;
 
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias;
-import static org.eclipse.daanse.rolap.common.util.RelationUtil.find;
 import static org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias;
 
 import java.text.MessageFormat;
@@ -124,7 +123,8 @@ public class HierarchyUsage {
      * The foreign key by which this {@link Hierarchy} is joined to
      * the {@link #fact} table.
      */
-    private final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column foreignKey;
+    /** The fact column the usage joins by, as described ({@link org.eclipse.daanse.olap.metadata.relational.UsageJoin}); identity. */
+    private final org.eclipse.daanse.olap.metadata.relational.ColumnDef foreignKey;
 
     /**
      * not NULL for DimensionUsage
@@ -145,7 +145,7 @@ public class HierarchyUsage {
      * Dimension table which contains the primary key for the hierarchy.
      * (Usually the table of the lowest level of the hierarchy.)
      */
-    private org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource joinTable;
+    private org.eclipse.daanse.olap.metadata.relational.RelationalSource joinTable;
 
     /**
      * The expression (usually a column) by
@@ -175,7 +175,7 @@ public class HierarchyUsage {
         // name
         // foreignKey
         this.name = RolapDimension.getDimensionName(cubeDim);
-        this.foreignKey = cubeDim.getForeignKey();
+        this.foreignKey = cube.getCatalog().describeColumn(cubeDim.getForeignKey());
         org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension du = cubeDim.getDimension();
 
         this.kind = Kind.SHARED;
@@ -327,7 +327,7 @@ public class HierarchyUsage {
     public String getName() {
         return this.name;
     }
-    public org.eclipse.daanse.cwm.model.cwm.resource.relational.Column getForeignKey() {
+    public org.eclipse.daanse.olap.metadata.relational.ColumnDef getForeignKey() {
         return this.foreignKey;
     }
     public String getSource() {
@@ -340,7 +340,7 @@ public class HierarchyUsage {
         return this.usagePrefix;
     }
 
-    public org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource getJoinTable() {
+    public org.eclipse.daanse.olap.metadata.relational.RelationalSource getJoinTable() {
         return this.joinTable;
     }
 
@@ -438,7 +438,7 @@ public class HierarchyUsage {
                         ? named : null);
             this.joinExp =
                 new org.eclipse.daanse.rolap.element.RolapColumn(
-                    getAlias(this.joinTable),
+                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(this.joinTable),
                     hierarchy.getHierarchyMapping().getPrimaryKey().getName());
         } else {
             // 3. If neither of the above, the join is assumed to be to key of
@@ -458,7 +458,7 @@ public class HierarchyUsage {
 
         // Unless this hierarchy is drawing from the fact table, we need
         // a join expresion and a foreign key.
-        final boolean inFactTable = Utils.equalsQuery(this.joinTable, cube.getFact());
+        final boolean inFactTable = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(this.joinTable, cube.getCatalog().describe(cube.getFact()));
         if (!inFactTable) {
             if (this.joinExp == null) {
                 throw new OlapRuntimeException(MessageFormat.format(
@@ -483,11 +483,11 @@ public class HierarchyUsage {
      *   has only one table
      * @return A table, never null
      */
-    private org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource findJoinTable(
+    private org.eclipse.daanse.olap.metadata.relational.RelationalSource findJoinTable(
         RolapHierarchy hierarchy,
         org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet tab)
     {
-        final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource table;
+        final org.eclipse.daanse.olap.metadata.relational.RelationalSource table;
         if (tab == null || tab.getName() == null) {
             table = hierarchy.getUniqueTable();
             if (table == null) {
@@ -496,7 +496,7 @@ public class HierarchyUsage {
                         hierarchy.getUniqueName()));
             }
         } else {
-            table = find(hierarchy.getRelation(), tab.getName());
+            table = find(hierarchy.getDescribedRelation(), tab.getName());
             if (table == null) {
                 // todo: i18n msg
                 throw Util.newError(
@@ -507,11 +507,11 @@ public class HierarchyUsage {
         return table;
     }
 
-    private org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource findJoinTable(
+    private org.eclipse.daanse.olap.metadata.relational.RelationalSource findJoinTable(
             RolapHierarchy hierarchy,
             String tableName)
         {
-            final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource table;
+            final org.eclipse.daanse.olap.metadata.relational.RelationalSource table;
             if (tableName == null) {
                 table = hierarchy.getUniqueTable();
                 if (table == null) {
@@ -520,7 +520,7 @@ public class HierarchyUsage {
                             hierarchy.getUniqueName()));
                 }
             } else {
-                table = find(hierarchy.getRelation(), tableName);
+                table = find(hierarchy.getDescribedRelation(), tableName);
                 if (table == null) {
                     // todo: i18n msg
                     throw Util.newError(
@@ -531,4 +531,21 @@ public class HierarchyUsage {
             return table;
         }
 
+
+    /**
+     * The table of a relation by name (RelationUtil.find): a table by its table name, a view or an inline table by
+     * its alias, a join by either side, left first.
+     */
+    private static org.eclipse.daanse.olap.metadata.relational.RelationalSource find(org.eclipse.daanse.olap.metadata.relational.RelationalSource relationOrJoin, String tableName) {
+        return switch (relationOrJoin) {
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Inline inline -> tableName.equals(inline.givenAlias()) ? inline : null;
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table -> tableName.equals(table.table().name()) ? table : null;
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect view -> tableName.equals(view.givenAlias()) ? view : null;
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join -> {
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource found = find(join.left().source(), tableName);
+            yield found != null ? found : find(join.right().source(), tableName);
+        }
+        case null -> throw new org.eclipse.daanse.rolap.common.RolapRuntimeException("Rlation: find error");
+        };
+    }
 }

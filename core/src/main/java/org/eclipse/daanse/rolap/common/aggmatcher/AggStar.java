@@ -810,11 +810,11 @@ public class AggStar {
 
         /** The name of the table in the database. */
         private final String name;
-        private final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation;
+        private final org.eclipse.daanse.olap.metadata.relational.RelationalSource relation;
         protected final List<Level> levels = new ArrayList<>();
         protected List<DimTable> children;
 
-        Table(final String name, final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
+        Table(final String name, final org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
             this.name = name;
             this.relation = relation;
             this.children = Collections.emptyList();
@@ -845,23 +845,9 @@ public class AggStar {
         public abstract boolean hasJoinCondition();
         public abstract Table.JoinCondition getJoinCondition();
 
-        public org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource getRelation() {
-            return relation;
-        }
-
-        /** The relation the described one was made of, and that one. */
-        private volatile Object[] described;
-
         /** This aggregation table's relation as the description has it, what FROMs are built from. */
         public org.eclipse.daanse.olap.metadata.relational.RelationalSource getDescribedRelation() {
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource current = relation;
-            Object[] known = described;
-            if (known != null && known[0] == current) {
-                return (org.eclipse.daanse.olap.metadata.relational.RelationalSource) known[1];
-            }
-            var made = getAggStar().getStar().getCatalog().describe(current);
-            described = new Object[] { current, made };
-            return made;
+            return relation;
         }
 
         /**
@@ -923,7 +909,7 @@ public class AggStar {
             final Usage usage)
         {
             String tableName = rTable.getAlias();
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relationInner = rTable.getRelation();
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relationInner = rTable.getDescribedRelation();
             RolapStar.Condition rjoinCondition = rTable.getJoinCondition();
             SqlExpression rleft = rjoinCondition.getLeft();
             final SqlExpression rright;
@@ -1202,14 +1188,14 @@ public class AggStar {
         FactTable(final JdbcSchema.Table aggTable) {
             this(
                 aggTable.getName(),
-                aggTable.table,
+                AggStar.this.star.getCatalog().describe(aggTable.table),
                 aggTable.getTotalColumnSize(),
                 aggTable.getNumberOfRows());
         }
 
         FactTable(
             final String name,
-            final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+            final org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
             final int totalColumnSize,
             final long numberOfRows)
         {
@@ -1260,7 +1246,7 @@ public class AggStar {
             if (numberOfRows < 0) {
                 numberOfRows =
                     star.getStatisticsCache().getRelationCardinality(
-                        getRelation(), getName(), approxRowCount);
+                        getDescribedRelation(), getName(), approxRowCount);
                 makeNumberOfRows();
             }
             return numberOfRows;
@@ -1495,10 +1481,10 @@ public class AggStar {
             pw.print("name=");
             pw.println(getName());
 
-            if (getRelation() != null) {
+            if (getDescribedRelation() != null) {
                 pw.print(subprefix);
                 pw.print("relation=");
-                pw.println(getRelation());
+                pw.println(getDescribedRelation());
             }
 
             pw.print(subprefix);
@@ -1551,7 +1537,7 @@ public class AggStar {
             // below.
             org.eclipse.daanse.sql.statement.api.model.SelectStatement countStmt =
                 org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.aggTableCountSql(
-                    getRelation(), getName());
+                    getDescribedRelation(), getName());
             final String sql;
             if (countStmt != null) {
                 sql = org.eclipse.daanse.rolap.common.SqlRender.render(
@@ -1600,7 +1586,7 @@ public class AggStar {
         DimTable(
             final Table parent,
             final String name,
-            final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+            final org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
             final JoinCondition joinCondition)
         {
             super(name, relation);
@@ -1650,10 +1636,10 @@ public class AggStar {
             pw.print("name=");
             pw.println(getName());
 
-            if (getRelation() != null) {
+            if (getDescribedRelation() != null) {
                 pw.print(subprefix);
                 pw.print("relation=");
-                pw.println(getRelation());
+                pw.println(getDescribedRelation());
             }
 
             pw.print(subprefix);

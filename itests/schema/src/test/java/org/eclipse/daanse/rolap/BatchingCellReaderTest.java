@@ -23,6 +23,8 @@
  */
 package org.eclipse.daanse.rolap;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Cube;
 import static org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct.getDatabaseProduct;
 import static org.eclipse.daanse.rolap.testkit.assertions.Dialect.getDialect;
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatQuery;
@@ -68,7 +70,6 @@ import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentWithData;
 import org.eclipse.daanse.rolap.common.result.BatchLoader;
 import org.eclipse.daanse.rolap.common.result.BatchingCellReader;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
@@ -114,7 +115,7 @@ class BatchingCellReaderTest extends BatchTestCase {
     private ExecutionContext executionContext;
     private ExecutionImpl e;
     private AggregationManager aggMgr;
-    private RolapCube salesCube;
+    private Cube salesCube;
     private Connection connection;
 
     @BeforeEach
@@ -144,11 +145,11 @@ class BatchingCellReaderTest extends BatchTestCase {
         executionContext = e.asContext();
         // Note: ExecutionContext.push() removed. Tests should wrap operations in
         // ExecutionContext.where() if needed.
-        salesCube = (RolapCube) connection.getCatalogReader().withLocus().getCubes().get(0);
+        salesCube = connection.getCatalogReader().withLocus().getCubes().get(0);
     }
 
-    private BatchLoader createFbcr(Boolean useGroupingSets, RolapCube cube) {
-        Dialect dialect = cube.getStar().getDialect();
+    private BatchLoader createFbcr(Boolean useGroupingSets, Cube cube) {
+        Dialect dialect = Star.of(cube).star().getDialect();
         if (useGroupingSets != null) {
             dialect = dialectWithGroupingSets(dialect, useGroupingSets);
         }

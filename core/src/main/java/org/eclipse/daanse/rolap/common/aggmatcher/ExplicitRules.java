@@ -266,8 +266,7 @@ public class ExplicitRules {
          */
         public String getTableName() {
             RolapStar.Table table = getStar().getFactTable();
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation = table.getRelation();
-            return getAlias(relation);
+            return org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(table.getDescribedRelation());
         }
 
         /**
@@ -278,10 +277,9 @@ public class ExplicitRules {
             String schema = null;
 
             RolapStar.Table table = getStar().getFactTable();
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation = table.getRelation();
-
-            if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource mtable) {
-                schema = mtable.getTable().getName();
+            // the TABLE's name, as it always answered: the name says schema, the value never was one
+            if (table.getDescribedRelation() instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table mtable && mtable.table() != null) {
+                schema = mtable.table().name();
             }
             return schema;
         }
@@ -325,7 +323,7 @@ public class ExplicitRules {
 
             pw.print(subprefix);
             pw.print("name=");
-            pw.println(getStar().getFactTable().getRelation());
+            pw.println(getStar().getFactTable().getDescribedRelation());
 
             pw.print(subprefix);
             pw.println("TableDefs: [");

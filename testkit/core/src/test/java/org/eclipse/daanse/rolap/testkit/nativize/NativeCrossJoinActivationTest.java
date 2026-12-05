@@ -12,6 +12,7 @@
  */
 package org.eclipse.daanse.rolap.testkit.nativize;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
@@ -34,7 +35,6 @@ import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeRegistry;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.mapping.instance.api.CatalogTestInstance;
 import org.eclipse.daanse.rolap.testkit.assertions.ConfigOverride;
 import org.eclipse.daanse.rolap.testkit.assertions.NativeVerify;
@@ -75,7 +75,7 @@ class NativeCrossJoinActivationTest {
     @Test
     void nonEmptyLevelCrossJoinRunsNatively() throws Exception {
         Connection conn = connect();
-        RolapNativeRegistry registry = ((RolapCatalog) conn.getCatalog()).getNativeRegistry();
+        RolapNativeRegistry registry = Star.of(conn.getCatalog()).nativeRegistry();
         CountingListener listener = new CountingListener();
         registry.setListener(listener);
         String nativeMdx = null;

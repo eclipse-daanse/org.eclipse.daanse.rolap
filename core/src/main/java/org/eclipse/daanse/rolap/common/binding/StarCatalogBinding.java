@@ -31,6 +31,9 @@ public interface StarCatalogBinding {
     /** The catalog's cubes whose facts are in the given star. */
     List<? extends Cube> cubesWithStar(RolapStar star);
 
+    /** The native evaluators of the catalog (cross join, filter, top count) and their switches. */
+    org.eclipse.daanse.rolap.common.nativize.RolapNativeRegistry nativeRegistry();
+
     /** The checksum of the catalog's content: catalogs of equal content share segments. */
     ByteString checksum();
 }

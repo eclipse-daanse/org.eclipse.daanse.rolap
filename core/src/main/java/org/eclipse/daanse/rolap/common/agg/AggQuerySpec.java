@@ -478,18 +478,15 @@ class AggQuerySpec {
      * so the recorder keeps them.
      */
     private org.eclipse.daanse.sql.statement.api.model.FromClause aggTableFromClause(AggStar.Table table) {
-        if (table.getRelation()
-                instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts
-            && ts.getTable() != null
-            && ts.getTable().getName() != null && !ts.getTable().getName().isBlank()) {
-            String schema = ts.getTable().getNamespace()
-                instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema s
-                    ? s.getName() : null;
+        if (table.getDescribedRelation() instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table ts
+            && ts.table() != null
+            && ts.table().name() != null && !ts.table().name().isBlank()) {
+            String schema = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.schemaOf(ts);
             org.eclipse.daanse.sql.statement.api.model.TableAlias alias =
                 org.eclipse.daanse.sql.statement.api.model.TableAlias.of(table.getName());
             return schema == null
-                ? org.eclipse.daanse.sql.statement.api.From.table(ts.getTable().getName(), alias)
-                : org.eclipse.daanse.sql.statement.api.From.table(schema, ts.getTable().getName(), alias);
+                ? org.eclipse.daanse.sql.statement.api.From.table(ts.table().name(), alias)
+                : org.eclipse.daanse.sql.statement.api.From.table(schema, ts.table().name(), alias);
         }
         throw new IllegalStateException("agg segment: relation of " + table.getName()
             + " is not a named table");
@@ -501,15 +498,7 @@ class AggQuerySpec {
     private static org.eclipse.daanse.sql.statement.api.expression.Predicate aggTableFilter(
         AggStar.Table table)
     {
-        if (table.getRelation()
-                instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts
-            && ts.getSqlWhereExpression() != null) {
-            String sql = ts.getSqlWhereExpression().getBody();
-            if (sql != null && !sql.isBlank()) {
-                return org.eclipse.daanse.sql.statement.api.Predicates.raw("(" + sql + ")");
-            }
-        }
-        return null;
+        return org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.tableFilter(table.getDescribedRelation());
     }
 
     private void addGroupingSets(QueryRecorder query) {

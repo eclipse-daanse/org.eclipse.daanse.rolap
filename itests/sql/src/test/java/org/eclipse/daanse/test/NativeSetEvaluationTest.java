@@ -24,6 +24,7 @@
  */
 package org.eclipse.daanse.test;
 
+import org.eclipse.daanse.olap.api.element.Cube;
 import static org.eclipse.daanse.rolap.testkit.assertions.Dialect.getDialect;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -46,7 +47,6 @@ import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.rolap.common.NativeEvaluationUnsupportedException;
 import  org.eclipse.daanse.olap.util.Bug;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -1951,7 +1951,7 @@ class NativeSetEvaluationTest extends BatchTestCase {
         query,
         null );
     Result rest = executeQuery( mdx, context.getConnectionWithDefaultRole());
-    RolapCube cube = (RolapCube) rest.getQuery().getCube();
+    Cube cube = rest.getQuery().getCube();
     Connection con = (Connection) rest.getQuery().getConnection();
     CacheControl cacheControl = con.getCacheControl( null );
 

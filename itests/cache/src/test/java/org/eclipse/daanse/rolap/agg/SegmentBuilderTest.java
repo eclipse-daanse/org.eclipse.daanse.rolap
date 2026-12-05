@@ -23,6 +23,7 @@
  */
 package org.eclipse.daanse.rolap.agg;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import static java.util.Arrays.asList;
 import static org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct.getDatabaseProduct;
 import static org.eclipse.daanse.rolap.testkit.assertions.Dialect.getDialect;
@@ -672,7 +673,7 @@ class SegmentBuilderTest {
         // of earlier tests (priming, schema-flush cleanup) may still land in
         // the shared composite cache under an older schema checksum
         final org.eclipse.daanse.olap.util.ByteString currentChecksum =
-            ((org.eclipse.daanse.rolap.element.RolapCatalog) connection.getCatalog()).getChecksum();
+            Star.of(connection.getCatalog()).checksum();
         Map<SegmentHeader, SegmentBody> snapshot = new HashMap<>();
         for (SegmentHeader header : headers) {
             if (header.schemaChecksum.equals(currentChecksum)) {

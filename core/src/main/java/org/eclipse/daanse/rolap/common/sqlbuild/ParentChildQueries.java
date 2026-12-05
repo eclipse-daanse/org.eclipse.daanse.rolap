@@ -48,9 +48,15 @@ public final class ParentChildQueries {
     public static SelectStatement parentChildChildrenSql(
             Member member,
             boolean viewAware) {
-        Level level = member.getLevel();
+        return parentChildChildrenSql(member.getLevel(), Star.keyOf(member).key(), viewAware);
+    }
+
+    /** The children of the member with the given key on a parent-child level: rows whose parent is that key. */
+    public static SelectStatement parentChildChildrenSql(
+            Level level, Object parentKey,
+            boolean viewAware) {
         return pcLevelSelect(level, Star.of(level).parentExp().orElse(null),
-                parentEqualsKey(Star.of(level).parentExp().orElse(null), Star.keyOf(member).key(), level, viewAware), viewAware);
+                parentEqualsKey(Star.of(level).parentExp().orElse(null), parentKey, level, viewAware), viewAware);
     }
 
     /**
@@ -63,7 +69,13 @@ public final class ParentChildQueries {
     public static SelectStatement parentChildRootSql(
             Member member,
             boolean viewAware) {
-        Level level = member.getLevel().getChildLevel();
+        return parentChildRootSql(member.getLevel().getChildLevel(), viewAware);
+    }
+
+    /** The roots of a parent-child level: rows whose parent is null or the level's null parent value. */
+    public static SelectStatement parentChildRootSql(
+            Level level,
+            boolean viewAware) {
         SqlExpression parentExp = Star.of(level).parentExp().orElse(null);
         String npv = Star.of(level).nullParentValue();
         // The root predicate renders bare — no AND wrap, no parens (unlike PC/PCForLevel, whose

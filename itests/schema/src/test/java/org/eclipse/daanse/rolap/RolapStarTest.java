@@ -58,8 +58,8 @@ class RolapStarTest {
             super(schema, context, fact);
         }
 
-        public RelationalSource cloneRelationForTests(
-            RelationalSource rel,
+        public org.eclipse.daanse.olap.metadata.relational.RelationalSource cloneRelationForTests(
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource rel,
             String possibleName)
         {
             return cloneRelation(rel, possibleName);
@@ -78,7 +78,7 @@ class RolapStarTest {
         return new RolapStarForTests(
             rs.getCatalog(),
             rs.getContext(),
-            rs.getFactTable().getRelation());
+            rs.getFactSource());
     }
 
     /**
@@ -102,14 +102,15 @@ class RolapStarTest {
       original.setSqlWhereExpression(ss);
 
 
-      TableSource cloned = (TableSource)rs.cloneRelationForTests(
-          original,
+      // the star clones the relation as the description has it
+      org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table cloned = (org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table) rs.cloneRelationForTests(
+          rs.getCatalog().describe(original),
           "NewAlias");
 
-      assertEquals("NewAlias", cloned.getAlias());
-      assertEquals("TestTable", cloned.getTable().getName());
-      assertNotNull(cloned.getSqlWhereExpression());
-      assertEquals("NewAlias.clicked = 'true'", cloned.getSqlWhereExpression().getBody());
+      assertEquals("NewAlias", cloned.givenAlias());
+      assertEquals("TestTable", cloned.table().name());
+      assertNotNull(cloned.where());
+      assertEquals("NewAlias.clicked = 'true'", cloned.where().sql());
   }
 
 }
