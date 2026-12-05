@@ -13,14 +13,16 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.model.FromClause;
@@ -66,7 +68,7 @@ public final class AggTupleQueries {
      * the body is identical to the pure-projection shape.
      */
     public static SelectStatement collapsedSingleColumnSql(
-            List<RolapCubeLevel> collapsedLevels,
+            List<? extends Level> collapsedLevels,
             AggStar aggStar,
             java.util.Optional<Predicate> where,
             java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
@@ -99,14 +101,14 @@ public final class AggTupleQueries {
      * {@code aggstar-collapsed-levelmembers} route unchanged.
      */
     public static SelectStatement collapsedTupleLevelMembersSql(
-            List<List<RolapCubeLevel>> targetCollapsedLevels,
+            List<? extends List<? extends Level>> targetCollapsedLevels,
             AggStar aggStar,
             java.util.Optional<Predicate> where,
             java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
             java.util.Optional<Predicate> nativeHaving) {
-        RolapCubeLevel firstLevel = targetCollapsedLevels.get(0).get(0);
+        Level firstLevel = targetCollapsedLevels.get(0).get(0);
         AggStar.Table.Column firstAgg =
-                aggStar.lookupColumn(firstLevel.getStarKeyColumn().getBitPosition());
+                aggStar.lookupColumn(Star.of(firstLevel).starKeyColumn().getBitPosition());
         SelectStatementBuilder q = SelectStatementBuilder.create();
         // FROM the single agg table (collapsed = every level's key column IS a column of the agg fact),
         // schema-qualified like AggJoinPlanner.aggTableFrom when the agg relation carries one.
@@ -122,7 +124,7 @@ public final class AggTupleQueries {
                     .map(t -> t.get(t.size() - 1).getUniqueName()).toList()));
             q.footerComment("tuple members (aggstar collapsed)");
         } else {
-            List<RolapCubeLevel> only = targetCollapsedLevels.get(0);
+            List<? extends Level> only = targetCollapsedLevels.get(0);
             q.header("members " + only.get(only.size() - 1).getUniqueName());
             q.footerComment("level members (aggstar collapsed)");
         }
@@ -143,7 +145,7 @@ public final class AggTupleQueries {
         // emits. Defer the level ORDER BY so a native measure order can be PREPENDED below.
         java.util.Set<String> orderedColumns = new java.util.LinkedHashSet<>();
         List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders = new java.util.ArrayList<>();
-        for (List<RolapCubeLevel> target : targetCollapsedLevels) {
+        for (List<? extends Level> target : targetCollapsedLevels) {
             // needsGroupBy is only consulted by the multi-column (targetExp) branch; computing it
             // lazily keeps the single-column route free of new hierarchy reads. The
             // null-tolerant pre-check (not the recorder predicate) decides the EMISSION branch
@@ -154,12 +156,12 @@ public final class AggTupleQueries {
                     .anyMatch(AggTupleQueries::collapsedLevelMultipleColumns);
             boolean needsGroupBy = true;
             if (anyMultiCol) {
-                RolapCubeLevel targetLevel = target.get(target.size() - 1);
-                RolapHierarchy hierarchy = targetLevel.getHierarchy();
+                Level targetLevel = target.get(target.size() - 1);
+                Hierarchy hierarchy = targetLevel.getHierarchy();
                 needsGroupBy = RolapUtil.isGroupByNeeded(hierarchy,
-                        (List<RolapLevel>) hierarchy.getLevels(), targetLevel.getDepth());
+                        hierarchy.getLevels(), targetLevel.getDepth());
             }
-            for (RolapCubeLevel level : target) {
+            for (Level level : target) {
                 if (collapsedLevelMultipleColumns(level)) {
                     java.util.Map<SqlExpression, SqlExpression> targetExp =
                             AggJoinPlanner.levelTargetExpMap(level, aggStar);
@@ -233,7 +235,7 @@ public final class AggTupleQueries {
      * does (every reader path carries both); {@code emitOrderBy=false} is the
      * union arm. Currently unused by executed routes.
      */
-    public static SelectStatement aggTupleLevelMembersSql(List<RolapLevel> targetLevels,
+    public static SelectStatement aggTupleLevelMembersSql(List<? extends Level> targetLevels,
             AggStar aggStar,
             boolean viewAware,
             java.util.Optional<Predicate> where,
@@ -242,20 +244,20 @@ public final class AggTupleQueries {
             java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
             java.util.Optional<Predicate> nativeHaving,
             boolean factJoinRequired,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube,
+            Cube baseCube,
             boolean emitOrderBy) {
         java.util.LinkedHashMap<String, FromClause> items =
                 new java.util.LinkedHashMap<>();
         List<FoldEdge> edges = new java.util.ArrayList<>();
-        for (RolapLevel target : targetLevels) {
-            RolapHierarchy hierarchy = target.getHierarchy();
-            List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        for (Level target : targetLevels) {
+            Hierarchy hierarchy = target.getHierarchy();
+            List<? extends Level> levels = hierarchy.getLevels();
             for (int i = 0; i <= target.getDepth(); i++) {
-                RolapLevel lvl = levels.get(i);
+                Level lvl = levels.get(i);
                 if (lvl.isAll()) {
                     continue;
                 }
-                RolapCubeLevel cubeLevel = (RolapCubeLevel) lvl;
+                Level cubeLevel = lvl;
                 boolean collapsed = org.eclipse.daanse.rolap.common.member.SqlMemberSource
                         .isLevelCollapsed(aggStar, cubeLevel);
                 boolean multipleCols = org.eclipse.daanse.rolap.common.member.SqlMemberSource
@@ -264,17 +266,17 @@ public final class AggTupleQueries {
                     // addAggColumnToSql: agg column projection only (see projectAggLevel) + the agg
                     // chain FROM. The recorder CONTINUEs here — no per-level constraint join.
                     registerAggChain(items, edges, aggStar
-                            .lookupColumn(cubeLevel.getStarKeyColumn().getBitPosition()).getTable());
+                            .lookupColumn(Star.of(cubeLevel).starKeyColumn().getBitPosition()).getTable());
                     continue;
                 }
                 java.util.Map<SqlExpression, SqlExpression> targetExp =
                         AggJoinPlanner.levelTargetExpMap(lvl, aggStar);
-                SqlExpression keyExp = targetExp.get(lvl.getKeyExp());
+                SqlExpression keyExp = targetExp.get(Star.of(lvl).keyExp());
                 // The recorder's FROM-side ordinal list: filtered by targetExp membership, mapped.
-                List<SqlExpression> ordinalExps = lvl.getOrdinalExps().stream()
+                List<SqlExpression> ordinalExps = Star.of(lvl).ordinalExps().stream()
                         .filter(targetExp::containsKey).map(targetExp::get).toList();
-                SqlExpression captionExp = targetExp.get(lvl.getCaptionExp());
-                SqlExpression parentExp = lvl.getParentExp();
+                SqlExpression captionExp = targetExp.get(Star.of(lvl).captionExp().orElse(null));
+                SqlExpression parentExp = Star.of(lvl).parentExp().orElse(null);
                 if (parentExp != null && !collapsed) {
                     registerLevelRelation(items, edges, hierarchy, parentExp);
                 }
@@ -291,7 +293,7 @@ public final class AggTupleQueries {
                 // fact — joinLevelTableToFactTable's agg arm, registered BETWEEN the level's own
                 // FROM adds and the inverse arm.
                 if (factJoinRequired) {
-                    RolapStar.Column starKey = cubeLevel.getBaseStarKeyColumn(baseCube);
+                    RolapStar.Column starKey = Star.of(cubeLevel).starKeyColumn(baseCube);
                     if (starKey != null) {
                         registerAggChain(items, edges,
                                 aggStar.lookupColumn(starKey.getBitPosition()).getTable());
@@ -301,19 +303,19 @@ public final class AggTupleQueries {
                     // inverse dimension subset first (leaf-ward), then the agg chain, then the
                     // dimKey = aggColumn edge — the addToFromInverse/addToFrom/
                     // addJoinCondition order.
-                    registerInverseRelation(items, edges, hierarchy, lvl.getKeyExp());
+                    registerInverseRelation(items, edges, hierarchy, Star.of(lvl).keyExp());
                     AggStar.Table.Column aggColumn =
-                            aggStar.lookupColumn(cubeLevel.getStarKeyColumn().getBitPosition());
+                            aggStar.lookupColumn(Star.of(cubeLevel).starKeyColumn().getBitPosition());
                     registerAggChain(items, edges, aggColumn.getTable());
                     edges.add(new FoldEdge(
                             org.eclipse.daanse.rolap.common.util.SqlExpressionResolver
-                                    .getTableAlias(lvl.getKeyExp()),
+                                    .getTableAlias(Star.of(lvl).keyExp()),
                             org.eclipse.daanse.rolap.common.util.SqlExpressionResolver
                                     .getTableAlias(aggColumn.getExpression()),
                             AggJoinPlanner.dimToAggEdge(cubeLevel, aggStar)));
                 } else if (collapsed) {
                     registerAggChain(items, edges, aggStar
-                            .lookupColumn(cubeLevel.getStarKeyColumn().getBitPosition()).getTable());
+                            .lookupColumn(Star.of(cubeLevel).starKeyColumn().getBitPosition()).getTable());
                 }
             }
         }
@@ -384,7 +386,7 @@ public final class AggTupleQueries {
      * ({@code SqlContextConstraint.levelMembersAggHavingWithJoins}) and replayed by
      * {@link #aggTupleLevelMembersSql} in tape position.
      */
-    public record HavingJoin(RolapHierarchy hierarchy, SqlExpression expression) {
+    public record HavingJoin(Hierarchy hierarchy, SqlExpression expression) {
     }
 
     /**
@@ -417,9 +419,9 @@ public final class AggTupleQueries {
      */
     private static void registerLevelRelation(
             java.util.Map<String, FromClause> items,
-            List<FoldEdge> edges, RolapHierarchy hierarchy, SqlExpression exp) {
+            List<FoldEdge> edges, Hierarchy hierarchy, SqlExpression exp) {
         org.eclipse.daanse.olap.metadata.relational.RelationalSource relation =
-                hierarchy.getDescribedRelation();
+                Star.of(hierarchy).relation();
         org.eclipse.daanse.olap.metadata.relational.RelationalSource sub = relation;
         if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
                 && exp != null) {
@@ -439,9 +441,9 @@ public final class AggTupleQueries {
      */
     private static void registerInverseRelation(
             java.util.Map<String, FromClause> items,
-            List<FoldEdge> edges, RolapHierarchy hierarchy, SqlExpression exp) {
+            List<FoldEdge> edges, Hierarchy hierarchy, SqlExpression exp) {
         org.eclipse.daanse.olap.metadata.relational.RelationalSource relation =
-                hierarchy.getDescribedRelation();
+                Star.of(hierarchy).relation();
         org.eclipse.daanse.olap.metadata.relational.RelationalSource sub = relation;
         if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
                 && exp != null) {
@@ -567,17 +569,17 @@ public final class AggTupleQueries {
      * ORDER BY dedup set spans all targets; {@code projectParent=false} is the union arm (level
      * orders deferred and dropped by the caller).
      */
-    static void projectAggTargetLevels(SelectStatementBuilder q, RolapLevel targetLevel,
+    static void projectAggTargetLevels(SelectStatementBuilder q, Level targetLevel,
             AggStar aggStar,
             java.util.Set<String> orderedColumns,
             List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders,
             boolean projectParent) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        List<? extends Level> levels = hierarchy.getLevels();
         int levelDepth = targetLevel.getDepth();
         boolean needsGroupBy = RolapUtil.isGroupByNeeded(hierarchy, levels, levelDepth);
         for (int i = 0; i <= levelDepth; i++) {
-            RolapLevel level = levels.get(i);
+            Level level = levels.get(i);
             if (level.isAll()) {
                 continue;
             }
@@ -602,12 +604,12 @@ public final class AggTupleQueries {
      *     GROUP BY gated on {@code needsGroupBy}.</li>
      * </ul>
      */
-    private static void projectAggLevel(SelectStatementBuilder q, RolapLevel level, AggStar aggStar,
+    private static void projectAggLevel(SelectStatementBuilder q, Level level, AggStar aggStar,
             boolean needsGroupBy,
             java.util.Set<String> orderedColumns,
             List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders,
             boolean projectParent) {
-        RolapCubeLevel cubeLevel = (RolapCubeLevel) level;
+        Level cubeLevel = level;
         if (org.eclipse.daanse.rolap.common.member.SqlMemberSource.isLevelCollapsed(aggStar, cubeLevel)
                 && !org.eclipse.daanse.rolap.common.member.SqlMemberSource
                         .levelContainsMultipleColumns(level)) {
@@ -626,10 +628,10 @@ public final class AggTupleQueries {
      * predicate for quirk parity (ANY non-empty ordinal list ⇒ multiple columns). The
      * recorder-loop counterpart {@link #projectAggLevel} always calls the recorder predicates directly.
      */
-    private static boolean collapsedLevelMultipleColumns(RolapCubeLevel level) {
-        List<? extends SqlExpression> ordinals = level.getOrdinalExps();
-        SqlExpression captionExp = level.getCaptionExp();
-        RolapProperty[] properties = level.getProperties();
+    private static boolean collapsedLevelMultipleColumns(Level level) {
+        List<? extends SqlExpression> ordinals = Star.of(level).ordinalExps();
+        SqlExpression captionExp = Star.of(level).captionExp().orElse(null);
+        RolapProperty[] properties = Star.of(level).starProperties();
         boolean anyExtra = (ordinals != null && !ordinals.isEmpty())
                 || captionExp != null
                 || (properties != null && properties.length > 0);
@@ -641,11 +643,11 @@ public final class AggTupleQueries {
      * The {@code addAggColumnToSql} branch: SELECT + GROUP BY the agg column (unconditionally —
      * {@code addSelectGroupBy}), ORDER BY key ASC (deferred; dropped on a union arm).
      */
-    private static void projectAggCollapsedColumn(SelectStatementBuilder q, RolapCubeLevel level,
+    private static void projectAggCollapsedColumn(SelectStatementBuilder q, Level level,
             AggStar aggStar,
             java.util.Set<String> orderedColumns,
             List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders) {
-        RolapStar.Column starColumn = level.getStarKeyColumn();
+        RolapStar.Column starColumn = Star.of(level).starKeyColumn();
         AggStar.Table.Column aggColumn = aggStar.lookupColumn(starColumn.getBitPosition());
         ProjectionRef ref = q.project(aggColumn.toSqlExpression(), starColumn.getInternalType(),
                 null, "level key " + level.getUniqueName());
@@ -659,32 +661,32 @@ public final class AggTupleQueries {
      * {@link AggJoinPlanner#levelTargetExpMap} (see {@link #projectAggLevel}'s javadoc for the
      * branch rules).
      */
-    private static void projectAggSubstitutedLevel(SelectStatementBuilder q, RolapLevel level,
+    private static void projectAggSubstitutedLevel(SelectStatementBuilder q, Level level,
             AggStar aggStar, boolean needsGroupBy,
             java.util.Set<String> orderedColumns,
             List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders,
             boolean projectParent) {
         java.util.Map<SqlExpression, SqlExpression> targetExp =
                 AggJoinPlanner.levelTargetExpMap(level, aggStar);
-        SqlExpression keyExp = targetExp.get(level.getKeyExp());
-        SqlExpression captionExp = targetExp.get(level.getCaptionExp());
-        SqlExpression parentExp = level.getParentExp();
+        SqlExpression keyExp = targetExp.get(Star.of(level).keyExp());
+        SqlExpression captionExp = targetExp.get(Star.of(level).captionExp().orElse(null));
+        SqlExpression parentExp = Star.of(level).parentExp().orElse(null);
         if (parentExp != null && projectParent) {
             // Parent-child level (recorder: projected for LAST/ONLY regardless of collapsed —
             // only the FROM registration is collapse-gated). Raw parent expression, never mapped.
             ProjectionRef parentRef = q.project(JoinPlanner.expressionFor(parentExp),
-                    level.getInternalType(), null, "parent key " + level.getUniqueName());
+                    Star.of(level).internalType(), null, "parent key " + level.getUniqueName());
             if (needsGroupBy) {
                 q.groupOn(parentRef);
             }
             SortSpec parentSort = TupleSqlMapper.sortSpecNullsFirst(SortingDirection.ASC);
-            String npv = level.getNullParentValue();
+            String npv = Star.of(level).nullParentValue();
             if (npv != null && !"null".equalsIgnoreCase(npv)) {
-                parentSort = parentSort.withNullSortValue(npv, level.getDatatype());
+                parentSort = parentSort.withNullSortValue(npv, Star.of(level).keyDatatype());
             }
             levelOrders.add(java.util.Map.entry(parentRef, parentSort));
         }
-        ProjectionRef keyRef = q.project(JoinPlanner.expressionFor(keyExp), level.getInternalType(),
+        ProjectionRef keyRef = q.project(JoinPlanner.expressionFor(keyExp), Star.of(level).internalType(),
                 null, "level key " + level.getUniqueName());
         if (needsGroupBy) {
             q.groupOn(keyRef);
@@ -696,12 +698,12 @@ public final class AggTupleQueries {
                 q.groupOn(captionRef);
             }
         }
-        List<? extends SqlExpression> ordinals = level.getOrdinalExps();
+        List<? extends SqlExpression> ordinals = Star.of(level).ordinalExps();
         if (ordinals != null && !ordinals.isEmpty()) {
             for (SqlExpression ordinalExp : ordinals) {
                 // The recorder compares the LEVEL expressions (keyExp.equals(ordinalExp)) and
                 // projects/orders the MAPPED ones.
-                if (level.getKeyExp().equals(ordinalExp)) {
+                if (Star.of(level).keyExp().equals(ordinalExp)) {
                     TupleSqlMapper.orderOnce(levelOrders, orderedColumns, keyRef, keyExp,
                             TupleSqlMapper.sortSpec(ordinalExp.getSortingDirection()));
                 } else {
@@ -720,7 +722,7 @@ public final class AggTupleQueries {
         } else {
             TupleSqlMapper.orderOnce(levelOrders, orderedColumns, keyRef, keyExp, TupleSqlMapper.sortSpec(SortingDirection.ASC));
         }
-        for (RolapProperty property : level.getProperties()) {
+        for (RolapProperty property : Star.of(level).starProperties()) {
             SqlExpression propExp = targetExp.get(property.getExp());
             // The recorder's rule: a mapped plain column projects (with the agg/level table alias);
             // anything else falls back to the raw property expression.

@@ -13,6 +13,11 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Dimension;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
@@ -21,7 +26,6 @@ import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
@@ -56,50 +60,49 @@ public final class TupleSqlMapper {
     }
 
     /** True if {@link #levelMembersSql} can build {@code targetLevel} and all its ancestors. */
-    public static boolean supports(RolapLevel targetLevel) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        return hierarchy.getRelation() != null
-                && DescribedRelations.supports(hierarchy.getDescribedRelation())
+    public static boolean supports(Level targetLevel) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        return Star.of(hierarchy).relation() != null
+                && DescribedRelations.supports(Star.of(hierarchy).relation())
                 && plainColumns(targetLevel);
     }
 
+    /** Tables, views and inline tables, joined or not: what the dialect renders. */
     private static boolean renderableWithDialect(
-            RelationalSource relation) {
-        if (relation instanceof TableSource
-                || relation instanceof SqlSelectSource
-                || relation instanceof InlineTableSource) {
-            return true;
-        }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-            return renderableWithDialect(join.getLeft().getSource())
-                    && renderableWithDialect(join.getRight().getSource());
-        }
-        return false;
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
+        return switch (relation) {
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table t -> true;
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect s -> true;
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Inline i -> true;
+        case org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join -> renderableWithDialect(join.left().source())
+                && renderableWithDialect(join.right().source());
+        case null -> false;
+        };
     }
 
     /** Plain-column check for every non-all level from the root down to {@code targetLevel}. */
-    private static boolean plainColumns(RolapLevel targetLevel) {
+    private static boolean plainColumns(Level targetLevel) {
         return plainColumns(targetLevel, false);
     }
 
     /**
-     * As {@link #plainColumns(RolapLevel)}; {@code allowParentChild=true} relaxes the check: a
+     * As {@link #plainColumns(Level)}; {@code allowParentChild=true} relaxes the check: a
      * parent-child level is accepted when its parent key is a PLAIN column
      * (the {@link #supportsParentChild} criterion — the emission machinery in
      * {@code projectTargetLevels} handles null and non-null {@code nullParentValue} alike).
      * Executed routes gate on the strict form; the relaxed form feeds the parent-child tuple
      * read only.
      */
-    private static boolean plainColumns(RolapLevel targetLevel, boolean allowParentChild) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+    private static boolean plainColumns(Level targetLevel, boolean allowParentChild) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        List<? extends Level> levels = hierarchy.getLevels();
         for (int i = 0; i <= targetLevel.getDepth(); i++) {
-            RolapLevel level = levels.get(i);
+            Level level = levels.get(i);
             if (level.isAll()) {
                 continue;
             }
             if (level.isParentChild()
-                    && (!allowParentChild || !isPlainColumn(level.getParentExp()))) {
+                    && (!allowParentChild || !isPlainColumn(Star.of(level).parentExp().orElse(null)))) {
                 return false;
             }
             for (SqlExpression e : levelExpressions(level)) {
@@ -119,35 +122,35 @@ public final class TupleSqlMapper {
      * because it enters the FROM FIRST ({@code addToFrom(parentExp)} precedes the key) — a
      * non-PC level contributes no entry for it.
      */
-    private static List<SqlExpression> levelExpressions(RolapLevel level) {
+    private static List<SqlExpression> levelExpressions(Level level) {
         List<SqlExpression> out = new java.util.ArrayList<>();
-        if (level.getParentExp() != null) {
-            out.add(level.getParentExp());
+        if (Star.of(level).parentExp().isPresent()) {
+            out.add(Star.of(level).parentExp().orElse(null));
         }
-        out.add(level.getKeyExp());
-        if (level.hasCaptionColumn()) {
-            out.add(level.getCaptionExp());
+        out.add(Star.of(level).keyExp());
+        if (Star.of(level).captionExp().isPresent()) {
+            out.add(Star.of(level).captionExp().orElse(null));
         }
-        out.addAll(level.getOrdinalExps());
-        for (RolapProperty p : level.getProperties()) {
+        out.addAll(Star.of(level).ordinalExps());
+        for (RolapProperty p : Star.of(level).starProperties()) {
             out.add(p.getExp());
         }
         return out;
     }
 
     /** The level/tuple-members SELECT for {@code targetLevel} (see {@link #supports}). */
-    public static SelectStatement levelMembersSql(RolapLevel targetLevel) {
+    public static SelectStatement levelMembersSql(Level targetLevel) {
         return buildLevelSelect(targetLevel, fromForLevels(targetLevel, false), false,
                 List.of(), java.util.Optional.empty());
     }
 
     /**
-     * As {@link #levelMembersSql(RolapLevel)} but renders dialect-aware: a view/inline-table relation
+     * As {@link #levelMembersSql(Level)} but renders dialect-aware: a view/inline-table relation
      * (also when nested in a join) becomes a {@code From.raw} (or converted) FROM, and computed
      * (expression) columns render with their dialect-specific SQL — see
      * {@link #supportsAllowingExpressions}.
      */
-    public static SelectStatement levelMembersSql(RolapLevel targetLevel,
+    public static SelectStatement levelMembersSql(Level targetLevel,
             boolean viewAware) {
         return buildLevelSelect(targetLevel, fromForLevels(targetLevel, viewAware), viewAware,
                 List.of(), java.util.Optional.empty());
@@ -161,7 +164,7 @@ public final class TupleSqlMapper {
      * WHERE = the star join predicates then {@code where} (the translated context predicate, each its
      * own conjunct). The fact is derived from {@code joinTables} (each star table knows its star).
      */
-    public static SelectStatement levelMembersSql(RolapLevel targetLevel,
+    public static SelectStatement levelMembersSql(Level targetLevel,
             boolean viewAware,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where,
             List<RolapStar.Table> joinTables) {
@@ -177,7 +180,7 @@ public final class TupleSqlMapper {
      * {@code where} split into conjuncts (the reference emits ANSI joins there too); only a shape with
      * no resolvable fact-adjacent table falls back to the comma-join assembly (guarded use).
      */
-    public static SelectStatement levelMembersSql(RolapLevel targetLevel,
+    public static SelectStatement levelMembersSql(Level targetLevel,
             boolean viewAware,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where,
             List<RolapStar.Table> joinTables,
@@ -195,7 +198,7 @@ public final class TupleSqlMapper {
      * derivation and fact-adjacent table) through {@code getBaseStarKeyColumn(baseCube)} — the
      * star that union arm resolves against. {@code null} keeps the level's own star key.
      */
-    public static SelectStatement levelMembersSql(RolapLevel targetLevel,
+    public static SelectStatement levelMembersSql(Level targetLevel,
             boolean viewAware,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where,
             List<RolapStar.Table> joinTables,
@@ -204,7 +207,7 @@ public final class TupleSqlMapper {
             java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> nativeHaving,
             boolean factJoinRequired,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube) {
+            Cube baseCube) {
         return tupleLevelMembersSql(List.of(targetLevel), viewAware, where, joinTables, orderedPredicates,
                 nativeOrder, nativeHaving, factJoinRequired, baseCube, true);
     }
@@ -215,39 +218,39 @@ public final class TupleSqlMapper {
      * (where / joinTables / orderedPredicates / nativeOrder / nativeHaving / factJoinRequired),
      * so routers pass it verbatim instead of exploding it into nine positional arguments.
      */
-    public static SelectStatement levelMembersSql(RolapLevel targetLevel, boolean viewAware,
+    public static SelectStatement levelMembersSql(Level targetLevel, boolean viewAware,
             org.eclipse.daanse.rolap.common.sql.ConstraintContribution c,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube) {
+            Cube baseCube) {
         return levelMembersSql(targetLevel, viewAware, c.where(), c.joinTables(),
                 c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(), c.factJoinRequired(), baseCube);
     }
 
     /** Contribution form of {@link #tupleLevelMembersSql(List, boolean, java.util.Optional,
      *  List, List, java.util.Optional, java.util.Optional, boolean,
-     *  org.eclipse.daanse.rolap.element.RolapCube, boolean)}. */
-    public static SelectStatement tupleLevelMembersSql(List<RolapLevel> targetLevels, boolean viewAware,
+     *  Cube, boolean)}. */
+    public static SelectStatement tupleLevelMembersSql(List<? extends Level> targetLevels, boolean viewAware,
             org.eclipse.daanse.rolap.common.sql.ConstraintContribution c,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube, boolean emitOrderBy) {
+            Cube baseCube, boolean emitOrderBy) {
         return tupleLevelMembersSql(targetLevels, viewAware, c.where(), c.joinTables(),
                 c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(), c.factJoinRequired(),
                 baseCube, emitOrderBy);
     }
 
     /** Contribution form of the chain-contiguous variant (SetConstraint-family routing parity). */
-    public static SelectStatement tupleLevelMembersSqlRecorderJoinOrder(List<RolapLevel> targetLevels,
+    public static SelectStatement tupleLevelMembersSqlRecorderJoinOrder(List<? extends Level> targetLevels,
             boolean viewAware,
             org.eclipse.daanse.rolap.common.sql.ConstraintContribution c,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube, boolean emitOrderBy) {
+            Cube baseCube, boolean emitOrderBy) {
         return tupleLevelMembersSqlRecorderJoinOrder(targetLevels, viewAware, c.where(), c.joinTables(),
                 c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(), c.factJoinRequired(),
                 baseCube, emitOrderBy);
     }
 
     /**
-     * The multi-target generalization of {@link #levelMembersSql(RolapLevel,
+     * The multi-target generalization of {@link #levelMembersSql(Level,
      * boolean, java.util.Optional, List,
      * List, java.util.Optional, java.util.Optional, boolean,
-     * org.eclipse.daanse.rolap.element.RolapCube)} — emits each target's per-level joins plus the
+     * org.eclipse.daanse.rolap.element.Cube)} — emits each target's per-level joins plus the
      * constraint ops:
      * <ul>
      * <li>the FIRST target's relation subset is the FROM root; the fact joins INTO its
@@ -269,7 +272,7 @@ public final class TupleSqlMapper {
      * Callers must gate multi-target inputs through {@link #supportsTupleRead} — a multi-target read
      * without a resolvable fact join has no valid shape here (the targets would not correlate).
      */
-    public static SelectStatement tupleLevelMembersSql(List<RolapLevel> targetLevels,
+    public static SelectStatement tupleLevelMembersSql(List<? extends Level> targetLevels,
             boolean viewAware,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where,
             List<RolapStar.Table> joinTables,
@@ -278,7 +281,7 @@ public final class TupleSqlMapper {
             java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> nativeHaving,
             boolean factJoinRequired,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube,
+            Cube baseCube,
             boolean emitOrderBy) {
         return tupleLevelMembersSql(targetLevels, viewAware, where, joinTables, orderedPredicates,
                 nativeOrder, nativeHaving, factJoinRequired, baseCube, emitOrderBy, JoinOrder.FOLD);
@@ -298,7 +301,7 @@ public final class TupleSqlMapper {
      * ({@code SqlTupleReader.computedTupleSql}): the reference query emits each hierarchy's chain
      * as one unit, so this contiguous order matches it. The other tuple callers use the fold order.
      */
-    public static SelectStatement tupleLevelMembersSqlRecorderJoinOrder(List<RolapLevel> targetLevels,
+    public static SelectStatement tupleLevelMembersSqlRecorderJoinOrder(List<? extends Level> targetLevels,
             boolean viewAware,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where,
             List<RolapStar.Table> joinTables,
@@ -307,7 +310,7 @@ public final class TupleSqlMapper {
             java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> nativeHaving,
             boolean factJoinRequired,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube,
+            Cube baseCube,
             boolean emitOrderBy) {
         return tupleLevelMembersSql(targetLevels, viewAware, where, joinTables, orderedPredicates,
                 nativeOrder, nativeHaving, factJoinRequired, baseCube, emitOrderBy,
@@ -324,7 +327,7 @@ public final class TupleSqlMapper {
         FOLD, CHAIN_CONTIGUOUS
     }
 
-    private static SelectStatement tupleLevelMembersSql(List<RolapLevel> targetLevels,
+    private static SelectStatement tupleLevelMembersSql(List<? extends Level> targetLevels,
             boolean viewAware,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where,
             List<RolapStar.Table> joinTables,
@@ -333,17 +336,17 @@ public final class TupleSqlMapper {
             java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> nativeHaving,
             boolean factJoinRequired,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube,
+            Cube baseCube,
             boolean emitOrderBy,
             JoinOrder joinOrder) {
-        RolapLevel targetLevel = targetLevels.get(0);
-        RolapCubeLevel cubeLevel0 =
+        Level targetLevel = targetLevels.get(0);
+        Level cubeLevel0 =
                 (targetLevel instanceof RolapCubeLevel cl) ? cl : null;
         // The fact comes from the first join table's star; or — when there are no join tables but the target
         // level still needs its OWN non-empty existence join (factJoinRequired: a NonEmptyCrossJoin with an
         // all-member co-arg — the addLevelConstraint→joinLevelTableToFactTable case) — from the target
         // level's own star-key table's star.
-        RolapStar.Column starKey0 = (cubeLevel0 != null) ? cubeLevel0.getBaseStarKeyColumn(baseCube) : null;
+        RolapStar.Column starKey0 = (cubeLevel0 != null) ? Star.of(cubeLevel0).starKeyColumn(baseCube) : null;
         RolapStar.Table fact = !joinTables.isEmpty()
                 ? joinTables.get(0).getStar().getFactTable()
                 : (factJoinRequired && starKey0 != null)
@@ -361,8 +364,8 @@ public final class TupleSqlMapper {
             return buildLevelSelect(targetLevels, fromForLevels(targetLevel, viewAware), viewAware,
                     List.of(), where, nativeOrder, nativeHaving, emitOrderBy, true);
         }
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        java.util.Set<String> dimAliases = DescribedRelations.tableAliases(hierarchy.getDescribedRelation());
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        java.util.Set<String> dimAliases = DescribedRelations.tableAliases(Star.of(hierarchy).relation());
         List<org.eclipse.daanse.sql.statement.api.model.FromClause> items =
                 new java.util.ArrayList<>();
         items.add(fromForLevels(targetLevel, viewAware));
@@ -400,15 +403,15 @@ public final class TupleSqlMapper {
         // fact itself. These chains are the per-level fact joins (joinLevelTableToFactTable).
         List<RolapStar.Table> targetChainTables = new java.util.ArrayList<>();
         for (int t = 1; t < targetLevels.size(); t++) {
-            RolapLevel target = targetLevels.get(t);
-            List<RolapLevel> tLevels = (List<RolapLevel>) target.getHierarchy().getLevels();
+            Level target = targetLevels.get(t);
+            List<? extends Level> tLevels = target.getHierarchy().getLevels();
             for (int i = 0; i <= target.getDepth(); i++) {
-                RolapLevel lvl = tLevels.get(i);
+                Level lvl = tLevels.get(i);
                 if (lvl.isAll()
                         || !(lvl instanceof RolapCubeLevel tcl)) {
                     continue;
                 }
-                RolapStar.Column key = tcl.getBaseStarKeyColumn(baseCube);
+                RolapStar.Column key = Star.of(tcl).starKeyColumn(baseCube);
                 if (key != null && !dimAliases.contains(key.getTable().getAlias())
                         && !key.getTable().getAlias().equals(fact.getAlias())) {
                     targetChainTables.add(key.getTable());
@@ -598,7 +601,7 @@ public final class TupleSqlMapper {
      * fallback). {@link #supportsTupleRead} still declines the family; this is its dedicated
      * degenerate-shape sibling.
      */
-    public static SelectStatement sameTableTupleLevelMembersSql(List<RolapLevel> targetLevels,
+    public static SelectStatement sameTableTupleLevelMembersSql(List<? extends Level> targetLevels,
             boolean viewAware,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where,
             List<RolapStar.Table> joinTables,
@@ -606,13 +609,13 @@ public final class TupleSqlMapper {
                     orderedPredicates,
             java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> nativeHaving,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube,
+            Cube baseCube,
             boolean emitOrderBy) {
         String declineReason = sameTableDeclineReason(targetLevels, baseCube, joinTables, orderedPredicates);
         if (declineReason != null) {
             throw new IllegalStateException("same-table decline reason=" + declineReason);
         }
-        RolapLevel first = targetLevels.get(0);
+        Level first = targetLevels.get(0);
         List<org.eclipse.daanse.sql.statement.api.expression.Predicate> wheres =
                 new java.util.ArrayList<>();
         for (org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate cp
@@ -636,8 +639,8 @@ public final class TupleSqlMapper {
      * {@code same-table decline reason=} line) and keeps the recorder — a documented decline, not
      * a runtime fallback.
      */
-    public static boolean supportsSameTableTupleRead(List<RolapLevel> targetLevels,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube,
+    public static boolean supportsSameTableTupleRead(List<? extends Level> targetLevels,
+            Cube baseCube,
             List<RolapStar.Table> joinTables,
             List<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
@@ -655,27 +658,27 @@ public final class TupleSqlMapper {
      * {@link #sameTableTupleLevelMembersSql} (defensive re-check): {@code null} when the read is
      * the same-table degenerate shape, else the decline reason.
      */
-    private static String sameTableDeclineReason(List<RolapLevel> targetLevels,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube,
+    private static String sameTableDeclineReason(List<? extends Level> targetLevels,
+            Cube baseCube,
             List<RolapStar.Table> joinTables,
             List<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
         if (targetLevels.size() < 2) {
             return "single-target (served elsewhere): " + targetLevels;
         }
-        RolapLevel first = targetLevels.get(0);
+        Level first = targetLevels.get(0);
         java.util.Set<String> dimAliases =
-                DescribedRelations.tableAliases(first.getHierarchy().getDescribedRelation());
+                DescribedRelations.tableAliases(Star.of(first.getHierarchy()).relation());
         if (dimAliases.size() != 1) {
             return "multi-table-first-relation: " + dimAliases;
         }
-        for (RolapLevel target : targetLevels) {
+        for (Level target : targetLevels) {
             if (!supports(target)) {
                 return "level-unsupported: " + target.getUniqueName();
             }
-            List<RolapLevel> levels = (List<RolapLevel>) target.getHierarchy().getLevels();
+            List<? extends Level> levels = target.getHierarchy().getLevels();
             for (int i = 0; i <= target.getDepth(); i++) {
-                RolapLevel lvl = levels.get(i);
+                Level lvl = levels.get(i);
                 if (lvl.isAll()) {
                     continue;
                 }
@@ -692,7 +695,7 @@ public final class TupleSqlMapper {
         // no-fact-adjacent-table: a first target whose star chain has a fact-adjacent table belongs
         // to the authoritative fact-joined read, not here.
         if (first instanceof RolapCubeLevel firstCube) {
-            RolapStar.Column firstKey = firstCube.getBaseStarKeyColumn(baseCube);
+            RolapStar.Column firstKey = Star.of(firstCube).starKeyColumn(baseCube);
             if (firstKey != null && factAdjacentTable(firstKey.getTable(),
                     firstKey.getTable().getStar().getFactTable()) != null) {
                 return "fact-adjacent-first-target (authoritative shape)";
@@ -740,20 +743,20 @@ public final class TupleSqlMapper {
      * product, product_class as product_class …
      * where product.product_class_id = product_class.product_class_id … having … REGEXP …}.
      */
-    public static SelectStatement productTupleLevelMembersSql(List<RolapLevel> targetLevels,
+    public static SelectStatement productTupleLevelMembersSql(List<? extends Level> targetLevels,
             boolean viewAware,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where,
             List<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
                     orderedPredicates,
             java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> nativeHaving,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube,
+            Cube baseCube,
             boolean emitOrderBy) {
         String declineReason = productTupleDeclineReason(targetLevels, List.of(), orderedPredicates);
         if (declineReason != null) {
             throw new IllegalStateException("product-tuple decline reason=" + declineReason);
         }
-        RolapLevel first = targetLevels.get(0);
+        Level first = targetLevels.get(0);
         List<org.eclipse.daanse.sql.statement.api.model.FromClause> items =
                 new java.util.ArrayList<>();
         java.util.Set<String> placedAliases = new java.util.LinkedHashSet<>();
@@ -762,8 +765,8 @@ public final class TupleSqlMapper {
         List<org.eclipse.daanse.sql.statement.api.expression.Predicate> joinPreds =
                 new java.util.ArrayList<>();
         for (int t = 1; t < targetLevels.size(); t++) {
-            RolapLevel target = targetLevels.get(t);
-            collectProductItems(target.getHierarchy().getDescribedRelation(), targetFromTables(target),
+            Level target = targetLevels.get(t);
+            collectProductItems(Star.of(target.getHierarchy()).relation(), targetFromTables(target),
                     placedAliases, items, joinPreds);
         }
         if (items.size() == 1 && targetLevels.size() > 1 && joinPreds.isEmpty()) {
@@ -809,7 +812,7 @@ public final class TupleSqlMapper {
      * and an empty native order — those live on the contribution, not the levels. A decline logs
      * a grep-stable {@code product-tuple decline reason=} line.
      */
-    public static boolean supportsProductTupleRead(List<RolapLevel> targetLevels,
+    public static boolean supportsProductTupleRead(List<? extends Level> targetLevels,
             List<RolapStar.Table> joinTables,
             List<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
@@ -825,7 +828,7 @@ public final class TupleSqlMapper {
     /** The shared shape check behind {@link #supportsProductTupleRead} (gate) and
      *  {@link #productTupleLevelMembersSql} (defensive re-check): {@code null} when the read fits
      *  the comma-product shape, else the decline reason. */
-    private static String productTupleDeclineReason(List<RolapLevel> targetLevels,
+    private static String productTupleDeclineReason(List<? extends Level> targetLevels,
             List<RolapStar.Table> joinTables,
             List<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
@@ -833,15 +836,15 @@ public final class TupleSqlMapper {
             return "single-target (served elsewhere): " + targetLevels;
         }
         java.util.Set<String> unionAliases = new java.util.LinkedHashSet<>();
-        for (RolapLevel target : targetLevels) {
+        for (Level target : targetLevels) {
             if (!supports(target)) {
                 return "level-unsupported: " + target.getUniqueName();
             }
             java.util.Set<String> ownAliases =
-                    DescribedRelations.tableAliases(target.getHierarchy().getDescribedRelation());
-            List<RolapLevel> levels = (List<RolapLevel>) target.getHierarchy().getLevels();
+                    DescribedRelations.tableAliases(Star.of(target.getHierarchy()).relation());
+            List<? extends Level> levels = target.getHierarchy().getLevels();
             for (int i = 0; i <= target.getDepth(); i++) {
-                RolapLevel lvl = levels.get(i);
+                Level lvl = levels.get(i);
                 if (lvl.isAll()) {
                     continue;
                 }
@@ -874,12 +877,12 @@ public final class TupleSqlMapper {
     /** The FROM-table aliases of one target's relation subset — the tables its
      *  {@link #fromForLevels} FROM contains (levelExpressions' aliases widened by
      *  {@link DescribedRelations#memberFromTables}). */
-    private static java.util.Set<String> targetFromTables(RolapLevel targetLevel) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+    private static java.util.Set<String> targetFromTables(Level targetLevel) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        List<? extends Level> levels = hierarchy.getLevels();
         java.util.Set<String> levelTables = new java.util.LinkedHashSet<>();
         for (int i = 0; i <= targetLevel.getDepth(); i++) {
-            RolapLevel lvl = levels.get(i);
+            Level lvl = levels.get(i);
             if (lvl.isAll()) {
                 continue;
             }
@@ -887,7 +890,7 @@ public final class TupleSqlMapper {
                 addAlias(levelTables, e);
             }
         }
-        return DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), levelTables);
+        return DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), levelTables);
     }
 
     /**
@@ -953,21 +956,21 @@ public final class TupleSqlMapper {
      * A level not on {@code baseCube} (its star key does not resolve) fails the check — the recorder
      * keeps that arm.
      */
-    public static boolean supportsTupleRead(List<RolapLevel> targetLevels,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube) {
+    public static boolean supportsTupleRead(List<? extends Level> targetLevels,
+            Cube baseCube) {
         return supportsTupleRead(targetLevels, baseCube, false, false);
     }
 
     /**
      * As {@link #supportsTupleRead}, but a parent-child level
-     * whose parent key is a plain column ({@link #plainColumns(RolapLevel, boolean)} relaxation)
+     * whose parent key is a plain column ({@link #plainColumns(Level, boolean)} relaxation)
      * passes the per-level check — the emission ({@code projectTargetLevels} parent handling incl.
      * null-collation) already exists. Currently unused by executed routes; it scopes the
      * parent-child tuple read to cases where PC was the only blocker. Logs nothing (the strict
      * gate already attributed the decline — the log lines must not double-fire).
      */
-    public static boolean supportsTupleReadAllowingParentChild(List<RolapLevel> targetLevels,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube) {
+    public static boolean supportsTupleReadAllowingParentChild(List<? extends Level> targetLevels,
+            Cube baseCube) {
         return supportsTupleRead(targetLevels, baseCube, true, false);
     }
 
@@ -978,22 +981,22 @@ public final class TupleSqlMapper {
      * the original levels at the route decision, so the base-mapped re-walk must not
      * double-fire the greps.
      */
-    public static boolean supportsTupleReadQuiet(List<RolapLevel> targetLevels,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube) {
+    public static boolean supportsTupleReadQuiet(List<? extends Level> targetLevels,
+            Cube baseCube) {
         return supportsTupleRead(targetLevels, baseCube, false, true);
     }
 
     /** A level buildable when parent-child is allowed: strict relation scope, plain columns with
      *  the PC parent-key relaxation. */
-    private static boolean supportsWithParentChild(RolapLevel level) {
-        RolapHierarchy hierarchy = level.getHierarchy();
-        return hierarchy.getRelation() != null
-                && DescribedRelations.supports(hierarchy.getDescribedRelation())
+    private static boolean supportsWithParentChild(Level level) {
+        Hierarchy hierarchy = level.getHierarchy();
+        return Star.of(hierarchy).relation() != null
+                && DescribedRelations.supports(Star.of(hierarchy).relation())
                 && plainColumns(level, true);
     }
 
-    private static boolean supportsTupleRead(List<RolapLevel> targetLevels,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube, boolean allowParentChild,
+    private static boolean supportsTupleRead(List<? extends Level> targetLevels,
+            Cube baseCube, boolean allowParentChild,
             boolean quiet) {
         if (targetLevels.isEmpty()) {
             if (!allowParentChild && !quiet) {
@@ -1002,7 +1005,7 @@ public final class TupleSqlMapper {
             }
             return false;
         }
-        for (RolapLevel level : targetLevels) {
+        for (Level level : targetLevels) {
             if (!(allowParentChild ? supportsWithParentChild(level) : supports(level))) {
                 if (!allowParentChild && !quiet) {
                     org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
@@ -1020,7 +1023,7 @@ public final class TupleSqlMapper {
             }
             return false;
         }
-        RolapStar.Column firstKey = firstCube.getBaseStarKeyColumn(baseCube);
+        RolapStar.Column firstKey = Star.of(firstCube).starKeyColumn(baseCube);
         if (firstKey == null) {
             if (!allowParentChild && !quiet) {
                 org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
@@ -1037,13 +1040,13 @@ public final class TupleSqlMapper {
             return false;
         }
         java.util.Set<String> firstAliases =
-                DescribedRelations.tableAliases(targetLevels.get(0).getHierarchy().getDescribedRelation());
+                DescribedRelations.tableAliases(Star.of(targetLevels.get(0).getHierarchy()).relation());
         for (int t = 1; t < targetLevels.size(); t++) {
-            RolapLevel target = targetLevels.get(t);
-            List<RolapLevel> levels = (List<RolapLevel>) target.getHierarchy().getLevels();
+            Level target = targetLevels.get(t);
+            List<? extends Level> levels = target.getHierarchy().getLevels();
             java.util.Set<String> chainAliases = new java.util.HashSet<>();
             for (int i = 0; i <= target.getDepth(); i++) {
-                RolapLevel lvl = levels.get(i);
+                Level lvl = levels.get(i);
                 if (lvl.isAll()) {
                     continue;
                 }
@@ -1054,7 +1057,7 @@ public final class TupleSqlMapper {
                     }
                     return false;
                 }
-                RolapStar.Column key = cl.getBaseStarKeyColumn(baseCube);
+                RolapStar.Column key = Star.of(cl).starKeyColumn(baseCube);
                 if (key == null) {
                     if (!allowParentChild && !quiet) {
                         org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
@@ -1080,7 +1083,7 @@ public final class TupleSqlMapper {
                 }
             }
             for (int i = 0; i <= target.getDepth(); i++) {
-                RolapLevel lvl = levels.get(i);
+                Level lvl = levels.get(i);
                 if (lvl.isAll()) {
                     continue;
                 }
@@ -1138,8 +1141,8 @@ public final class TupleSqlMapper {
      * {@code noFactAdjacentTupleSql}/{@code computedTupleSql} routes, immediately before the
      * recorder construction — so it fires exactly for the surviving events.
      */
-    public static void logT4SubCensus(List<RolapLevel> targetLevels,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube, boolean unionArm,
+    public static void logT4SubCensus(List<? extends Level> targetLevels,
+            Cube baseCube, boolean unionArm,
             List<RolapStar.Table> joinTables,
             List<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
@@ -1150,7 +1153,7 @@ public final class TupleSqlMapper {
         org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
                 "t4-census sub={} arm={} targets={} levels={}",
                 token, unionArm, targetLevels.size(),
-                targetLevels.stream().map(RolapLevel::getUniqueName).toList());
+                targetLevels.stream().map(Level::getUniqueName).toList());
     }
 
     /**
@@ -1159,15 +1162,15 @@ public final class TupleSqlMapper {
      * the unit test exercises the classification without the log side effects). Package-visible
      * for the test.
      */
-    static String t4SubToken(List<RolapLevel> targetLevels,
-            org.eclipse.daanse.rolap.element.RolapCube baseCube, boolean unionArm,
+    static String t4SubToken(List<? extends Level> targetLevels,
+            Cube baseCube, boolean unionArm,
             List<RolapStar.Table> joinTables,
             List<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
         if (targetLevels.isEmpty()) {
             return "t4-other:empty-target-list";
         }
-        for (RolapLevel level : targetLevels) {
+        for (Level level : targetLevels) {
             if (!supports(level)) {
                 if (level.isParentChild()) {
                     // The PC-only blocker is handled by the PC-relaxed gate; a surviving PC read
@@ -1183,7 +1186,7 @@ public final class TupleSqlMapper {
         if (!(targetLevels.get(0) instanceof RolapCubeLevel firstCube)) {
             return "t4-no-star-key-survivor:first-not-cube-level";
         }
-        RolapStar.Column firstKey = firstCube.getBaseStarKeyColumn(baseCube);
+        RolapStar.Column firstKey = Star.of(firstCube).starKeyColumn(baseCube);
         if (firstKey == null) {
             return "t4-no-star-key-survivor:first";
         }
@@ -1197,20 +1200,20 @@ public final class TupleSqlMapper {
             return "t4-no-fact-adjacent:" + (condition == null ? "same-table-gate-pass" : condition);
         }
         java.util.Set<String> firstAliases =
-                DescribedRelations.tableAliases(targetLevels.get(0).getHierarchy().getDescribedRelation());
+                DescribedRelations.tableAliases(Star.of(targetLevels.get(0).getHierarchy()).relation());
         for (int t = 1; t < targetLevels.size(); t++) {
-            RolapLevel target = targetLevels.get(t);
-            List<RolapLevel> levels = (List<RolapLevel>) target.getHierarchy().getLevels();
+            Level target = targetLevels.get(t);
+            List<? extends Level> levels = target.getHierarchy().getLevels();
             java.util.Set<String> chainAliases = new java.util.HashSet<>();
             for (int i = 0; i <= target.getDepth(); i++) {
-                RolapLevel lvl = levels.get(i);
+                Level lvl = levels.get(i);
                 if (lvl.isAll()) {
                     continue;
                 }
                 if (!(lvl instanceof RolapCubeLevel cl)) {
                     return "t4-no-star-key-survivor:further-not-cube-level";
                 }
-                RolapStar.Column key = cl.getBaseStarKeyColumn(baseCube);
+                RolapStar.Column key = Star.of(cl).starKeyColumn(baseCube);
                 if (key == null) {
                     return "t4-no-star-key-survivor:further";
                 }
@@ -1224,7 +1227,7 @@ public final class TupleSqlMapper {
                 }
             }
             for (int i = 0; i <= target.getDepth(); i++) {
-                RolapLevel lvl = levels.get(i);
+                Level lvl = levels.get(i);
                 if (lvl.isAll()) {
                     continue;
                 }
@@ -1263,14 +1266,14 @@ public final class TupleSqlMapper {
      * via each expression's dialect-specific SQL. Guarded-only: a computed column adds no table to the
      * FROM subset, so on a multi-table relation the subset may be wrong — must be verified per case.
      */
-    public static boolean supportsAllowingExpressions(RolapLevel targetLevel) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        if (hierarchy.getRelation() == null || !renderableWithDialect(hierarchy.getRelation())) {
+    public static boolean supportsAllowingExpressions(Level targetLevel) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        if (Star.of(hierarchy).relation() == null || !renderableWithDialect(Star.of(hierarchy).relation())) {
             return false;
         }
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        List<? extends Level> levels = hierarchy.getLevels();
         for (int i = 0; i <= targetLevel.getDepth(); i++) {
-            RolapLevel level = levels.get(i);
+            Level level = levels.get(i);
             if (!level.isAll() && level.isParentChild()) {
                 return false;
             }
@@ -1279,20 +1282,20 @@ public final class TupleSqlMapper {
     }
 
     /**
-     * True if {@link #levelMembersSql(RolapLevel, boolean)} can
+     * True if {@link #levelMembersSql(Level, boolean)} can
      * build a parent-child level: a plain parent key, a null {@code nullParentValue} (so the parent
      * ORDER BY is the nulls-first form a {@code SortSpec} expresses), plain key/caption/ordinal/property
      * columns, and a renderable relation. Guarded-only until verified per dialect.
      */
-    public static boolean supportsParentChild(RolapLevel targetLevel) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        if (hierarchy.getRelation() == null || !renderableWithDialect(hierarchy.getRelation())) {
+    public static boolean supportsParentChild(Level targetLevel) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        if (Star.of(hierarchy).relation() == null || !renderableWithDialect(Star.of(hierarchy).relation())) {
             return false;
         }
         boolean sawParentChild = false;
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        List<? extends Level> levels = hierarchy.getLevels();
         for (int i = 0; i <= targetLevel.getDepth(); i++) {
-            RolapLevel level = levels.get(i);
+            Level level = levels.get(i);
             if (level.isAll()) {
                 continue;
             }
@@ -1300,7 +1303,7 @@ public final class TupleSqlMapper {
                 sawParentChild = true;
                 // both null and non-null nullParentValue are handled (the latter via the dialect
                 // order-value generator through SortSpec.withNullSortValue).
-                if (!isPlainColumn(level.getParentExp())) {
+                if (!isPlainColumn(Star.of(level).parentExp().orElse(null))) {
                     return false;
                 }
             }
@@ -1325,40 +1328,40 @@ public final class TupleSqlMapper {
      * back to the whole relation for the computed expression. {@code SqlTupleReader}'s standalone
      * unconstrained level-members route gates on it. Logs nothing.
      */
-    public static boolean supportsParentChildComputedParent(RolapLevel targetLevel) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        if (hierarchy.getRelation() == null || !renderableWithDialect(hierarchy.getRelation())) {
+    public static boolean supportsParentChildComputedParent(Level targetLevel) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        if (Star.of(hierarchy).relation() == null || !renderableWithDialect(Star.of(hierarchy).relation())) {
             return false;
         }
         boolean sawComputedParent = false;
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        List<? extends Level> levels = hierarchy.getLevels();
         for (int i = 0; i <= targetLevel.getDepth(); i++) {
-            RolapLevel level = levels.get(i);
+            Level level = levels.get(i);
             if (level.isAll()) {
                 continue;
             }
             if (level.isParentChild()) {
-                if (level.getParentExp() == null) {
+                if (Star.of(level).parentExp().isEmpty()) {
                     return false;
                 }
-                if (!isPlainColumn(level.getParentExp())) {
+                if (!isPlainColumn(Star.of(level).parentExp().orElse(null))) {
                     sawComputedParent = true;
                 }
             }
             // Every projected expression EXCEPT the parent key stays plain — the strict
             // supportsParentChild criteria minus the parent-key column check.
-            if (!isPlainColumn(level.getKeyExp())) {
+            if (!isPlainColumn(Star.of(level).keyExp())) {
                 return false;
             }
-            if (level.hasCaptionColumn() && !isPlainColumn(level.getCaptionExp())) {
+            if (Star.of(level).captionExp().isPresent() && !isPlainColumn(Star.of(level).captionExp().orElse(null))) {
                 return false;
             }
-            for (SqlExpression e : level.getOrdinalExps()) {
+            for (SqlExpression e : Star.of(level).ordinalExps()) {
                 if (!isPlainColumn(e)) {
                     return false;
                 }
             }
-            for (RolapProperty p : level.getProperties()) {
+            for (RolapProperty p : Star.of(level).starProperties()) {
                 if (!isPlainColumn(p.getExp())) {
                     return false;
                 }
@@ -1375,26 +1378,26 @@ public final class TupleSqlMapper {
      * an unknown base alias) it falls back to the hierarchy form
      * ({@code dimension [X] hierarchy table [Y]}). Render-only vocabulary; never part of executed SQL.
      */
-    public static String baseTableComment(RolapLevel targetLevel,
+    public static String baseTableComment(Level targetLevel,
             org.eclipse.daanse.sql.statement.api.model.TableAlias baseAlias) {
         return baseTableComment(targetLevel, baseAlias == null ? null : baseAlias.name());
     }
 
-    /** As {@link #baseTableComment(RolapLevel, org.eclipse.daanse.sql.statement.api.model.TableAlias)}
+    /** As {@link #baseTableComment(Level, org.eclipse.daanse.sql.statement.api.model.TableAlias)}
      *  for callers holding the base table alias as a plain string (the QueryRecorder path). */
-    public static String baseTableComment(RolapLevel targetLevel, String baseAlias) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
+    public static String baseTableComment(Level targetLevel, String baseAlias) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
         // Mock-built hierarchies may carry no dimension: fall back to the hierarchy name.
         org.eclipse.daanse.olap.api.element.Dimension dim = hierarchy.getDimension();
         String dimension = "dimension " + (dim != null ? dim.getUniqueName() : hierarchy.getUniqueName());
         if (baseAlias != null) {
-            List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+            List<? extends Level> levels = hierarchy.getLevels();
             for (int i = Math.min(targetLevel.getDepth(), levels.size() - 1); i >= 0; i--) {
-                RolapLevel level = levels.get(i);
+                Level level = levels.get(i);
                 if (level.isAll()) {
                     continue;
                 }
-                if (level.getKeyExp() instanceof org.eclipse.daanse.rolap.element.RolapColumn col
+                if (Star.of(level).keyExp() instanceof org.eclipse.daanse.rolap.element.RolapColumn col
                         && baseAlias.equals(col.getTable())) {
                     return dimension + " level table " + level.getUniqueName();
                 }
@@ -1414,18 +1417,18 @@ public final class TupleSqlMapper {
     // proven per-level snowflake subset (honoring FilterChildlessSnowflakeMembers + the computed-column
     // whole-relation fallback) instead of the whole relation.
     static org.eclipse.daanse.sql.statement.api.model.FromClause fromForLevels(
-            RolapLevel targetLevel, boolean viewAware) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        if (viewAware && !DescribedRelations.supports(hierarchy.getDescribedRelation())) {
+            Level targetLevel, boolean viewAware) {
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        if (viewAware && !DescribedRelations.supports(Star.of(hierarchy).relation())) {
             // view / inline-table relation — no snowflake subset applies; render it whole.
-            return DescribedRelations.from(hierarchy.getDescribedRelation());
+            return DescribedRelations.from(Star.of(hierarchy).relation());
         }
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        List<? extends Level> levels = hierarchy.getLevels();
         int levelDepth = targetLevel.getDepth();
         java.util.Set<String> levelTables = new java.util.LinkedHashSet<>();
         boolean hasExpression = false;
         for (int i = 0; i <= levelDepth; i++) {
-            RolapLevel lvl = levels.get(i);
+            Level lvl = levels.get(i);
             if (lvl.isAll()) {
                 continue;
             }
@@ -1437,19 +1440,19 @@ public final class TupleSqlMapper {
         if (hasExpression) {
             // A computed column has no resolvable table alias, so no snowflake subset can be derived;
             // use the whole relation (the guard requires the FROM to match the reference exactly).
-            return DescribedRelations.from(hierarchy.getDescribedRelation());
+            return DescribedRelations.from(Star.of(hierarchy).relation());
         }
-        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), levelTables);
-        if (viewAware && !DescribedRelations.supports(hierarchy.getDescribedRelation())) {
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), levelTables);
+        if (viewAware && !DescribedRelations.supports(Star.of(hierarchy).relation())) {
             // view/inline participates: build the dialect-aware subset (renders view leaves via raw),
             // falling back to the whole relation if the subset doesn't resolve.
             org.eclipse.daanse.sql.statement.api.model.FromClause sub =
-                    DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
-            return sub != null ? sub : DescribedRelations.from(hierarchy.getDescribedRelation());
+                    DescribedRelations.fromReferenced(Star.of(hierarchy).relation(), fromTables);
+            return sub != null ? sub : DescribedRelations.from(Star.of(hierarchy).relation());
         }
         org.eclipse.daanse.sql.statement.api.model.FromClause fromClause =
-                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
-        return fromClause != null ? fromClause : DescribedRelations.from(hierarchy.getDescribedRelation());
+                DescribedRelations.fromReferenced(Star.of(hierarchy).relation(), fromTables);
+        return fromClause != null ? fromClause : DescribedRelations.from(Star.of(hierarchy).relation());
     }
 
     /**
@@ -1457,7 +1460,7 @@ public final class TupleSqlMapper {
      * {@code dialect} (nullable) selects how computed columns render: non-null uses each expression's
      * dialect-specific SQL, null uses the generic fragment.
      */
-    static SelectStatement buildLevelSelect(RolapLevel targetLevel,
+    static SelectStatement buildLevelSelect(Level targetLevel,
             org.eclipse.daanse.sql.statement.api.model.FromClause from,
             boolean viewAware,
             List<JoinPlanner.JoinStep> joinSteps,
@@ -1466,7 +1469,7 @@ public final class TupleSqlMapper {
                 java.util.Optional.empty());
     }
 
-    static SelectStatement buildLevelSelect(RolapLevel targetLevel,
+    static SelectStatement buildLevelSelect(Level targetLevel,
             org.eclipse.daanse.sql.statement.api.model.FromClause from,
             boolean viewAware,
             List<JoinPlanner.JoinStep> joinSteps,
@@ -1478,7 +1481,7 @@ public final class TupleSqlMapper {
     }
 
     /**
-     * The multi-target core of {@link #buildLevelSelect(RolapLevel,
+     * The multi-target core of {@link #buildLevelSelect(Level,
      * org.eclipse.daanse.sql.statement.api.model.FromClause,
      * boolean, List, java.util.Optional,
      * java.util.Optional, java.util.Optional)}: each target's non-all levels (root down to the
@@ -1495,7 +1498,7 @@ public final class TupleSqlMapper {
      * fidelity over cleanliness) — so a native-order arm is {@code (false, true)}: measure
      * projection + measure ORDER BY, level orders dropped.
      */
-    static SelectStatement buildLevelSelect(List<RolapLevel> targetLevels,
+    static SelectStatement buildLevelSelect(List<? extends Level> targetLevels,
             org.eclipse.daanse.sql.statement.api.model.FromClause from,
             boolean viewAware,
             List<JoinPlanner.JoinStep> joinSteps,
@@ -1514,7 +1517,7 @@ public final class TupleSqlMapper {
      * {@code levelTargetExpMap}-substituted expressions) instead of the plain
      * {@link #projectTargetLevels}. {@code null} uses the non-agg path.
      */
-    static SelectStatement buildLevelSelect(List<RolapLevel> targetLevels,
+    static SelectStatement buildLevelSelect(List<? extends Level> targetLevels,
             org.eclipse.daanse.sql.statement.api.model.FromClause from,
             boolean viewAware,
             List<JoinPlanner.JoinStep> joinSteps,
@@ -1523,7 +1526,7 @@ public final class TupleSqlMapper {
             java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> nativeHaving,
             boolean emitLevelOrderBy, boolean emitNativeOrder,
             AggStar aggStar) {
-        RolapLevel firstTarget = targetLevels.get(0);
+        Level firstTarget = targetLevels.get(0);
 
         SelectStatementBuilder q = SelectStatementBuilder.create();
         // Table-level schema SQL filters are LIFTED out of the FromTable slots into leading
@@ -1544,7 +1547,7 @@ public final class TupleSqlMapper {
                 || nativeOrder.isPresent() || nativeHaving.isPresent();
         if (targetLevels.size() > 1) {
             q.header("tuples " + String.join(" x ",
-                    targetLevels.stream().map(RolapLevel::getUniqueName).toList()));
+                    targetLevels.stream().map(Level::getUniqueName).toList()));
             q.footerComment(constrained ? "tuple members (constrained)" : "tuple members (unconstrained)");
         } else {
             q.header("members " + firstTarget.getUniqueName());
@@ -1580,7 +1583,7 @@ public final class TupleSqlMapper {
         // Defer the level ORDER BY entries so a native TopCount/Order measure order can be PREPENDED below
         // (the measure ORDER BY must precede the level ordering).
         List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders = new java.util.ArrayList<>();
-        for (RolapLevel targetLevel : targetLevels) {
+        for (Level targetLevel : targetLevels) {
             if (aggStar != null) {
                 AggTupleQueries.projectAggTargetLevels(q, targetLevel, aggStar, orderedColumns, levelOrders,
                         emitLevelOrderBy);
@@ -1626,26 +1629,26 @@ public final class TupleSqlMapper {
      * parent SELECT/GROUP BY/ORDER BY entirely (the parent table still reaches the FROM via
      * {@code levelExpressions} — the recorder registers it unconditionally).
      */
-    static void projectTargetLevels(SelectStatementBuilder q, RolapLevel targetLevel,
+    static void projectTargetLevels(SelectStatementBuilder q, Level targetLevel,
             boolean viewAware,
             java.util.Set<String> orderedColumns,
             List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders,
             boolean projectParent) {
-        RolapHierarchy hierarchy = targetLevel.getHierarchy();
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        Hierarchy hierarchy = targetLevel.getHierarchy();
+        List<? extends Level> levels = hierarchy.getLevels();
         int levelDepth = targetLevel.getDepth();
         boolean needsGroupBy = RolapUtil.isGroupByNeeded(hierarchy, levels, levelDepth);
         for (int i = 0; i <= levelDepth; i++) {
-            RolapLevel level = levels.get(i);
+            Level level = levels.get(i);
             if (level.isAll()) {
                 continue;
             }
             // Parent-child level: the parent key column is emitted ahead of the level key —
             // SELECT + GROUP BY + ORDER BY (nulls first for a null nullParentValue).
-            SqlExpression parentExp = level.getParentExp();
+            SqlExpression parentExp = Star.of(level).parentExp().orElse(null);
             if (parentExp != null && projectParent) {
                 ProjectionRef parentRef = q.project(JoinPlanner.expressionFor(parentExp),
-                        level.getInternalType(), null, "parent key " + level.getUniqueName());
+                        Star.of(level).internalType(), null, "parent key " + level.getUniqueName());
                 if (needsGroupBy) {
                     q.groupOn(parentRef);
                 }
@@ -1653,27 +1656,27 @@ public final class TupleSqlMapper {
                 // null-first ordering; a non-null one orders nulls as if they held that value, via the
                 // dialect's order-value generator.
                 SortSpec parentSort = sortSpecNullsFirst(SortingDirection.ASC);
-                String npv = level.getNullParentValue();
+                String npv = Star.of(level).nullParentValue();
                 if (npv != null && !"null".equalsIgnoreCase(npv)) {
-                    parentSort = parentSort.withNullSortValue(npv, level.getDatatype());
+                    parentSort = parentSort.withNullSortValue(npv, Star.of(level).keyDatatype());
                 }
                 levelOrders.add(java.util.Map.entry(parentRef, parentSort));
             }
-            SqlExpression keyExp = level.getKeyExp();
-            ProjectionRef keyRef = q.project(JoinPlanner.expressionFor(keyExp), level.getInternalType(),
+            SqlExpression keyExp = Star.of(level).keyExp();
+            ProjectionRef keyRef = q.project(JoinPlanner.expressionFor(keyExp), Star.of(level).internalType(),
                     null, "level key " + level.getUniqueName());
             if (needsGroupBy) {
                 q.groupOn(keyRef);
             }
-            if (level.hasCaptionColumn()) {
-                ProjectionRef captionRef = q.project(JoinPlanner.expressionFor(level.getCaptionExp()), null,
+            if (Star.of(level).captionExp().isPresent()) {
+                ProjectionRef captionRef = q.project(JoinPlanner.expressionFor(Star.of(level).captionExp().orElse(null)), null,
                         null, "level caption " + level.getUniqueName());
                 if (needsGroupBy) {
                     q.groupOn(captionRef);
                 }
             }
 
-            List<? extends SqlExpression> ordinals = level.getOrdinalExps();
+            List<? extends SqlExpression> ordinals = Star.of(level).ordinalExps();
             if (ordinals != null && !ordinals.isEmpty()) {
                 for (SqlExpression ordinalExp : ordinals) {
                     if (sameColumn(keyExp, ordinalExp)) {
@@ -1693,7 +1696,7 @@ public final class TupleSqlMapper {
                 orderOnce(levelOrders, orderedColumns, keyRef, keyExp, sortSpec(SortingDirection.ASC));
             }
 
-            for (RolapProperty property : level.getProperties()) {
+            for (RolapProperty property : Star.of(level).starProperties()) {
                 ProjectionRef ref = q.project(JoinPlanner.expressionFor(property.getExp()), null,
                         null, "member property " + property.getName());
                 // Canonical (permissive-dialect) form: group a property only when NOT functionally
@@ -1720,42 +1723,42 @@ public final class TupleSqlMapper {
      * No caption and no parent-child key (makeKeysSql omits both); every column is projected with a null
      * type.
      */
-    public static SelectStatement keysSql(RolapHierarchy hierarchy,
+    public static SelectStatement keysSql(Hierarchy hierarchy,
             boolean viewAware) {
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        List<? extends Level> levels = hierarchy.getLevels();
         java.util.Set<String> keyTables = new java.util.LinkedHashSet<>();
-        for (RolapLevel level : levels) {
+        for (Level level : levels) {
             if (level.isAll()) {
                 continue;
             }
-            addAlias(keyTables, level.getKeyExp());
-            if (level.getOrdinalExps() != null) {
-                for (SqlExpression ordinalExp : level.getOrdinalExps()) {
+            addAlias(keyTables, Star.of(level).keyExp());
+            if (Star.of(level).ordinalExps() != null) {
+                for (SqlExpression ordinalExp : Star.of(level).ordinalExps()) {
                     addAlias(keyTables, ordinalExp);
                 }
             }
-            for (RolapProperty property : level.getProperties()) {
+            for (RolapProperty property : Star.of(level).starProperties()) {
                 addAlias(keyTables, property.getExp());
             }
         }
-        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(hierarchy.getDescribedRelation(), keyTables);
+        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), keyTables);
         org.eclipse.daanse.sql.statement.api.model.FromClause from =
-                DescribedRelations.fromReferenced(hierarchy.getDescribedRelation(), fromTables);
+                DescribedRelations.fromReferenced(Star.of(hierarchy).relation(), fromTables);
         if (from == null) {
-            from = DescribedRelations.from(hierarchy.getDescribedRelation());
+            from = DescribedRelations.from(Star.of(hierarchy).relation());
         }
 
         SelectStatementBuilder q = SelectStatementBuilder.create();
         q.from(from);
-        for (RolapLevel level : levels) {
+        for (Level level : levels) {
             if (level.isAll()) {
                 continue;
             }
-            SqlExpression keyExp = level.getKeyExp();
+            SqlExpression keyExp = Star.of(level).keyExp();
             ProjectionRef keyRef = q.project(JoinPlanner.expressionFor(keyExp), null);
             q.groupOn(keyRef);
 
-            List<? extends SqlExpression> ordinals = level.getOrdinalExps();
+            List<? extends SqlExpression> ordinals = Star.of(level).ordinalExps();
             if (ordinals != null && !ordinals.isEmpty()) {
                 for (SqlExpression ordinalExp : ordinals) {
                     ProjectionRef ref = q.project(JoinPlanner.expressionFor(ordinalExp), null);
@@ -1766,7 +1769,7 @@ public final class TupleSqlMapper {
                 q.orderOn(keyRef, sortSpec(keyExp.getSortingDirection()));
             }
 
-            for (RolapProperty property : level.getProperties()) {
+            for (RolapProperty property : Star.of(level).starProperties()) {
                 ProjectionRef ref = q.project(JoinPlanner.expressionFor(property.getExp()), null);
                 if (!property.dependsOnLevelValue()) {
                     q.groupOn(ref);

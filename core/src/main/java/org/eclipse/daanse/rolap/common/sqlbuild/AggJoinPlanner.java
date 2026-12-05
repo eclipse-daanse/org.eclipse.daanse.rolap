@@ -13,6 +13,8 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -22,8 +24,6 @@ import java.util.Map;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.statement.api.From;
 import org.eclipse.daanse.sql.statement.api.Predicates;
@@ -69,32 +69,32 @@ public final class AggJoinPlanner {
      * An identity entry remaining in the result is exactly the "not on the agg table" signal
      * {@link #requiresJoinToDim} tests.
      */
-    public static Map<SqlExpression, SqlExpression> levelTargetExpMap(RolapLevel level, AggStar aggStar) {
+    public static Map<SqlExpression, SqlExpression> levelTargetExpMap(Level level, AggStar aggStar) {
         Map<SqlExpression, SqlExpression> map = initializeIdentityMap(level);
         if (aggStar == null) {
             return Collections.unmodifiableMap(map);
         }
-        AggStar.Table.Level aggLevel = getAggLevel(aggStar, (RolapCubeLevel) level);
+        AggStar.Table.Level aggLevel = getAggLevel(aggStar, level);
         if (aggLevel == null) {
             // If no AggStar Level is defined, then the key exp is
             // a raw AggStar Column.  No extra columns.
-            AggStar.Table.Column aggStarColumn = getAggColumn(aggStar, (RolapCubeLevel) level);
+            AggStar.Table.Column aggStarColumn = getAggColumn(aggStar, level);
             assert aggStarColumn.getExpression() != null;
-            map.put(level.getKeyExp(), aggStarColumn.getExpression());
+            map.put(Star.of(level).keyExp(), aggStarColumn.getExpression());
         } else {
             assert aggLevel.getExpression() != null;
-            map.put(level.getKeyExp(), aggLevel.getExpression());
+            map.put(Star.of(level).keyExp(), aggLevel.getExpression());
             // put in target map elements where indexes are same.
             if (aggLevel.getOrdinalExps() != null) {
-                int size = Math.min(aggLevel.getOrdinalExps().size(), level.getOrdinalExps().size());
+                int size = Math.min(aggLevel.getOrdinalExps().size(), Star.of(level).ordinalExps().size());
                 for (int i = 0; i < size; i++) {
-                    map.put(level.getOrdinalExps().get(i), aggLevel.getOrdinalExps().get(i));
+                    map.put(Star.of(level).ordinalExps().get(i), aggLevel.getOrdinalExps().get(i));
                 }
             }
             if (aggLevel.getCaptionExp() != null) {
-                map.put(level.getCaptionExp(), aggLevel.getCaptionExp());
+                map.put(Star.of(level).captionExp().orElse(null), aggLevel.getCaptionExp());
             }
-            for (RolapProperty prop : level.getProperties()) {
+            for (RolapProperty prop : Star.of(level).starProperties()) {
                 String propName = prop.getName();
                 if (aggLevel.getProperties().containsKey(propName)) {
                     map.put(prop.getExp(), aggLevel.getProperties().get(propName));
@@ -185,23 +185,23 @@ public final class AggJoinPlanner {
      * ({@link DescribedRelations#fromInverse}) and the agg chain ({@link #aggTableChain}), then
      * this edge ties them together.
      */
-    public static Predicate dimToAggEdge(RolapCubeLevel level, AggStar aggStar) {
-        RolapStar.Column starColumn = level.getStarKeyColumn();
+    public static Predicate dimToAggEdge(Level level, AggStar aggStar) {
+        RolapStar.Column starColumn = Star.of(level).starKeyColumn();
         AggStar.Table.Column aggColumn = aggStar.lookupColumn(starColumn.getBitPosition());
-        return Predicates.comparison(JoinPlanner.expressionFor(level.getKeyExp()),
+        return Predicates.comparison(JoinPlanner.expressionFor(Star.of(level).keyExp()),
                 ComparisonOperator.EQ, JoinPlanner.expressionFor(aggColumn.getExpression()));
     }
 
     /** The agg level registered for the level's star key bit, or null when the agg table carries
      *  the key only as a raw column. */
-    private static AggStar.Table.Level getAggLevel(AggStar aggStar, RolapCubeLevel level) {
-        RolapStar.Column starColumn = level.getStarKeyColumn();
+    private static AggStar.Table.Level getAggLevel(AggStar aggStar, Level level) {
+        RolapStar.Column starColumn = Star.of(level).starKeyColumn();
         return aggStar.lookupLevel(starColumn.getBitPosition());
     }
 
     /** The agg column for the level's star key bit. */
-    private static AggStar.Table.Column getAggColumn(AggStar aggStar, RolapCubeLevel level) {
-        RolapStar.Column starColumn = level.getStarKeyColumn();
+    private static AggStar.Table.Column getAggColumn(AggStar aggStar, Level level) {
+        RolapStar.Column starColumn = Star.of(level).starKeyColumn();
         int bitPos = starColumn.getBitPosition();
         return aggStar.lookupColumn(bitPos);
     }
@@ -211,14 +211,14 @@ public final class AggJoinPlanner {
      * caption — possibly {@code null} —, properties) mapped to itself, the starting assumption
      * before agg substitution.
      */
-    private static Map<SqlExpression, SqlExpression> initializeIdentityMap(RolapLevel level) {
+    private static Map<SqlExpression, SqlExpression> initializeIdentityMap(Level level) {
         Map<SqlExpression, SqlExpression> map = new HashMap<>();
-        map.put(level.getKeyExp(), level.getKeyExp());
-        for (SqlExpression oe : level.getOrdinalExps()) {
+        map.put(Star.of(level).keyExp(), Star.of(level).keyExp());
+        for (SqlExpression oe : Star.of(level).ordinalExps()) {
             map.put(oe, oe);
         }
-        map.put(level.getCaptionExp(), level.getCaptionExp());
-        for (RolapProperty prop : level.getProperties()) {
+        map.put(Star.of(level).captionExp().orElse(null), Star.of(level).captionExp().orElse(null));
+        for (RolapProperty prop : Star.of(level).starProperties()) {
             if (!map.containsKey(prop.getExp())) {
                 map.put(prop.getExp(), prop.getExp());
             }

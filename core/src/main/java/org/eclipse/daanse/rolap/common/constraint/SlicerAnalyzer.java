@@ -28,6 +28,7 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -45,7 +46,6 @@ import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 
 /**
  * Analyzes the slicer of an evaluator context: disjoint / multi-level / multi-position tuple
@@ -106,8 +106,8 @@ public class SlicerAnalyzer {
   // public: reused by SqlContextConstraint.toContribution and by
   // RolapNativeFilter.FilterConstraint.isSupported (the IN-list-limit check needs the SAME
   // per-column slicer member sets addContextConstraint constrains).
-  public static Map<SqlExpression, Set<RolapMember>> getSlicerMemberMap( Evaluator evaluator ) {
-    Map<SqlExpression, Set<RolapMember>> mapOfSlicerMembers =
+  public static Map<SqlExpression, Set<Member>> getSlicerMemberMap( Evaluator evaluator ) {
+    Map<SqlExpression, Set<Member>> mapOfSlicerMembers =
         new HashMap<>();
     List<Member> slicerMembers = ( (RolapEvaluator) evaluator ).getSlicerMembers();
     List<Member> expandedSlicers =
@@ -130,14 +130,14 @@ public class SlicerAnalyzer {
    * Expression.
    *
    */
-  private static void addSlicedMemberToMap( Map<SqlExpression, Set<RolapMember>> mapOfSlicerMembers,
+  private static void addSlicedMemberToMap( Map<SqlExpression, Set<Member>> mapOfSlicerMembers,
       Member slicerMember ) {
     if ( slicerMember == null || slicerMember.isAll() || slicerMember.isNull() ) {
       return;
     }
-    assert slicerMember instanceof RolapMember;
-    SqlExpression expression = ( (RolapLevel) slicerMember.getLevel() ).getKeyExp();
-    mapOfSlicerMembers.computeIfAbsent(expression, k -> new LinkedHashSet<RolapMember>()).add( (RolapMember) slicerMember );
+    assert Star.keyOf(slicerMember) != null; // a member read from rows
+    SqlExpression expression = Star.of(( slicerMember.getLevel() )).keyExp();
+    mapOfSlicerMembers.computeIfAbsent(expression, k -> new LinkedHashSet<Member>()).add( slicerMember );
     addSlicedMemberToMap( mapOfSlicerMembers, slicerMember.getParentMember() );
   }
 

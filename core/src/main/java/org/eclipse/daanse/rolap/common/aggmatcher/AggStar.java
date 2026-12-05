@@ -26,6 +26,7 @@
 
 package org.eclipse.daanse.rolap.common.aggmatcher;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import static java.util.Collections.EMPTY_LIST;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.render;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias;
@@ -72,7 +73,6 @@ import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Table;
 import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -932,7 +932,7 @@ public class AggStar {
             {
                 rright = rjoinCondition.getRight();
             } else {
-                rright = usage.level.getKeyExp();
+                rright = Star.of(usage.level).keyExp();
             }
 
             org.eclipse.daanse.rolap.element.RolapColumn left = null;
@@ -1429,8 +1429,8 @@ public class AggStar {
             if (!usage.collapsed) {
                 // We must also update the bit key with
                 // the parent levels of any non-collapsed level.
-                RolapLevel parentLevel =
-                    (RolapLevel)usage.level.getParentLevel();
+                org.eclipse.daanse.olap.api.element.Level parentLevel =
+                    usage.level.getParentLevel();
                 while (parentLevel != null && !parentLevel.isAll()) {
                     // Find the bit for this AggStar's bit key for each parent
                     // level. There is no need to modify the AggStar's bit key
@@ -1438,9 +1438,9 @@ public class AggStar {
                     // will do that for us later on.
                     final BitKey bk = AggStar.this.star.getBitKey(
                         new String[] {
-                            getTableAlias(parentLevel.getKeyExp())},
+                            getTableAlias(Star.of(parentLevel).keyExp())},
                         new String[] {
-                            parentLevel.getKeyExp() instanceof org.eclipse.daanse.rolap.element.RolapColumn c ?
+                            Star.of(parentLevel).keyExp() instanceof org.eclipse.daanse.rolap.element.RolapColumn c ?
                                 c.getName() : null});
                     final int bitPos = bk.nextSetBit(0);
                     if (bitPos == -1) {
@@ -1467,9 +1467,9 @@ public class AggStar {
                     levelColumnsToJoin.put(
                         bitPos,
                         new Column(
-                            ((org.eclipse.daanse.rolap.element.RolapColumn)parentLevel.getKeyExp())
+                            ((org.eclipse.daanse.rolap.element.RolapColumn)Star.of(parentLevel).keyExp())
                                 .getName(),
-                            parentLevel.getKeyExp(),
+                            Star.of(parentLevel).keyExp(),
                             AggStar.this.star.getColumn(bitPos).getDatatype(),
                             bitPos)
                         {
@@ -1479,7 +1479,7 @@ public class AggStar {
                             }
                         });
                     // Do the next parent level.
-                    parentLevel = (RolapLevel) parentLevel.getParentLevel();
+                    parentLevel = parentLevel.getParentLevel();
                 }
             }
         }

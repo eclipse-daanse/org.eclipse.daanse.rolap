@@ -26,6 +26,8 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -67,10 +69,8 @@ import org.eclipse.daanse.olap.function.def.parentheses.ParenthesesFunDef;
 import org.eclipse.daanse.olap.function.def.set.SetFunDef;
 import org.eclipse.daanse.olap.function.def.tuple.TupleFunDef;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -267,9 +267,9 @@ public class CrossJoinArgFactory {
             return null;
         }
         List<Member> range = FunUtil.memberRange(evaluator, first, second);
-        List<RolapMember> memberList = new ArrayList<>(range.size());
+        List<Member> memberList = new ArrayList<>(range.size());
         for (Member member : range) {
-            memberList.add((RolapMember) member);
+            memberList.add(member);
         }
         final CrossJoinArg cjArg = MemberListCrossJoinArg.create(
             evaluator, memberList, restrictMemberTypes(), false);
@@ -304,12 +304,12 @@ public class CrossJoinArgFactory {
         final MemberListCrossJoinArg right = singleIncludeList(evaluator, args[1]);
         if (left == null || right == null
             || left.getLevel() == null || right.getLevel() == null
-            || !left.getLevel().equalsOlapElement(right.getLevel()))
+            || !Star.sameElement(left.getLevel(), right.getLevel()))
         {
             return null;
         }
-        List<RolapMember> union = new ArrayList<>(left.getMembers());
-        for (RolapMember member : right.getMembers()) {
+        List<Member> union = new ArrayList<>(left.getMembers());
+        for (Member member : right.getMembers()) {
             if (!union.contains(member)) {
                 union.add(member);
             }
@@ -351,11 +351,11 @@ public class CrossJoinArgFactory {
         final MemberListCrossJoinArg minuendList = singleIncludeList(evaluator, args[0]);
         if (minuendList != null) {
             if (minuendList.getLevel() == null
-                || !minuendList.getLevel().equalsOlapElement(subtrahend.getLevel()))
+                || !Star.sameElement(minuendList.getLevel(), subtrahend.getLevel()))
             {
                 return null;
             }
-            List<RolapMember> difference = new ArrayList<>(minuendList.getMembers());
+            List<Member> difference = new ArrayList<>(minuendList.getMembers());
             difference.removeAll(subtrahend.getMembers());
             if (!isHierarchicallyOrdered(difference)) {
                 return null;
@@ -371,7 +371,7 @@ public class CrossJoinArgFactory {
             || minuend.get(0) == null || minuend.get(0).length != 1
             || !(minuend.get(0)[0] instanceof DescendantsCrossJoinArg base)
             || base.getLevel() == null
-            || !base.getLevel().equalsOlapElement(subtrahend.getLevel()))
+            || !Star.sameElement(base.getLevel(), subtrahend.getLevel()))
         {
             return null;
         }
@@ -419,7 +419,7 @@ public class CrossJoinArgFactory {
      * Whether the list already carries the order the native evaluator's
      * hierarchize pass would produce.
      */
-    private static boolean isHierarchicallyOrdered(List<RolapMember> memberList) {
+    private static boolean isHierarchicallyOrdered(List<Member> memberList) {
         List<Member> copy = new ArrayList<>(memberList);
         Sorter.hierarchizeMemberList(copy, false);
         return copy.equals(memberList);
@@ -429,7 +429,7 @@ public class CrossJoinArgFactory {
         RolapEvaluator evaluator, FunctionDefinition fun, Expression[] args)
     {
             if (isSetOfConstrainedMeasures(fun, args)) {
-            HashMap<Dimension, List<RolapMember>> memberLists =
+            HashMap<Dimension, List<Member>> memberLists =
                 new LinkedHashMap<>();
             for (Expression arg : args) {
                 addConstrainingMembersToMap(arg, memberLists);
@@ -476,7 +476,7 @@ public class CrossJoinArgFactory {
     }
 
     private void addConstrainingMembersToMap(
-        Expression arg, Map<Dimension, List<RolapMember>> memberLists)
+        Expression arg, Map<Dimension, List<Member>> memberLists)
     {
         if (arg instanceof ResolvedFunCallImpl call) {
             for (Expression callArg : call.getArgs()) {
@@ -490,13 +490,13 @@ public class CrossJoinArgFactory {
             if (tupleArg instanceof ResolvedFunCallImpl) {
                 addConstrainingMembersToMap(tupleArg, memberLists);
             } else if (dimension != null && !dimension.isMeasures()) {
-                List<RolapMember> members;
+                List<Member> members;
                 if (memberLists.containsKey(dimension)) {
                     members = memberLists.get(dimension);
                 } else {
                     members = new ArrayList<>();
                 }
-                members.add((RolapMember) ((MemberExpression) tupleArg).getMember());
+                members.add(((MemberExpression) tupleArg).getMember());
                 memberLists.put(dimension, members);
             } else if (isConstrainedMeasure(tupleArg)) {
                 addConstrainingMembersToMap(tupleArg, memberLists);
@@ -520,12 +520,12 @@ public class CrossJoinArgFactory {
     }
 
     private CrossJoinArg[] memberListCrossJoinArgArray(
-        Map<Dimension, List<RolapMember>> memberLists,
+        Map<Dimension, List<Member>> memberLists,
         Expression[] args,
         RolapEvaluator evaluator)
     {
         List<CrossJoinArg> argList = new ArrayList<>();
-        for (List<RolapMember> memberList : memberLists.values()) {
+        for (List<Member> memberList : memberLists.values()) {
             if (memberList.size() == countNonLiteralMeasures(args)) {
                 // when the memberList and args list have the same length
                 // it means there must have been a constraint on each measure
@@ -546,11 +546,11 @@ public class CrossJoinArgFactory {
         return null;
     }
 
-    private List<RolapMember> removeDuplicates(List<RolapMember> list)
+    private List<Member> removeDuplicates(List<Member> list)
     {
-        Set<RolapMember> set = new HashSet<>();
-        List<RolapMember> uniqueList = new ArrayList<>();
-        for (RolapMember element : list) {
+        Set<Member> set = new HashSet<>();
+        List<Member> uniqueList = new ArrayList<>();
+        for (Member element : list) {
             if (set.add(element)) {
                 uniqueList.add(element);
             }
@@ -693,7 +693,7 @@ public class CrossJoinArgFactory {
             }
         }
 
-        List<RolapMember> memberList = new ArrayList<>();
+        List<Member> memberList = new ArrayList<>();
         for (Expression arg : args) {
             if (!(arg instanceof MemberExpression)) {
                 return null;
@@ -705,7 +705,7 @@ public class CrossJoinArgFactory {
                 // also returns null if any member is calculated
                 return null;
             }
-            memberList.add((RolapMember) member);
+            memberList.add(member);
         }
 
         final CrossJoinArg cjArg =
@@ -743,13 +743,13 @@ public class CrossJoinArgFactory {
         if (!(args[0] instanceof MemberExpression)) {
             return null;
         }
-        RolapMember member = (RolapMember) ((MemberExpression) args[0]).getMember();
+        Member member = ((MemberExpression) args[0]).getMember();
         if (member.isCalculated()) {
             return null;
         }
-        RolapLevel level = member.getLevel();
-        level = (RolapLevel) level.getChildLevel();
-        if (level == null || !level.isSimple()) {
+        Level level = member.getLevel();
+        level = level.getChildLevel();
+        if (level == null || !Star.of(level).isSimple()) {
             // no child level
             return null;
         }
@@ -799,19 +799,19 @@ public class CrossJoinArgFactory {
         if (args.length != 1) {
             return null;
         }
-        RolapLevel level;
+        Level level;
         if (args[0] instanceof LevelExpression levelExpression) {
-            level = (RolapLevel) levelExpression.getLevel();
+            level = levelExpression.getLevel();
         } else if (args[0] instanceof HierarchyExpression hierarchyExpression
                 && !hierarchyExpression.getHierarchy().hasAll()
                 && hierarchyExpression.getHierarchy().getLevels().size() == 1) {
             // an all-less single-level hierarchy: its Members equal the only
             // level's Members
-            level = (RolapLevel) hierarchyExpression.getHierarchy().getLevels().get(0);
+            level = hierarchyExpression.getHierarchy().getLevels().get(0);
         } else {
             return null;
         }
-        if (!level.isSimple()) {
+        if (!Star.of(level).isSimple()) {
             return null;
         }
         // Members of a level in an access-controlled hierarchy cannot be
@@ -885,15 +885,15 @@ public class CrossJoinArgFactory {
         if (!(args[0] instanceof MemberExpression)) {
             return null;
         }
-        RolapMember member = (RolapMember) ((MemberExpression) args[0]).getMember();
+        Member member = ((MemberExpression) args[0]).getMember();
         if (member.isCalculated()) {
             return null;
         }
-        RolapLevel level = null;
+        Level level = null;
         if ((args[1] instanceof LevelExpression)) {
-            level = (RolapLevel) ((LevelExpression) args[1]).getLevel();
+            level = ((LevelExpression) args[1]).getLevel();
         } else if (args[1] instanceof NumericLiteral descendantsDepth) {
-            List<RolapLevel> levels = (List<RolapLevel>) member.getHierarchy().getLevels();
+            List<? extends Level> levels = member.getHierarchy().getLevels();
             int currentDepth = member.getDepth();
             int newDepth = currentDepth + descendantsDepth.getIntValue();
             if (newDepth < levels.size()) {
@@ -903,7 +903,7 @@ public class CrossJoinArgFactory {
             return null;
         }
 
-        if (level == null || !level.isSimple()) {
+        if (level == null || !Star.of(level).isSimple()) {
             return null;
         }
         // Descendants of a member in an access-controlled hierarchy cannot be
@@ -1102,13 +1102,13 @@ public class CrossJoinArgFactory {
             || !(cjArgs1[0] instanceof MemberListCrossJoinArg right)
             || left.isExclude() != exclude || right.isExclude() != exclude
             || left.getLevel() == null || right.getLevel() == null
-            || !left.getLevel().equalsOlapElement(right.getLevel()))
+            || !Star.sameElement(left.getLevel(), right.getLevel()))
         {
             return null;
         }
-        List<RolapMember> members = new ArrayList<>(left.getMembers());
+        List<Member> members = new ArrayList<>(left.getMembers());
         if (union) {
-            for (RolapMember member : right.getMembers()) {
+            for (Member member : right.getMembers()) {
                 if (!members.contains(member)) {
                     members.add(member);
                 }
@@ -1243,7 +1243,7 @@ public class CrossJoinArgFactory {
             Util.checkCJResultLimit(tupleList.size());
 
             if (tupleList.getArity() == 1) {
-                List<RolapMember> list0 =
+                List<Member> list0 =
                     Util.cast(tupleList.slice(0));
                 CrossJoinArg arg =
                     MemberListCrossJoinArg.create(

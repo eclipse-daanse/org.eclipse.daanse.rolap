@@ -13,6 +13,8 @@
  */
 package org.eclipse.daanse.rolap.common.result;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.spi.SegmentColumn;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.genericSql;
 
@@ -61,8 +63,6 @@ import org.eclipse.daanse.rolap.common.star.BitKeyExplain;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapVirtualCube;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -78,7 +78,7 @@ public class BatchLoader {
     private final ExecutionContext executionContext;
     private final SegmentCacheManager cacheMgr;
     private final SqlQueryCapabilities capabilities;
-    private final RolapCube cube;
+    private final Cube cube;
 
     private final Map<BatchKey, Batch> batches =
         new HashMap<>();
@@ -101,7 +101,7 @@ public class BatchLoader {
         ExecutionContext executionContext,
         OlapSegmentCacheManager cacheMgr,
         SqlQueryCapabilities capabilities,
-        RolapCube cube)
+        Cube cube)
     {
         this.executionContext = executionContext;
         this.cacheMgr = (SegmentCacheManager)cacheMgr;
@@ -525,14 +525,14 @@ public class BatchLoader {
         private final ExecutionContext executionContext;
         private final SegmentCacheManager cacheMgr;
         private final SqlQueryCapabilities capabilities;
-        private final RolapCube cube;
+        private final Cube cube;
         private final List<CellRequest> cellRequests;
 
         public LoadBatchCommand(
             ExecutionContext executionContext,
             SegmentCacheManager cacheMgr,
             SqlQueryCapabilities capabilities,
-            RolapCube cube,
+            Cube cube,
             List<CellRequest> cellRequests)
         {
             this.executionContext = executionContext;
@@ -1031,7 +1031,7 @@ public class BatchLoader {
         }
 
         private void generateAggregateSql() {
-            if (cube == null || cube instanceof RolapVirtualCube) {
+            if (cube == null || Star.of(cube).isVirtual()) {
                 final StringBuilder buf = new StringBuilder(64);
                 buf.append(
                     "AggGen: Sorry, can not create SQL for virtual Cube \"")
@@ -1042,7 +1042,7 @@ public class BatchLoader {
 
             } else {
                 final AggGen aggGen =
-                    new AggGen(cube.getName(), cube.getStar(), columns);
+                    new AggGen(cube.getName(), Star.of(cube).star(), columns);
                 if (aggGen.isReady()) {
                     // PRINT TO STDOUT - DO NOT USE BATCH_LOGGER
                     LOGGER.debug(
@@ -1193,7 +1193,7 @@ public class BatchLoader {
          * @return Whether batches have the same closure columns
          */
         boolean haveSameClosureColumns(Batch other) {
-            final BitKey cubeClosureColumnBitKey = cube.getClosureColumnBitKey();
+            final BitKey cubeClosureColumnBitKey = Star.of(cube).closureColumnBitKey();
             if (cubeClosureColumnBitKey == null) {
                 // Virtual cubes have a null bitkey. For now, punt; should do
                 // better.

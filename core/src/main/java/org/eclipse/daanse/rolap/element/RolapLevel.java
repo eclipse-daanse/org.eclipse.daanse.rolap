@@ -87,7 +87,7 @@ import org.eclipse.daanse.olap.api.relational.RelationalLevel;
  * @author jhyde
  * @since 10 August, 2001
  */
-public class RolapLevel extends LevelBase implements RelationalLevel {
+public class RolapLevel extends LevelBase implements RelationalLevel, org.eclipse.daanse.rolap.common.binding.StarLevelBinding {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RolapLevel.class);
 
@@ -1027,5 +1027,76 @@ public class RolapLevel extends LevelBase implements RelationalLevel {
             org.eclipse.daanse.rolap.mapping.model.database.relational.SortingDirection d) {
         return d == org.eclipse.daanse.rolap.mapping.model.database.relational.SortingDirection.DESC ? SortDirection.DESC
                                             : SortDirection.ASC;   // ASC/None → ASC
+    }
+
+    // the level's binding in the SQL family: a level of a hierarchy outside any cube has no column in
+    // a star; RolapCubeLevel answers with its own
+
+    @Override
+    public org.eclipse.daanse.rolap.common.star.RolapStar.Column starKeyColumn() {
+        return null;
+    }
+
+    @Override
+    public org.eclipse.daanse.rolap.common.star.RolapStar.Column starKeyColumn(
+            org.eclipse.daanse.olap.api.element.Cube baseCube) {
+        return null;
+    }
+
+    @Override
+    public org.eclipse.daanse.sql.model.type.Datatype physicalKeyDatatype() {
+        return getKeyColumnPhysicalDatatype();
+    }
+
+    @Override
+    public org.eclipse.daanse.sql.model.type.Datatype keyDatatype() {
+        return getDatatype();
+    }
+
+    @Override
+    public SqlExpression keyExp() {
+        return getKeyExp();
+    }
+
+    @Override
+    public java.util.List<? extends SqlExpression> ordinalExps() {
+        return getOrdinalExps();
+    }
+
+    @Override
+    public java.util.Optional<SqlExpression> parentExp() {
+        return java.util.Optional.ofNullable(getParentExp());
+    }
+
+    @Override
+    public String nullParentValue() {
+        return getNullParentValue();
+    }
+
+    @Override
+    public org.eclipse.daanse.sql.model.type.BestFitColumnType internalType() {
+        return getInternalType();
+    }
+
+    @Override
+    public RolapProperty[] starProperties() {
+        return getProperties();
+    }
+
+    @Override
+    public java.util.Optional<SqlExpression> captionExp() {
+        return java.util.Optional.ofNullable(getCaptionExp());
+    }
+
+    @Override
+    public java.util.Optional<SqlExpression> nameExp() {
+        return java.util.Optional.ofNullable(getNameExp());
+    }
+
+    @Override
+    public boolean constrainRequest(org.eclipse.daanse.olap.api.element.Member member,
+            org.eclipse.daanse.olap.api.element.Cube baseCube,
+            org.eclipse.daanse.rolap.common.agg.CellRequest request) {
+        throw new IllegalStateException("level " + getUniqueName() + " is not a level of a cube");
     }
 }

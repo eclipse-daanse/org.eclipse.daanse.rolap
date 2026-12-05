@@ -236,6 +236,22 @@ public class RolapCubeLevel extends RolapLevel implements CubeLevel {
         return levelReader;
     }
 
+    @Override
+    public RolapStar.Column starKeyColumn() {
+        return getStarKeyColumn();
+    }
+
+    @Override
+    public RolapStar.Column starKeyColumn(org.eclipse.daanse.olap.api.element.Cube baseCube) {
+        return getBaseStarKeyColumn((RolapCube) baseCube);
+    }
+
+    @Override
+    public boolean constrainRequest(org.eclipse.daanse.olap.api.element.Member member,
+            org.eclipse.daanse.olap.api.element.Cube baseCube, CellRequest request) {
+        return levelReader.constrainRequest((RolapCubeMember) member, (RolapCube) baseCube, request);
+    }
+
     /**
      * this method returns the RolapStar.Column if non-virtual,
      * if virtual, find the base cube level and return it's

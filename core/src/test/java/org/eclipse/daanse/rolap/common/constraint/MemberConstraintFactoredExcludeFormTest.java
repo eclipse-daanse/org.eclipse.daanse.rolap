@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.olap.api.element.Member;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -77,7 +78,9 @@ class MemberConstraintFactoredExcludeFormTest {
         RolapCubeLevel l = mock(RolapCubeLevel.class);
         when(l.isUnique()).thenReturn(unique);
         when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
+        when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starKeyColumn);
         when(l.getDatatype()).thenReturn(datatype);
+        when(l.keyDatatype()).thenReturn(datatype);
         return l;
     }
 
@@ -97,7 +100,7 @@ class MemberConstraintFactoredExcludeFormTest {
     /** Multi-level exclude: per-level NOT/null pairs, OR-joined, leaf level first. */
     @Test
     void multiLevelExcludeMatchesRecorder() {
-        List<RolapMember> excludes = List.of(
+        List<Member> excludes = List.of(
                 member("Los Angeles", cityLevel, ca),
                 member("San Francisco", cityLevel, ca));
 
@@ -119,7 +122,7 @@ class MemberConstraintFactoredExcludeFormTest {
         RolapStar.Table time = table("time");
         RolapStar.Column yearCol = column(time, "time", "YEAR_ID", Datatype.INTEGER);
         RolapCubeLevel yearLevel = level(yearCol, true, Datatype.INTEGER);
-        List<RolapMember> excludes = List.of(
+        List<Member> excludes = List.of(
                 member(2003, yearLevel, null),
                 member(2004, yearLevel, null),
                 member(2005, yearLevel, null));

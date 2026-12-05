@@ -37,7 +37,7 @@ class MemberListCrossJoinArgEqualityTest {
     private static MemberListCrossJoinArg arg(List<RolapMember> members, boolean restrict, boolean exclude)
             throws Exception {
         Constructor<MemberListCrossJoinArg> ctor = MemberListCrossJoinArg.class.getDeclaredConstructor(
-                RolapLevel.class, List.class,
+                org.eclipse.daanse.olap.api.element.Level.class, List.class,
                 boolean.class, boolean.class, boolean.class, boolean.class, boolean.class);
         ctor.setAccessible(true);
         return ctor.newInstance(LEVEL, members, restrict, false, true, false, exclude);
@@ -65,11 +65,11 @@ class MemberListCrossJoinArgEqualityTest {
         assertThat(base).isNotEqualTo(arg(List.of(A), false, true));
 
         Constructor<MemberListCrossJoinArg> ctor = MemberListCrossJoinArg.class.getDeclaredConstructor(
-                RolapLevel.class, List.class,
+                org.eclipse.daanse.olap.api.element.Level.class, List.class,
                 boolean.class, boolean.class, boolean.class, boolean.class, boolean.class);
         ctor.setAccessible(true);
         MemberListCrossJoinArg otherLevel =
-                ctor.newInstance(mock(RolapLevel.class), List.of(A), false, false, true, false, false);
+                ctor.newInstance(mock(org.eclipse.daanse.olap.api.element.Level.class), List.of(A), false, false, true, false, false);
         assertThat(base).isNotEqualTo(otherLevel);
     }
 

@@ -28,6 +28,10 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Cube;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.render;
 
 import java.util.ArrayList;
@@ -41,7 +45,6 @@ import java.util.Map;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.agg.ListColumnPredicate;
 import org.eclipse.daanse.rolap.common.agg.LiteralStarPredicate;
@@ -49,9 +52,6 @@ import org.eclipse.daanse.rolap.common.agg.MemberColumnPredicate;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -89,7 +89,7 @@ public class MemberConstraintWriter {
   }
 
 
-  private static StarColumnPredicate getColumnPredicates( RolapStar.Column column, Collection<RolapMember> members ) {
+  private static StarColumnPredicate getColumnPredicates( RolapStar.Column column, Collection<Member> members ) {
     switch ( members.size() ) {
       case 0:
         return new LiteralStarPredicate( column, false );
@@ -97,16 +97,16 @@ public class MemberConstraintWriter {
         return new MemberColumnPredicate( column, members.iterator().next() );
       default:
         List<StarColumnPredicate> predicateList = new ArrayList<>();
-        for ( RolapMember member : members ) {
+        for ( Member member : members ) {
           predicateList.add( new MemberColumnPredicate( column, member ) );
         }
         return new ListColumnPredicate( column, predicateList );
     }
   }
 
-  private static LinkedHashSet<RolapMember> getUniqueParentMembers( Collection<RolapMember> members ) {
-    LinkedHashSet<RolapMember> set = new LinkedHashSet<>();
-    for ( RolapMember m : members ) {
+  private static LinkedHashSet<Member> getUniqueParentMembers( Collection<Member> members ) {
+    LinkedHashSet<Member> set = new LinkedHashSet<>();
+    for ( Member m : members ) {
       m = m.getParentMember();
       if ( m != null ) {
         set.add( m );
@@ -122,9 +122,9 @@ public class MemberConstraintWriter {
    *
    * @return true if the members comprise the cross product of all unique member keys referenced at each level
    */
-  private static boolean membersAreCrossProduct( List<RolapMember> members ) {
+  private static boolean membersAreCrossProduct( List<Member> members ) {
     int crossProdSize = getNumUniqueMemberKeys( members );
-    for ( Collection<RolapMember> parents = getUniqueParentMembers( members ); !parents.isEmpty(); parents =
+    for ( Collection<Member> parents = getUniqueParentMembers( members ); !parents.isEmpty(); parents =
         getUniqueParentMembers( parents ) ) {
       crossProdSize *= parents.size();
     }
@@ -137,10 +137,10 @@ public class MemberConstraintWriter {
    *
    * @return number of unique member keys in a list of members
    */
-  private static int getNumUniqueMemberKeys( List<RolapMember> members ) {
+  private static int getNumUniqueMemberKeys( List<Member> members ) {
     final HashSet<Object> set = new HashSet<>();
-    for ( RolapMember m : members ) {
-      set.add( m.getKey() );
+    for ( Member m : members ) {
+      set.add( Star.keyOf(m).key() );
     }
     return set.size();
   }
@@ -183,14 +183,14 @@ public class MemberConstraintWriter {
    * {@code (not(p) or (col is null))}) exactly, so a present result renders identically.
    */
   public static java.util.Optional<List<org.eclipse.daanse.sql.statement.api.expression.Predicate>>
-      generateSingleValueInPredicatePure( RolapCube baseCube, List<RolapMember> members, RolapLevel fromLevel,
+      generateSingleValueInPredicatePure( Cube baseCube, List<Member> members, Level fromLevel,
       boolean restrictMemberTypes, boolean exclude, boolean includeParentLevels ) {
     return generateSingleValueInPredicatePure( baseCube, null, members, fromLevel, restrictMemberTypes, exclude,
         includeParentLevels );
   }
 
   /**
-   * The aggStar-threaded form of {@link #generateSingleValueInPredicatePure(RolapCube, List, RolapLevel,
+   * The aggStar-threaded form of {@link #generateSingleValueInPredicatePure(Cube, List, Level,
    * boolean, boolean, boolean)} (the agg-join channel's member-set leg): with a
    * non-null {@code aggStar} every level's column node is its AGGREGATE substitution
    * ({@link #dialectFreeColumnNode} is agg-aware — {@code aggStar.lookupColumn(bitPos).toSqlExpression()}),
@@ -200,11 +200,11 @@ public class MemberConstraintWriter {
    * that shape away). A {@code null} aggStar is identical to the base form.
    */
   public static java.util.Optional<List<org.eclipse.daanse.sql.statement.api.expression.Predicate>>
-      generateSingleValueInPredicatePure( RolapCube baseCube, AggStar aggStar, List<RolapMember> members,
-      RolapLevel fromLevel, boolean restrictMemberTypes, boolean exclude, boolean includeParentLevels ) {
+      generateSingleValueInPredicatePure( Cube baseCube, AggStar aggStar, List<Member> members,
+      Level fromLevel, boolean restrictMemberTypes, boolean exclude, boolean includeParentLevels ) {
     List<org.eclipse.daanse.sql.statement.api.expression.Predicate> parts = new ArrayList<>();
-    for ( Collection<RolapMember> c = members; !c.isEmpty(); c = getUniqueParentMembers( c ) ) {
-      RolapMember m = c.iterator().next();
+    for ( Collection<Member> c = members; !c.isEmpty(); c = getUniqueParentMembers( c ) ) {
+      Member m = c.iterator().next();
       if ( m.isAll() ) {
         continue;
       }
@@ -219,14 +219,13 @@ public class MemberConstraintWriter {
         continue;
       }
       boolean containsNullKey = false;
-      for ( RolapMember element : c ) {
-        if ( element.getKey() == Util.sqlNullValue ) {
+      for ( Member element : c ) {
+        if ( Star.keyOf(element).key() == Util.sqlNullValue ) {
           containsNullKey = true;
         }
       }
-      RolapLevel level = m.getLevel();
-      RolapStar.Column column = ( level instanceof RolapCubeLevel rolapCubeLevel )
-          ? rolapCubeLevel.getBaseStarKeyColumn( baseCube ) : null;
+      Level level = m.getLevel();
+      RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
       org.eclipse.daanse.sql.statement.api.expression.SqlExpression col;
       if ( column != null ) {
         // Pure column node (no addToFrom), or its AGGREGATE substitution when an aggStar is
@@ -247,13 +246,13 @@ public class MemberConstraintWriter {
         // Shared / non-cube level (no star key): constrain on the level key expression — the
         // string twin's else-branch (hierarchy.addToFrom(keyExp) + render(keyExp)); the key
         // column already lives in the plain level FROM, so no extra join table is reported.
-        col = org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor( level.getKeyExp() );
+        col = org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor( Star.of(level).keyExp() );
       }
       StarColumnPredicate cc = getColumnPredicates( column, c );
       if ( !org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator.isAlwaysTrue( cc ) ) {
         org.eclipse.daanse.sql.statement.api.expression.Predicate p =
             org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator.toColumnPredicate( cc, col,
-                level.getDatatype() );
+                Star.of(level).keyDatatype() );
         if ( exclude ) {
           p = org.eclipse.daanse.sql.statement.api.Predicates.not( p ); // not (where)
           if ( !containsNullKey ) {
@@ -286,7 +285,7 @@ public class MemberConstraintWriter {
    * {@link #addMemberConstraint}.
    */
   /** Debug-gated attribution of every empty return (the guard's fallback reasons stay explainable). */
-  private static <T> java.util.Optional<T> mcBail( String reason, List<RolapMember> members ) {
+  private static <T> java.util.Optional<T> mcBail( String reason, List<Member> members ) {
     org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
         "memberConstraintContribution bail reason={} first={} n={}", reason,
         members.isEmpty() ? "-" : members.get( 0 ).getUniqueName(), members.size() );
@@ -297,7 +296,7 @@ public class MemberConstraintWriter {
    *  every consumer maps it to its own adds-nothing form (EMPTY contribution / arg skip), so this
    *  is NOT a recorder fallback. Logged under a distinct phrase so shape censuses over the gate
    *  logs do not count it as a builder gap. */
-  private static <T> java.util.Optional<T> mcAddsNothing( String reason, List<RolapMember> members ) {
+  private static <T> java.util.Optional<T> mcAddsNothing( String reason, List<Member> members ) {
     org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
         "memberConstraintContribution adds-nothing reason={} first={} n={}", reason,
         members.isEmpty() ? "-" : members.get( 0 ).getUniqueName(), members.size() );
@@ -305,7 +304,7 @@ public class MemberConstraintWriter {
   }
 
   public static java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
-      memberConstraintContribution( RolapCube baseCube, List<RolapMember> members, boolean restrictMemberTypes,
+      memberConstraintContribution( Cube baseCube, List<Member> members, boolean restrictMemberTypes,
       boolean exclude ) {
     return memberConstraintContribution( baseCube, null, members, restrictMemberTypes, exclude, false );
   }
@@ -321,7 +320,7 @@ public class MemberConstraintWriter {
    * form; an agg-unresolvable column or a no-star-key level returns empty (→ recorder).
    */
   public static java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
-      memberConstraintContribution( RolapCube baseCube, AggStar aggStar, List<RolapMember> members,
+      memberConstraintContribution( Cube baseCube, AggStar aggStar, List<Member> members,
       boolean restrictMemberTypes, boolean exclude ) {
     return memberConstraintContribution( baseCube, aggStar, members, restrictMemberTypes, exclude, false );
   }
@@ -330,15 +329,14 @@ public class MemberConstraintWriter {
    * The agg-join-channel provenance of a member-set predicate produced with a non-null
    * {@code aggStar}: the aggregate table carrying the member level's substituted key column — the
    * table an {@code AggPlan.AggColumnPredicate} pairs with the predicate the aggStar-threaded
-   * {@link #memberConstraintContribution(RolapCube, AggStar, List, boolean, boolean)} returned
+   * {@link #memberConstraintContribution(Cube, AggStar, List, boolean, boolean)} returned
    * (same first-member level, same star key column). Empty when the level has no star key or the
    * agg star has no column for it — in that case the threaded producer has already bailed, so
    * callers treat empty as a bail of their own.
    */
   public static java.util.Optional<AggStar.Table> aggMemberTable(
-      RolapCube baseCube, AggStar aggStar, RolapLevel memberLevel ) {
-    RolapStar.Column column = ( memberLevel instanceof RolapCubeLevel rcl )
-        ? rcl.getBaseStarKeyColumn( baseCube ) : null;
+      Cube baseCube, AggStar aggStar, Level memberLevel ) {
+    RolapStar.Column column = Star.of( memberLevel ).starKeyColumn( baseCube );
     if ( column == null ) {
       return java.util.Optional.empty();
     }
@@ -364,7 +362,7 @@ public class MemberConstraintWriter {
    * superset of the default producer's (the tuple branch has extra bail shapes).
    */
   public static java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
-      memberConstraintContributionFactored( RolapCube baseCube, List<RolapMember> members,
+      memberConstraintContributionFactored( Cube baseCube, List<Member> members,
       boolean restrictMemberTypes, boolean exclude ) {
     return memberConstraintContribution( baseCube, null, members, restrictMemberTypes, exclude, true );
   }
@@ -384,25 +382,25 @@ public class MemberConstraintWriter {
    * pure per-level producer bails.
    */
   public static java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
-      memberConstraintContributionFactoredExclude( RolapCube baseCube, List<RolapMember> members,
+      memberConstraintContributionFactoredExclude( Cube baseCube, List<Member> members,
       boolean restrictMemberTypes ) {
     return memberConstraintContribution( baseCube, null, members, restrictMemberTypes, true, true );
   }
 
   private static java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
-      memberConstraintContribution( RolapCube baseCube, AggStar aggStar, List<RolapMember> members,
+      memberConstraintContribution( Cube baseCube, AggStar aggStar, List<Member> members,
       boolean restrictMemberTypes, boolean exclude, boolean factoredMemberForm ) {
     if ( members.isEmpty() ) {
       return mcBail( "empty-member-set", members );
     }
-    RolapMember member = members.get( 0 );
-    RolapLevel memberLevel = member.getLevel();
-    RolapMember firstUniqueParent = member;
+    Member member = members.get( 0 );
+    Level memberLevel = member.getLevel();
+    Member firstUniqueParent = member;
     for ( ; firstUniqueParent != null && !firstUniqueParent.getLevel().isUnique();
         firstUniqueParent = firstUniqueParent.getParentMember() ) {
       // advance to the first unique parent level, as addMemberConstraint does
     }
-    RolapLevel firstUniqueParentLevel = ( firstUniqueParent != null ) ? firstUniqueParent.getLevel() : null;
+    Level firstUniqueParentLevel = ( firstUniqueParent != null ) ? firstUniqueParent.getLevel() : null;
     java.util.Optional<List<org.eclipse.daanse.sql.statement.api.expression.Predicate>> parts =
         generateSingleValueInPredicatePure( baseCube, aggStar, members, firstUniqueParentLevel,
             restrictMemberTypes, exclude, true );
@@ -422,7 +420,7 @@ public class MemberConstraintWriter {
       // Optional: every consumer already maps an all-member set to its own adds-nothing form
       // (ConstraintContribution.EMPTY, or its existence-join decision). The split reasons keep the
       // log attributable — an all-member/calculated-only return is benign, not a builder gap.
-      if ( members.stream().allMatch( RolapMember::isAll ) ) {
+      if ( members.stream().allMatch( Member::isAll ) ) {
         return mcAddsNothing( "all-member-set", members );
       }
       if ( members.stream().allMatch( m -> m.isCalculated() && !m.isParentChildLeaf() ) ) {
@@ -433,8 +431,7 @@ public class MemberConstraintWriter {
     // No star key (shared / non-cube level): the parts already constrain the level KEY EXPRESSIONS,
     // which live in the plain level FROM — carry a table-less ColumnPredicate (consumers use the
     // table only for fact joins, which a dimension-only restriction never takes).
-    RolapStar.Column column = ( memberLevel instanceof RolapCubeLevel rolapCubeLevel )
-        ? rolapCubeLevel.getBaseStarKeyColumn( baseCube ) : null;
+    RolapStar.Column column = Star.of( memberLevel ).starKeyColumn( baseCube );
     // A MULTI-member set spanning MULTIPLE levels: the per-level parts are an IN-per-level whose AND is the
     // CROSS-PRODUCT ("dept in (a,c) and family in (b,d)" = 4 combos), semantically wrong vs the TUPLE
     // IN "(dept, family) in ((a,b),(c,d))" (2 combos). Emit the tuple IN via the pure multiValueInPredicatePure
@@ -513,15 +510,15 @@ public class MemberConstraintWriter {
    * to the reference).
    */
   private static java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate>
-      multiValueInPredicatePure( RolapCube baseCube, AggStar aggStar, List<RolapMember> members,
-      RolapLevel fromLevel ) {
+      multiValueInPredicatePure( Cube baseCube, AggStar aggStar, List<Member> members,
+      Level fromLevel ) {
     List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression> colExprs = new ArrayList<>();
-    for ( RolapMember m = members.get( 0 ); m != null; m = m.getParentMember() ) {
+    for ( Member m = members.get( 0 ); m != null; m = m.getParentMember() ) {
       if ( m.isAll() ) {
         continue;
       }
-      RolapLevel level = m.getLevel();
-      RolapStar.Column column = ( level instanceof RolapCubeLevel rcl ) ? rcl.getBaseStarKeyColumn( baseCube ) : null;
+      Level level = m.getLevel();
+      RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
       if ( column != null ) {
         // Pure column node, or its aggregate substitution when an aggStar is threaded; empty ->
         // column-less / agg-unresolvable: nothing to render.
@@ -538,10 +535,10 @@ public class MemberConstraintWriter {
         }
         // Shared / non-cube level (no star key): constrain on the level KEY expression, exactly like
         // the single-value pure path — the key already lives in the plain level FROM.
-        if ( level.getKeyExp() == null ) {
+        if ( Star.of(level).keyExp() == null ) {
           return java.util.Optional.empty();
         }
-        colExprs.add( org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor( level.getKeyExp() ) );
+        colExprs.add( org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor( Star.of(level).keyExp() ) );
       }
       if ( level == fromLevel ) {
         break;
@@ -551,21 +548,21 @@ public class MemberConstraintWriter {
       return java.util.Optional.empty();
     }
     List<List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression>> valueRows = new ArrayList<>();
-    for ( RolapMember m : members ) {
+    for ( Member m : members ) {
       if ( m.isCalculated() ) {
         return java.util.Optional.empty();
       }
       List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression> row = new ArrayList<>();
-      for ( RolapMember p = m; p != null; p = p.getParentMember() ) {
+      for ( Member p = m; p != null; p = p.getParentMember() ) {
         if ( p.isAll() ) {
           continue;
         }
-        RolapLevel level = p.getLevel();
-        Object key = p.getKey();
+        Level level = p.getLevel();
+        Object key = Star.keyOf(p).key();
         if ( key == null || key == Util.sqlNullValue ) {
           return java.util.Optional.empty();
         }
-        row.add( org.eclipse.daanse.sql.statement.api.Expressions.literal( key, level.getDatatype() ) );
+        row.add( org.eclipse.daanse.sql.statement.api.Expressions.literal( key, Star.of(level).keyDatatype() ) );
         if ( level == fromLevel ) {
           break;
         }
@@ -592,14 +589,14 @@ public class MemberConstraintWriter {
    * falls back to the reference.
    */
   private static java.util.Optional<List<org.eclipse.daanse.sql.statement.api.expression.Predicate>>
-      isNullExprsPure( RolapCube baseCube, AggStar aggStar, List<RolapMember> members, RolapLevel fromLevel ) {
+      isNullExprsPure( Cube baseCube, AggStar aggStar, List<Member> members, Level fromLevel ) {
     List<org.eclipse.daanse.sql.statement.api.expression.Predicate> isNulls = new ArrayList<>();
-    for ( RolapMember m = members.get( 0 ); m != null; m = m.getParentMember() ) {
+    for ( Member m = members.get( 0 ); m != null; m = m.getParentMember() ) {
       if ( m.isAll() ) {
         continue;
       }
-      RolapLevel level = m.getLevel();
-      RolapStar.Column column = ( level instanceof RolapCubeLevel rcl ) ? rcl.getBaseStarKeyColumn( baseCube ) : null;
+      Level level = m.getLevel();
+      RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
       org.eclipse.daanse.sql.statement.api.expression.SqlExpression colExpr;
       if ( column != null ) {
         // Same column-node rule as multiValueInPredicatePure (agg-aware when threaded).
@@ -610,10 +607,10 @@ public class MemberConstraintWriter {
         }
         colExpr = node.get();
       } else {
-        if ( aggStar != null || level.getKeyExp() == null ) {
+        if ( aggStar != null || Star.of(level).keyExp() == null ) {
           return java.util.Optional.empty();
         }
-        colExpr = org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor( level.getKeyExp() );
+        colExpr = org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor( Star.of(level).keyExp() );
       }
       isNulls.add( org.eclipse.daanse.sql.statement.api.Predicates.isNull( colExpr ) );
       if ( level == fromLevel ) {
@@ -658,31 +655,30 @@ public class MemberConstraintWriter {
    * branch), no null-parent group (the plain tuple-IN twin owns it), or any unresolvable column.
    */
   public static java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate>
-      memberConstraintContributionCompoundNullParent( RolapCube baseCube, List<RolapMember> members,
+      memberConstraintContributionCompoundNullParent( Cube baseCube, List<Member> members,
       boolean restrictMemberTypes ) {
     if ( members.isEmpty() ) {
       return mcBail( "compound-null-parent-empty-set", members );
     }
-    RolapMember member = members.get( 0 );
-    RolapLevel memberLevel = member.getLevel();
+    Member member = members.get( 0 );
+    Level memberLevel = member.getLevel();
     if ( memberLevel.isUnique() || membersAreCrossProduct( members ) ) {
       // addMemberConstraint's else-branch (factored per-level INs) — not the compound shape.
       return mcBail( "compound-null-parent-not-compound-shape", members );
     }
-    RolapStar.Column column = ( memberLevel instanceof RolapCubeLevel rcl )
-        ? rcl.getBaseStarKeyColumn( baseCube ) : null;
+    RolapStar.Column column = Star.of( memberLevel ).starKeyColumn( baseCube );
     if ( column == null ) {
       return mcBail( "compound-null-parent-no-star-key", members );
     }
-    RolapMember firstUniqueParent = member;
+    Member firstUniqueParent = member;
     for ( ; firstUniqueParent != null && !firstUniqueParent.getLevel().isUnique();
         firstUniqueParent = firstUniqueParent.getParentMember() ) {
       // advance to the first unique parent level, as addMemberConstraint does
     }
-    RolapLevel fromLevel = ( firstUniqueParent != null ) ? firstUniqueParent.getLevel() : null;
+    Level fromLevel = ( firstUniqueParent != null ) ? firstUniqueParent.getLevel() : null;
     // condition1: the tuple IN over the members WITHOUT null ancestor values; the null-parented
     // members land in the side map (parent -> children), in first-encounter order.
-    Map<RolapMember, List<RolapMember>> parentChildrenMap = new LinkedHashMap<>();
+    Map<Member, List<Member>> parentChildrenMap = new LinkedHashMap<>();
     java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> nonNullTupleIn =
         compoundNonNullMembersTupleIn( baseCube, members, fromLevel, restrictMemberTypes,
             parentChildrenMap );
@@ -695,20 +691,20 @@ public class MemberConstraintWriter {
     }
     List<org.eclipse.daanse.sql.statement.api.expression.Predicate> pieces = new ArrayList<>();
     nonNullTupleIn.ifPresent( pieces::add );
-    for ( Map.Entry<RolapMember, List<RolapMember>> group : parentChildrenMap.entrySet() ) {
-      RolapMember p = group.getKey();
+    for ( Map.Entry<Member, List<Member>> group : parentChildrenMap.entrySet() ) {
+      Member p = group.getKey();
       List<org.eclipse.daanse.sql.statement.api.expression.Predicate> groupParts = new ArrayList<>();
       // The parent lineage: one constrainLevelPredicate piece per level p..fromLevel (All skipped).
       // The recorder gated the "#null" literal OUT of the node path (its byte contract was the
       // constrainLevel "( col IS NULL )" string); the node twin routes it THROUGH — the same
       // column resolution maps the null literal to Predicates.isNull (the sole spelling delta).
-      for ( RolapMember gp = p; gp != null; gp = gp.getParentMember() ) {
+      for ( Member gp = p; gp != null; gp = gp.getParentMember() ) {
         if ( gp.isAll() ) {
           continue;
         }
-        RolapLevel level = gp.getLevel();
-        String levelValue = getColumnValue( level.getNameExp() != null
-            ? gp.getName() : gp.getKey(), level.getDatatype() );
+        Level level = gp.getLevel();
+        String levelValue = getColumnValue( Star.of(level).nameExp().isPresent()
+            ? gp.getName() : Star.keyOf(gp).key(), Star.of(level).keyDatatype() );
         java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> levelPred =
             LevelConstraintGenerator.constrainLevelPredicate(
                 level, baseCube, null, new String[] { levelValue }, false );
@@ -723,9 +719,9 @@ public class MemberConstraintWriter {
       // The children of this null parent: multi-level -> tuple IN down to the parent's child level;
       // children on the member level itself -> the single-value IN parts (unwrapped, " and "-joined
       // by the group And exactly like the recorder's appended string).
-      List<RolapMember> children = group.getValue();
+      List<Member> children = group.getValue();
       if ( !children.isEmpty() ) {
-        RolapLevel childrenLevel = (RolapLevel) p.getLevel().getChildLevel();
+        Level childrenLevel = p.getLevel().getChildLevel();
         if ( childrenLevel != memberLevel ) {
           java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> childIn =
               multiValueInPredicatePure( baseCube, null, children, childrenLevel );
@@ -768,17 +764,16 @@ public class MemberConstraintWriter {
    * level shape the string path would still render.
    */
   private static java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate>
-      compoundNonNullMembersTupleIn( RolapCube baseCube, List<RolapMember> members,
-      RolapLevel fromLevel, boolean restrictMemberTypes,
-      Map<RolapMember, List<RolapMember>> parentWithNullToChildrenMap ) {
+      compoundNonNullMembersTupleIn( Cube baseCube, List<Member> members,
+      Level fromLevel, boolean restrictMemberTypes,
+      Map<Member, List<Member>> parentWithNullToChildrenMap ) {
     List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression> colExprs = new ArrayList<>();
-    for ( RolapMember m = members.get( 0 ); m != null; m = m.getParentMember() ) {
+    for ( Member m = members.get( 0 ); m != null; m = m.getParentMember() ) {
       if ( m.isAll() ) {
         continue;
       }
-      RolapLevel level = m.getLevel();
-      RolapStar.Column column = ( level instanceof RolapCubeLevel rcl )
-          ? rcl.getBaseStarKeyColumn( baseCube ) : null;
+      Level level = m.getLevel();
+      RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
       if ( column == null ) {
         return null; // no star key: getColumnString's name-exp fallback is not modelled — bail
       }
@@ -796,7 +791,7 @@ public class MemberConstraintWriter {
       return null;
     }
     List<List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression>> valueRows = new ArrayList<>();
-    for ( RolapMember m : members ) {
+    for ( Member m : members ) {
       if ( m.isCalculated() ) {
         if ( restrictMemberTypes ) {
           throw Util.newInternal( new StringBuilder(ADD_MEMBER_CONSTRAINT_CANNOT_RESTRICT_SQL_TO_CALCULATED_MEMBER)
@@ -806,14 +801,14 @@ public class MemberConstraintWriter {
       }
       List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression> row = new ArrayList<>();
       boolean containsNull = false;
-      for ( RolapMember p = m; p != null; p = p.getParentMember() ) {
+      for ( Member p = m; p != null; p = p.getParentMember() ) {
         if ( p.isAll() ) {
           continue;
         }
-        RolapLevel level = p.getLevel();
-        String value = getColumnValue( p.getKey(), level.getDatatype() );
+        Level level = p.getLevel();
+        String value = getColumnValue( Star.keyOf(p).key(), Star.of(level).keyDatatype() );
         if ( RolapUtil.mdxNullLiteral().equalsIgnoreCase( value ) ) {
-          List<RolapMember> childrenList =
+          List<Member> childrenList =
               parentWithNullToChildrenMap.computeIfAbsent( p, k -> new ArrayList<>() );
           if ( m != p ) {
             childrenList.add( m );
@@ -821,7 +816,7 @@ public class MemberConstraintWriter {
           containsNull = true;
           break;
         }
-        row.add( org.eclipse.daanse.sql.statement.api.Expressions.literal( value, level.getDatatype() ) );
+        row.add( org.eclipse.daanse.sql.statement.api.Expressions.literal( value, Star.of(level).keyDatatype() ) );
         if ( p.getLevel() == fromLevel ) {
           break;
         }
@@ -844,14 +839,14 @@ public class MemberConstraintWriter {
    * represents EXACTLY the member set (not an over-broad cross-product) AND matches the factored form
    * (e.g. two cities in the same state → "city IN (..) AND state = X"). Non-rectangles need the tuple IN.
    */
-  static boolean membersFormRectangle( List<RolapMember> members, RolapLevel fromLevel ) {
-    java.util.Map<RolapLevel, java.util.Set<Object>> perLevel = new java.util.LinkedHashMap<>();
-    for ( RolapMember m : members ) {
-      for ( RolapMember p = m; p != null; p = p.getParentMember() ) {
+  static boolean membersFormRectangle( List<Member> members, Level fromLevel ) {
+    java.util.Map<Level, java.util.Set<Object>> perLevel = new java.util.LinkedHashMap<>();
+    for ( Member m : members ) {
+      for ( Member p = m; p != null; p = p.getParentMember() ) {
         if ( p.isAll() ) {
           continue;
         }
-        perLevel.computeIfAbsent( p.getLevel(), k -> new java.util.HashSet<>() ).add( p.getKey() );
+        perLevel.computeIfAbsent( p.getLevel(), k -> new java.util.HashSet<>() ).add( Star.keyOf(p).key() );
         if ( p.getLevel() == fromLevel ) {
           break;
         }

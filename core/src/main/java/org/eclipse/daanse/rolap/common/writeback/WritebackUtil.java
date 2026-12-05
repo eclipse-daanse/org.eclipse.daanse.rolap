@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.writeback;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,8 +41,6 @@ import org.eclipse.daanse.olap.api.result.AllocationPolicy;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.query.IdentifierParser;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
-import org.eclipse.daanse.rolap.element.RolapBaseCubeMeasure;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapCubeMember;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
@@ -52,20 +51,20 @@ import org.slf4j.LoggerFactory;
 public class WritebackUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(WritebackUtil.class);
 
-    public static void commit(RolapCube cube, Connection con, List<Map<String, Map.Entry<Datatype, Object>>> sessionValues, String userId) {
+    public static void commit(Cube cube, Connection con, List<Map<String, Map.Entry<Datatype, Object>>> sessionValues, String userId) {
         int rowCount = sessionValues == null ? 0 : sessionValues.size();
         // INFO so operators can confirm the commit path is reached without
         // turning on DEBUG. Logs unconditionally — even when the cube has no
         // writeback table (helps diagnose "I clicked Publish but nothing
         // happened" cases).
         LOGGER.info("Writeback[commit] cube='{}' rows={} userId='{}' hasWritebackTable={}",
-                cube.getName(), rowCount, userId, cube.getWritebackTable().isPresent());
+                cube.getName(), rowCount, userId, Star.of(cube).writebackTable().isPresent());
 
-        if (!cube.getWritebackTable().isPresent()) {
+        if (!Star.of(cube).writebackTable().isPresent()) {
             return;
         }
 
-        RolapWritebackTable writebackTable = cube.getWritebackTable().get();
+        RolapWritebackTable writebackTable = Star.of(cube).writebackTable().get();
         if (rowCount == 0) {
             LOGGER.info("Writeback[commit] cube='{}' writebackTable='{}' — no rows to write",
                     cube.getName(), writebackTable.getName());
@@ -79,7 +78,7 @@ public class WritebackUtil {
         BatchInsertEmitter.execute(cube, dataSource, RelationalContext.of(con.getContext()).getDialect(), writebackTable, sessionValues, userId);
     }
 
-    public static List<Map<String, Map.Entry<DataTypeJdbc, Object>>> getAllocationValues(RolapCube rolapCube,
+    public static List<Map<String, Map.Entry<DataTypeJdbc, Object>>> getAllocationValues(Cube rolapCube,
             String tupleString,
             Object value,
             AllocationPolicy allocationPolicy, Role role
@@ -90,7 +89,7 @@ public class WritebackUtil {
             // up on the first Integer literal or empty expression
             final Double doubleValue = AllocationPolicyApplier.num(value);
             //[D1.HierarchyWithHasAll].[Level11], [Measures].[Measure1]
-                Optional<RolapWritebackTable> oWritebackTable = rolapCube.getWritebackTable();
+                Optional<RolapWritebackTable> oWritebackTable = Star.of(rolapCube).writebackTable();
                 if (oWritebackTable.isPresent()) {
                     RolapWritebackTable writebackTable = oWritebackTable.get();
                     List<List<IdentifierSegment>> segmentList = IdentifierParser.parseIdentifierList(tupleString.replace("(", "").replace(")", ""));
@@ -107,7 +106,8 @@ public class WritebackUtil {
                             String measureName = measure;
                             Optional<Member> oMember =
                                 rolapCube.getMeasures().stream().filter(m -> m.getUniqueName().equals(measureName)).findFirst();
-                            if (oMember.isPresent() && oMember.get() instanceof RolapBaseCubeMeasure rolapBaseCubeMeasure) {
+                            if (oMember.isPresent() && Star.isBaseMeasure(oMember.get())) {
+                                Member rolapBaseCubeMeasure = oMember.get();
                                 if (tuples.size() > 1) {
                                     String hierarchyName = tuples.get(1);
                                     Optional<Hierarchy> oRolapHierarchy =
@@ -218,7 +218,7 @@ public class WritebackUtil {
             return res;
         }
 
-    private static List<Set<Member>> getRowMembers(RolapWritebackTable writebackTable, Dimension dimension, RolapCube rolapCube, List<List<IdentifierSegment>> filterList, Role role) {
+    private static List<Set<Member>> getRowMembers(RolapWritebackTable writebackTable, Dimension dimension, Cube rolapCube, List<List<IdentifierSegment>> filterList, Role role) {
     	List<Set<Member>> result = new ArrayList<Set<Member>>();
     	if (writebackTable.getColumns() != null) {
     		for (RolapWritebackColumn writebackColumn : writebackTable.getColumns()) {
@@ -246,7 +246,7 @@ public class WritebackUtil {
 		return result;
 	}
 
-	private static Set<Member> getMembers(Dimension d, RolapCube rolapCube, Role role) {
+	private static Set<Member> getMembers(Dimension d, Cube rolapCube, Role role) {
 		Set<Member> result = new HashSet<Member>();
 		List<? extends Hierarchy> hs = d.getHierarchies();
 		if (hs != null) {
@@ -265,6 +265,7 @@ public class WritebackUtil {
         return filterList.stream().filter(l -> (l.size() > 0 && name.equals(l.get(0).getName()))).findFirst();
 	}
 
+	// the member listings below read the hierarchy's role reader and the ROLAP member kinds
 	private static Optional<Member> getHierarchy(List<? extends Level> levels, List<String> memberNames, Cube cube, Hierarchy hierarchy, Role role) {
         Optional<RolapMember> result = Optional.empty();
         if (levels.size() > memberNames.size()) {

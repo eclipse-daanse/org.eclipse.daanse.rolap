@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.writeback;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -24,7 +25,6 @@ import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
 
 public class WritebackRowBuilder {
 	
@@ -54,8 +54,8 @@ public class WritebackRowBuilder {
                             Optional<Member> oMember = ms.stream().filter(m -> dimensionWritebackAttribute.equals(m.getDimension())).findFirst();
                             if (oMember.isPresent()) {
                                 Member m = oMember.get();
-                                if (m instanceof RolapCubeMember rolapCubeMember) {
-                                    Object key = rolapCubeMember.getKey();
+                                if (Star.isCubeMember(m)) {
+                                    Object key = Star.keyOf(m).key();
                                     mRes.put(rolapWritebackAttribute.getColumn().getName(),
                                         Map.entry(rolapWritebackAttribute.getColumn().getType() != null ? rolapWritebackAttribute.getColumn().getType() : DataTypeJdbc.VARCHAR, key));
                                 } else {

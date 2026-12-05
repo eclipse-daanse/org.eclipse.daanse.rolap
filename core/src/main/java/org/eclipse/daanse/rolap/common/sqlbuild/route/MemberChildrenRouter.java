@@ -13,10 +13,12 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild.route;
 
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.util.List;
 import java.util.function.Supplier;
 
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint;
@@ -26,9 +28,6 @@ import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sqlbuild.MemberSqlMapper;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 
 /**
@@ -58,19 +57,19 @@ public final class MemberChildrenRouter {
     }
 
     public static Route route(
-        RolapHierarchy hierarchy,
-        RolapMember member,
+        Hierarchy hierarchy,
+        Member member,
         AggStar aggStar,
         MemberChildrenConstraint constraint)
     {
-        RolapLevel level = (RolapLevel) member.getLevel().getChildLevel();
+        Level level = member.getLevel().getChildLevel();
         if (aggStar != null) {
             // An aggregate-table children read OUTSIDE the collapsed single-column shape (that shape
             // keeps its dedicated shortcut inside the branch below) builds through
             // MemberSqlMapper.aggChildMemberSql: the agg-mode contribution's orderedAggPredicates +
             // memberKeyGroup cover every conjunct (passing where() too would double-emit them). An
             // untranslatable contribution (empty, or no AggPlan) keeps the recorder.
-            if (!(SqlMemberSource.isLevelCollapsed(aggStar, (RolapCubeLevel) level)
+            if (!(SqlMemberSource.isLevelCollapsed(aggStar, level)
                     && !SqlMemberSource.levelContainsMultipleColumns(level))) {
                 ContributionResult contribution =
                     constraint.toContribution(null, aggStar, member);
@@ -81,7 +80,7 @@ public final class MemberChildrenRouter {
                     RolapUtil.SQL_GEN_LOGGER.debug(
                         "member-children level={}: {} -> builder authoritative",
                         level.getUniqueName(),
-                        SqlMemberSource.isLevelCollapsed(aggStar, (RolapCubeLevel) level)
+                        SqlMemberSource.isLevelCollapsed(aggStar, level)
                             ? "agg-mc-dimjoin" : "agg-mc-factjoin");
                     return new Route.Builder(
                         () -> MemberSqlMapper.aggChildMemberSql(level, aggStar, ngb,
@@ -225,7 +224,7 @@ public final class MemberChildrenRouter {
     }
 
     @SuppressWarnings("unchecked")
-    private static boolean needsGroupBy(RolapHierarchy hierarchy, RolapLevel level) {
-        return RolapUtil.isGroupByNeeded(hierarchy, (List<RolapLevel>) hierarchy.getLevels(), level.getDepth());
+    private static boolean needsGroupBy(Hierarchy hierarchy, Level level) {
+        return RolapUtil.isGroupByNeeded(hierarchy, hierarchy.getLevels(), level.getDepth());
     }
 }

@@ -80,7 +80,7 @@ class ScenarioImplTextWritebackTest {
 
         // ----- cube + measure -----
         RolapCube cube = mock(RolapCube.class);
-        when(cube.getWritebackTable()).thenReturn(Optional.of(writebackTable));
+        when(cube.writebackTable()).thenReturn(Optional.of(writebackTable));
 
         RolapStoredMeasure measure = mock(RolapStoredMeasure.class);
         when(measure.getCube()).thenReturn(cube);
@@ -176,7 +176,7 @@ class ScenarioImplTextWritebackTest {
         RolapWritebackTable wbTable = new RolapWritebackTable("FACTWB", null, List.of(attr, commentsWb));
 
         RolapCube cube = mock(RolapCube.class);
-        when(cube.getWritebackTable()).thenReturn(Optional.of(wbTable));
+        when(cube.writebackTable()).thenReturn(Optional.of(wbTable));
 
         RolapStoredMeasure measure = mock(RolapStoredMeasure.class);
         when(measure.getCube()).thenReturn(cube);
@@ -213,7 +213,7 @@ class ScenarioImplTextWritebackTest {
         RolapWritebackTable wbTable = new RolapWritebackTable("FACTWB", null, List.of(amountWb));
 
         RolapCube cube = mock(RolapCube.class);
-        when(cube.getWritebackTable()).thenReturn(Optional.of(wbTable));
+        when(cube.writebackTable()).thenReturn(Optional.of(wbTable));
 
         // The cell's measure references a measure that is NOT in the
         // writeback table.
@@ -258,7 +258,7 @@ class ScenarioImplTextWritebackTest {
         RolapWritebackTable wbTable = new RolapWritebackTable("FACTWB", null, List.of(attr, commentsWb));
 
         RolapCube cube = mock(RolapCube.class);
-        when(cube.getWritebackTable()).thenReturn(Optional.of(wbTable));
+        when(cube.writebackTable()).thenReturn(Optional.of(wbTable));
 
         RolapStoredMeasure measure = mock(RolapStoredMeasure.class);
         when(measure.getCube()).thenReturn(cube);

@@ -26,6 +26,8 @@
 
 package org.eclipse.daanse.rolap.common;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Level;
 import java.sql.SQLException;
 import java.util.List;
 
@@ -101,9 +103,9 @@ public interface TupleReader {
      *     this level
      */
     void addLevelMembers(
-        RolapLevel level,
+        Level level,
         MemberBuilder memberBuilder,
-        List<RolapMember> srcMembers);
+        List<? extends Member> srcMembers);
 
     /**
      * Performs the read.
@@ -117,7 +119,7 @@ public interface TupleReader {
     TupleList readTuples(
         Context context,
         TupleList partialResult,
-        List<List<RolapMember>> newPartialResult);
+        List<List<Member>> newPartialResult);
 
     /**
      * Performs the read.
@@ -133,7 +135,7 @@ public interface TupleReader {
     TupleList readMembers(
         Context context,
         TupleList partialResult,
-        List<List<RolapMember>> newPartialResult);
+        List<List<Member>> newPartialResult);
 
     /**
      * Returns an object that uniquely identifies the Result that this

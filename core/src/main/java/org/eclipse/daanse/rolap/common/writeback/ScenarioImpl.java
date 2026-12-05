@@ -13,6 +13,11 @@
  */
 package org.eclipse.daanse.rolap.common.writeback;
 
+import org.eclipse.daanse.rolap.element.RolapCatalog;
+import org.eclipse.daanse.rolap.element.RolapCube;
+import org.eclipse.daanse.olap.api.element.StoredMeasure;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -45,11 +50,6 @@ import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -139,9 +139,9 @@ public class ScenarioImpl implements Scenario {
         // datatype. If the target is text (TextAggMeasure → VARCHAR) we take a
         // short path that bypasses allocation and writes one row directly to
         // sessionValues.
-        final RolapStoredMeasure measure = (RolapStoredMeasure) members.getFirst();
-        final RolapCube baseCube = measure.getCube();
-        final Optional<RolapWritebackTable> oWritebackTable = baseCube.getWritebackTable();
+        final Member measure = members.getFirst();
+        final Cube baseCube = ((StoredMeasure) measure).getCube();
+        final Optional<RolapWritebackTable> oWritebackTable = Star.of(baseCube).writebackTable();
         RolapWritebackMeasure targetWb = null;
         if (oWritebackTable.isPresent()) {
             for (RolapWritebackColumn col : oWritebackTable.get().getColumns()) {
@@ -213,8 +213,7 @@ public class ScenarioImpl implements Scenario {
         // forth.
         // (`measure` and `baseCube` were resolved at the top of this method when
         // we looked up the target writeback measure's datatype.)
-        final RolapStar.Measure starMeasure =
-            (RolapStar.Measure) measure.getStarMeasure();
+        final RolapStar.Measure starMeasure = Star.of(measure).starMeasure();
         assert starMeasure != null;
         int starColumnCount = starMeasure.getStar().getColumnCount();
         final BitKey constrainedColumnsBitKey =
@@ -222,15 +221,15 @@ public class ScenarioImpl implements Scenario {
         Object[] keyValues = new Object[starColumnCount];
         for (int i = 1; i < members.size(); i++) {
             Member member = members.get(i);
-            for (RolapCubeMember m = (RolapCubeMember) member;
+            for (Member m = member;
                  m != null && !m.isAll();
                  m = m.getParentMember())
             {
-                final RolapCubeLevel level = m.getLevel();
-                RolapStar.Column column = level.getBaseStarKeyColumn(baseCube);
+                final Level level = m.getLevel();
+                RolapStar.Column column = Star.of(level).starKeyColumn(baseCube);
                 if (column != null) {
                     final int bitPos = column.getBitPosition();
-                    keyValues[bitPos] = m.getKey();
+                    keyValues[bitPos] = Star.keyOf(m).key();
                     constrainedColumnsBitKey.set(bitPos);
                 }
                 if (level.areMembersUnique()) {
@@ -341,7 +340,7 @@ public class ScenarioImpl implements Scenario {
                 if (member.isAll()) {
                     return null;
                 }
-                return (member instanceof RolapCubeMember rcm) ? rcm.getKey() : member.getName();
+                return Star.isCubeMember(member) ? Star.keyOf(member).key() : member.getName();
             }
         }
         return null;
@@ -432,6 +431,7 @@ public class ScenarioImpl implements Scenario {
     public void register(RolapCatalog schema) {
         // Add a value to the [Scenario] dimension of every cube that has
         // writeback enabled.
+        // publishing the scenario member creates an element (RolapCube.createCalculatedMember with a compiled Calc)
         for (RolapCube cube : schema.getCubeList()) {
             for (Hierarchy hierarchy : cube.getHierarchies()) {
                 if (isScenario(hierarchy)) {
@@ -503,7 +503,7 @@ public class ScenarioImpl implements Scenario {
      * @return Number of atomic cells in cell
  */
     private static double computeAtomicCellCount(
-        RolapCube cube, List<Member> memberList)
+        Cube cube, List<Member> memberList)
     {
         // Implementation generates and executes a recursive MDX query. This
         // may not be the most efficient implementation, but achieves the
@@ -515,7 +515,7 @@ public class ScenarioImpl implements Scenario {
         int k = 0;
         for (Member member : memberList) {
             if (member.isMeasure()) {
-                member = cube.factCountMeasure;
+                member = cube.atomicCellCountMeasure().orElse(null);
                 assert member != null
                     : "fact count measure is required for writeback cubes";
             }
@@ -589,7 +589,7 @@ public class ScenarioImpl implements Scenario {
          * @param allocationPolicy Allocation policy
  */
         WritebackCellImpl(
-            RolapCube cube,
+            Cube cube,
             List<Member> members,
             BitKey constrainedColumnsBitKey,
             Object[] keyValues,

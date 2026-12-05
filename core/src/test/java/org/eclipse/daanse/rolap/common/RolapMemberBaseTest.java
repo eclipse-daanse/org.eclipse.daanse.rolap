@@ -104,6 +104,7 @@ class RolapMemberBaseTest {
         when(property1.getFormatter()).thenReturn(propertyFormatter);
         RolapProperty[] properties = {property1, property2};
         when(level.getProperties()).thenReturn(properties);
+        when(level.starProperties()).thenReturn(properties);
         when(propertyFormatter.format(
             any(Member.class),
             any(),

@@ -123,11 +123,16 @@ class MemberSqlMapperAggTest {
         when(level.getHierarchy()).thenReturn(hierarchy);
         when(level.getUniqueName()).thenReturn(uniqueName);
         when(level.getKeyExp()).thenReturn(key);
+        when(level.keyExp()).thenReturn(key);
         when(level.hasCaptionColumn()).thenReturn(caption != null);
         when(level.getCaptionExp()).thenReturn(caption);
+        when(level.captionExp()).thenReturn(java.util.Optional.ofNullable(caption));
         when(level.getOrdinalExps()).thenAnswer(inv -> ordinals);
+        when(level.ordinalExps()).thenAnswer(inv -> ordinals);
         when(level.getProperties()).thenReturn(new RolapProperty[0]);
+        when(level.starProperties()).thenReturn(new RolapProperty[0]);
         when(level.getStarKeyColumn()).thenReturn(starColumn);
+        when(level.starKeyColumn()).thenReturn(starColumn);
         return level;
     }
 
@@ -136,7 +141,7 @@ class MemberSqlMapperAggTest {
         org.eclipse.daanse.rolap.element.RolapCubeHierarchy h =
                 mock(org.eclipse.daanse.rolap.element.RolapCubeHierarchy.class);
         when(h.getRelation()).thenReturn(relation);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); }
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
         return h;
     }
 

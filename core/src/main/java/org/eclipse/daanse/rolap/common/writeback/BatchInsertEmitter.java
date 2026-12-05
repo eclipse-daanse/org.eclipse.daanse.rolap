@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.writeback;
 
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -24,7 +25,6 @@ import javax.sql.DataSource;
 
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.Datatype;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.InsertStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
@@ -36,7 +36,7 @@ public class BatchInsertEmitter {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(WritebackUtil.class);
 
-    public static void execute(RolapCube cube, DataSource dataSource, Dialect dialect, RolapWritebackTable writebackTable, List<Map<String, Map.Entry<Datatype, Object>>> sessionValues, String userId) {
+    public static void execute(Cube cube, DataSource dataSource, Dialect dialect, RolapWritebackTable writebackTable, List<Map<String, Map.Entry<Datatype, Object>>> sessionValues, String userId) {
         final boolean withUser = userId != null;
         final List<String> dataColumns = writebackTable.getColumns().stream()
                 .map(c -> c.getColumn().getName()).toList();

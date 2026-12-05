@@ -27,6 +27,9 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -46,7 +49,6 @@ import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 
 /**
@@ -144,12 +146,12 @@ public class RolapNativeTopCount extends RolapNativeSet {
          */
         @Override
         protected org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
-            RolapCube baseCube, AggStar aggStar, CalcLift lift) {
+            Cube baseCube, AggStar aggStar, CalcLift lift) {
             return contribution(baseCube, aggStar, true, lift);
         }
 
         private org.eclipse.daanse.rolap.common.sql.ContributionResult contribution(
-            RolapCube baseCube, AggStar aggStar, boolean liftNonStoredOrder, CalcLift lift) {
+            Cube baseCube, AggStar aggStar, boolean liftNonStoredOrder, CalcLift lift) {
             if (aggStar != null && orderByExpr != null) {
                 // Agg routing: compile the order node through the agg-aware
                 // generateTopCountOrderByNode channel — the stored-measure direct build below
@@ -158,8 +160,8 @@ public class RolapNativeTopCount extends RolapNativeSet {
                 return nonStoredOrderContribution(baseCube, aggStar, lift);
             }
             if (!(orderByExpr instanceof MemberExpression me)
-                || !(me.getMember() instanceof RolapStoredMeasure storedMeasure)
-                || !(storedMeasure.getStarMeasure()
+                || !Star.isStored(me.getMember())
+                || !(Star.of(me.getMember()).starMeasure()
                         instanceof org.eclipse.daanse.rolap.common.star.RolapStar.Measure starMeasure)) {
                 if (orderByExpr != null) {
                     if (!liftNonStoredOrder) {
@@ -213,7 +215,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
          * inherited context is not expressible or the order compiler fails / yields no node.
          */
         private org.eclipse.daanse.rolap.common.sql.ContributionResult
-            nonStoredOrderContribution(RolapCube baseCube, AggStar aggStar, CalcLift lift) {
+            nonStoredOrderContribution(Cube baseCube, AggStar aggStar, CalcLift lift) {
             org.eclipse.daanse.rolap.common.sql.ContributionResult base =
                 super.toContribution(baseCube, aggStar, lift);
             if (!base.isSupported()) {
@@ -285,7 +287,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
          * member restriction return {@link java.util.Optional#empty()}.
          */
         private org.eclipse.daanse.rolap.common.sql.ContributionResult
-            naturalOrderContribution(RolapCube baseCube) {
+            naturalOrderContribution(Cube baseCube) {
             if (args.length != 1) {
                 // The non-join branch applies no constraint at all for multi-arg sets (isValid()
                 // rejects them before evaluator creation) — mirror "adds nothing".
@@ -295,7 +297,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
             CrossJoinArg arg = args[0];
             // The member set + flags applied per arg type (same modelling as the SetConstraint
             // contribution loop).
-            List<org.eclipse.daanse.rolap.api.element.RolapMember> argMembers;
+            List<Member> argMembers;
             boolean argRestrict;
             boolean argExclude;
             if (arg instanceof org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg mlArg) {
@@ -344,12 +346,10 @@ public class RolapNativeTopCount extends RolapNativeSet {
             if (!(expr instanceof MemberExpression memberExpr)) {
                 return true;
             }
-            if (!(memberExpr.getMember() instanceof RolapStoredMeasure)) {
+            if (!Star.isStored(memberExpr.getMember())) {
                 return true;
             }
-            final RolapStoredMeasure measure =
-                (RolapStoredMeasure) memberExpr.getMember();
-            return measure.getAggregator() != DistinctCountAggregator.INSTANCE;
+            return Star.of(memberExpr.getMember()).aggregator() != DistinctCountAggregator.INSTANCE;
         }
 
         @Override

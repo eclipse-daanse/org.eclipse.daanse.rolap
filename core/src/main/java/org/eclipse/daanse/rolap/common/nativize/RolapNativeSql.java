@@ -25,6 +25,11 @@
  */
 package org.eclipse.daanse.rolap.common.nativize;
 
+import org.eclipse.daanse.rolap.common.binding.StarLevelBinding;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Dimension;
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Level;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.render;
 
 import java.util.ArrayList;
@@ -57,7 +62,6 @@ import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
 import org.eclipse.daanse.rolap.element.RolapCubeDimension;
 import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.slf4j.Logger;
@@ -98,10 +102,10 @@ public class RolapNativeSql {
     CompositeSqlCompiler numericCompiler;
     CompositeSqlCompiler booleanCompiler;
 
-    RolapStoredMeasure storedMeasure;
+    Member storedMeasure;
     final AggStar aggStar;
     final Evaluator evaluator;
-    final RolapLevel rolapLevel;
+    final Level rolapLevel;
 
     /**
      * We remember one of the measures so we can generate
@@ -113,7 +117,7 @@ public class RolapNativeSql {
      *
      * @see RolapAggregationManager#makeRequest(RolapEvaluator)
      */
-    private boolean saveStoredMeasure(RolapStoredMeasure m) {
+    private boolean saveStoredMeasure(Member m) {
         if (aggStar != null && !storedMeasureIsPresentOnAggStar(m)) {
             return false;
         }
@@ -128,15 +132,14 @@ public class RolapNativeSql {
         return true;
     }
 
-    private boolean storedMeasureIsPresentOnAggStar(RolapStoredMeasure m) {
-        RolapStar.Column column =
-            (RolapStar.Column) m.getStarMeasure();
+    private boolean storedMeasureIsPresentOnAggStar(Member m) {
+        RolapStar.Column column = Star.of(m).starMeasure();
         int bitPos = column.getBitPosition();
         return  aggStar.lookupColumn(bitPos) != null;
     }
 
-    private RolapStar getStar(RolapStoredMeasure m) {
-        return ((RolapStar.Measure) m.getStarMeasure()).getStar();
+    private RolapStar getStar(Member m) {
+        return Star.of(m).starMeasure().getStar();
     }
 
     /**
@@ -276,9 +279,10 @@ public class RolapNativeSql {
                 return null;
             }
             final Member member = ((MemberExpression) exp).getMember();
-            if (!(member instanceof RolapStoredMeasure measure)) {
+            if (!Star.isStored(member)) {
                 return null;
             }
+            final Member measure = member;
             if (measure.isCalculated()) {
                 return null; // ??
             }
@@ -286,13 +290,12 @@ public class RolapNativeSql {
                 return null;
             }
 
-            Aggregator aggregator = measure.getAggregator();
+            Aggregator aggregator = Star.of(measure).aggregator();
             org.eclipse.daanse.sql.statement.api.expression.SqlExpression innerNode;
             if (aggStar != null
-                && measure.getStarMeasure() instanceof RolapStar.Column)
+                && Star.of(measure).starMeasure() != null) // a star measure is a column of the star
             {
-                RolapStar.Column column =
-                    (RolapStar.Column) measure.getStarMeasure();
+                RolapStar.Column column = Star.of(measure).starMeasure();
                 int bitPos = column.getBitPosition();
                 AggStar.Table.Column aggColumn = aggStar.lookupColumn(bitPos);
                 innerNode = aggColumn.toSqlExpression();
@@ -308,8 +311,7 @@ public class RolapNativeSql {
                         .getRollup();
                 }
             } else {
-                RolapSqlExpression defExp =
-                    measure.getDaanseDefExpression();
+                RolapSqlExpression defExp = Star.of(measure).definition();
                 innerNode = (defExp == null)
                     ? org.eclipse.daanse.sql.statement.api.Expressions.star()
                     : org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(defExp);
@@ -389,20 +391,20 @@ public class RolapNativeSql {
             }
 
             // Must be a dimension, a hierarchy or a level.
-            final RolapCubeDimension dimension;
+            final Dimension dimension;
             final Expression dimExpr = ((ResolvedFunCallImpl)currMemberExpr).getArg(0);
             if (dimExpr instanceof DimensionExpression) {
                 dimension =
-                    (RolapCubeDimension) evaluator.getCachedResult(
+                    (Dimension) evaluator.getCachedResult(
                         new ExpCacheDescriptorImpl(dimExpr, evaluator));
             } else if (dimExpr instanceof HierarchyExpressionImpl) {
-                final RolapCubeHierarchy hierarchy =
-                    (RolapCubeHierarchy) evaluator.getCachedResult(
+                final Hierarchy hierarchy =
+                    (Hierarchy) evaluator.getCachedResult(
                         new ExpCacheDescriptorImpl(dimExpr, evaluator));
-                dimension = (RolapCubeDimension) hierarchy.getDimension();
+                dimension = hierarchy.getDimension();
             } else if (dimExpr instanceof LevelExpression) {
-                final RolapCubeLevel level =
-                    (RolapCubeLevel) evaluator.getCachedResult(
+                final Level level =
+                    (Level) evaluator.getCachedResult(
                         new ExpCacheDescriptorImpl(dimExpr, evaluator));
                 dimension = level.getDimension();
             } else {
@@ -410,26 +412,23 @@ public class RolapNativeSql {
             }
 
             if (rolapLevel == null
-                || !dimension.equalsOlapElement(rolapLevel.getDimension()))
+                || !Star.sameElement(dimension, rolapLevel.getDimension()))
             {
                 return null;
             }
+            // caption (when asked for), else name, else key -- the very expression object, compared below
+            StarLevelBinding levelBinding = Star.of(rolapLevel);
+            SqlExpression nameOrKey = levelBinding.nameExp().orElse(levelBinding.keyExp());
             SqlExpression expression = useCaption
-            ? rolapLevel.getCaptionExp() == null
-                    ? rolapLevel.getNameExp() == null
-                        ? rolapLevel.getKeyExp()
-                        : rolapLevel.getNameExp()
-                    : rolapLevel.getCaptionExp()
-                : rolapLevel.getNameExp() == null
-                    ? rolapLevel.getKeyExp()
-                    : rolapLevel.getNameExp();
+                ? levelBinding.captionExp().orElse(nameOrKey)
+                : nameOrKey;
             org.eclipse.daanse.sql.statement.api.expression.SqlExpression sourceNode;
             if (aggStar != null
-                && rolapLevel instanceof RolapCubeLevel
-                && expression == rolapLevel.getKeyExp())
+                && Star.isCubeLevel(rolapLevel)
+                && expression == levelBinding.keyExp())
             {
                 int bitPos =
-                    ((RolapCubeLevel)rolapLevel).getStarKeyColumn()
+                    levelBinding.starKeyColumn()
                         .getBitPosition();
                 AggStar.Table.Column col = aggStar.lookupColumn(bitPos);
                 if (col != null) {
@@ -924,7 +923,7 @@ public class RolapNativeSql {
         NativeSqlContext ctx,
         AggStar aggStar,
         Evaluator evaluator,
-        RolapLevel rolapLevel)
+        Level rolapLevel)
     {
         this.ctx = ctx;
         this.rolapLevel = rolapLevel;
@@ -1014,7 +1013,7 @@ public class RolapNativeSql {
         return booleanCompiler.compileNodePredicate(exp);
     }
 
-    public RolapStoredMeasure getStoredMeasure() {
+    public Member getStoredMeasure() {
         return storedMeasure;
     }
 

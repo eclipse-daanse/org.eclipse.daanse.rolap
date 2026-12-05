@@ -42,7 +42,26 @@ import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
  * @author jhyde
  * @since 10 August, 2001
  */
-public interface RolapStoredMeasure extends RolapMeasure, StoredMeasure {
+public interface RolapStoredMeasure extends RolapMeasure, StoredMeasure,
+        org.eclipse.daanse.rolap.common.binding.StarMeasureBinding {
+
+    // the measure's binding in the SQL family: the SQL side reads these through Star.of(measure)
+
+    @Override
+    default org.eclipse.daanse.rolap.common.star.RolapStar.Measure starMeasure() {
+        return getStarMeasure() instanceof org.eclipse.daanse.rolap.common.star.RolapStar.Measure measure ? measure : null;
+    }
+
+    @Override
+    default org.eclipse.daanse.rolap.common.star.RolapSqlExpression definition() {
+        return getDaanseDefExpression();
+    }
+
+    @Override
+    default Aggregator aggregator() {
+        return getAggregator();
+    }
+
 
     /**
      * Returns the column which holds the value of the measure.

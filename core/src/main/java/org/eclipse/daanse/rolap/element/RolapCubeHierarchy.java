@@ -1182,4 +1182,14 @@ public class RolapCubeHierarchy extends RolapHierarchy {
             return getHierarchy().getAllMember();
         }
     }
+
+    @Override
+    public boolean isClosure() {
+        return getRolapHierarchy().getClosureFor() != null;
+    }
+
+    @Override
+    public org.eclipse.daanse.olap.api.element.Cube cube() {
+        return getCube();
+    }
 }

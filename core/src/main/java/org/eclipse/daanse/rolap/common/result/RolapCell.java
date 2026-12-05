@@ -27,6 +27,9 @@
 
 package org.eclipse.daanse.rolap.common.result;
 
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.MessageFormat;
@@ -267,8 +270,7 @@ public class RolapCell extends ResultCell implements RelationalCell {
                 new ArrayList<>();
             // Iterate the members of the current position
             for (Member member : position) {
-                RolapHierarchy rolapHierarchy =
-                    (RolapHierarchy) member.getHierarchy();
+                Hierarchy rolapHierarchy = member.getHierarchy();
                 // If the membersForDrillthrough is already constraining to
                 // this member, then there is no need to create additional
                 // predicate(s) for this member
@@ -285,17 +287,15 @@ public class RolapCell extends ResultCell implements RelationalCell {
                         // however it still suffers from the following bug:
                         //  http://jira.pentaho.com/browse/MONDRIAN-318
                         if (memberWalk.getLevel() != levelLast) {
-                            RolapCubeMember rolapCubeMember =
-                                (RolapCubeMember) memberWalk;
                             RolapStar.Column column =
-                                rolapCubeMember.getLevel()
-                                    .getBaseStarKeyColumn(
+                                Star.of(memberWalk.getLevel())
+                                    .starKeyColumn(
                                         getDrillThroughBaseCube());
                             // Add a predicate for the member at this level
                             listOfStarPredicatesForCurrentPosition.add(
                                 new MemberColumnPredicate(
                                     column,
-                                    rolapCubeMember));
+                                    memberWalk));
                         }
                         levelLast = memberWalk.getLevel();
                         // Walk up the hierarchy
@@ -350,13 +350,13 @@ public class RolapCell extends ResultCell implements RelationalCell {
         return chooseDrillThroughCube(coordinates, rolapResult.getCube()) != null;
     }
 
-    public static RolapCube chooseDrillThroughCube(
+    public static Cube chooseDrillThroughCube(
         Member[] currentMembers,
-        RolapCube defaultCube)
+        Cube defaultCube)
     {
-        if (defaultCube != null && defaultCube instanceof RolapVirtualCube) {
+        if (defaultCube instanceof RolapVirtualCube virtual) {
             List<RolapCube> cubes = new ArrayList<>();
-            for (RolapMember member : defaultCube.getMeasuresMembers()) {
+            for (RolapMember member : virtual.getMeasuresMembers()) {
                 if (member instanceof RolapVirtualCubeMeasure measure) {
                     cubes.add(measure.getCube());
                 }

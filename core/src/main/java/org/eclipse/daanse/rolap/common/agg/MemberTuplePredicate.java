@@ -25,19 +25,18 @@
 
 package org.eclipse.daanse.rolap.common.agg;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.key.BitKey;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,10 +68,10 @@ public class MemberTuplePredicate implements StarPredicate {
      * @param upperStrict Whether upper bound of range is strict
      */
     public MemberTuplePredicate(
-        RolapCube baseCube,
-        RolapMember lower,
+        Cube baseCube,
+        Member lower,
         boolean lowerStrict,
-        RolapMember upper,
+        Member upper,
         boolean upperStrict)
     {
         columnBitKey = null;
@@ -102,7 +101,7 @@ public class MemberTuplePredicate implements StarPredicate {
      * @param baseCube base cube for virtual members
      * @param member Member
      */
-    public MemberTuplePredicate(RolapCube baseCube, RolapCubeMember member) {
+    public MemberTuplePredicate(Cube baseCube, Member member) {
         this.columnList = computeColumnList(member, baseCube);
 
         this.bounds = new Bound[] {
@@ -127,18 +126,15 @@ public class MemberTuplePredicate implements StarPredicate {
     }
 
     private List<RolapStar.Column> computeColumnList(
-        RolapMember member,
-        RolapCube baseCube)
+        Member member,
+        Cube baseCube)
     {
         List<RolapStar.Column> columnListInner = new ArrayList<>();
         while (true) {
-            RolapLevel level = member.getLevel();
-            RolapStar.Column column = null;
-            if (level instanceof RolapCubeLevel rolapCubeLevel) {
-                column = rolapCubeLevel
-                                .getBaseStarKeyColumn(baseCube);
-            } else {
-                LOGGER.debug("level not instanceof RolapCubeLevel");
+            Level level = member.getLevel();
+            RolapStar.Column column = Star.of(level).starKeyColumn(baseCube);
+            if (column == null) {
+                LOGGER.debug("level has no column in the star of the base cube");
             }
             if (column != null) {
                 if (columnBitKey == null) {
@@ -179,7 +175,7 @@ public class MemberTuplePredicate implements StarPredicate {
     /** SQL-translation view of one {@link Bound}: the per-column key values (root-first,
      *  aligned with {@link #getConstrainedColumnList()}) and the {@link BoundRelation} of the
      *  deepest column. NOTE: {@code values} may be longer than the column list when some level
-     *  is not a {@link RolapCubeLevel} ({@link #computeColumnList} skips those); callers must
+     *  has no column in the base cube's star ({@code computeColumnList} skips those); callers must
      *  guard on {@code values.size() == getConstrainedColumnList().size()}. */
     public record BoundSpec(List<Object> values, BoundRelation relation) {}
 
@@ -322,16 +318,16 @@ public class MemberTuplePredicate implements StarPredicate {
     }
 
     private static class Bound {
-        private final RolapMember member;
+        private final Member member;
         private final Object[] values;
         private final RelOp[] relOps;
 
-        Bound(RolapMember member, RelOp relOp) {
+        Bound(Member member, RelOp relOp) {
             this.member = member;
             List<Object> valueList = new ArrayList<>();
             List<RelOp> relOpList = new ArrayList<>();
             while (true) {
-                valueList.add(0, member.getKey());
+                valueList.add(0, Star.keyOf(member).key());
                 relOpList.add(0, relOp);
                 if (member.getLevel().isUnique()) {
                     break;

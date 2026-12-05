@@ -26,6 +26,8 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
@@ -46,14 +48,14 @@ public class DefaultTupleConstraint implements TupleConstraint {
 
     @Override
 	public MemberChildrenConstraint getMemberChildrenConstraint(
-        RolapMember parent)
+        Member parent)
     {
         return DefaultMemberChildrenConstraint.instance();
     }
 
     @Override
     public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
-        RolapCube baseCube,
+        Cube baseCube,
         AggStar aggStar)
     {
         // Unrestricted level members — no predicate, no extra tables.

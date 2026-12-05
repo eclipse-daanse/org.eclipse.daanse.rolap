@@ -25,9 +25,10 @@
 
 package org.eclipse.daanse.rolap.common.agg;
 
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.List;
 
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 
@@ -38,7 +39,7 @@ import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
  * @since Mar 16, 2006
  */
 public class MemberColumnPredicate extends ValueColumnPredicate {
-    private final RolapMember member;
+    private final Member member;
 
     /**
      * Creates a MemberColumnPredicate
@@ -46,8 +47,8 @@ public class MemberColumnPredicate extends ValueColumnPredicate {
      * @param column Constrained column
      * @param member Member to constrain column to; must not be null
      */
-    public MemberColumnPredicate(RolapStar.Column column, RolapMember member) {
-        super(column, member.getKey());
+    public MemberColumnPredicate(RolapStar.Column column, Member member) {
+        super(column, Star.keyOf(member).key());
         this.member = member;
     }
 
@@ -67,7 +68,7 @@ public class MemberColumnPredicate extends ValueColumnPredicate {
      *
      * @return Returns the Member, not null.
      */
-    public RolapMember getMember() {
+    public Member getMember() {
         return member;
     }
 

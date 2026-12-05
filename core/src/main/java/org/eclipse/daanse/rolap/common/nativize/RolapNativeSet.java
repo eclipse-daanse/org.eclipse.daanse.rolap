@@ -27,6 +27,8 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.cache.CachePolicy;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -56,7 +58,6 @@ import org.eclipse.daanse.olap.common.DelegatingCatalogReader;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.exceptions.ResultStyleException;
 import org.eclipse.daanse.olap.fun.sort.Sorter;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.SqlTupleReader;
 import org.eclipse.daanse.rolap.common.TupleReader;
@@ -248,7 +249,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
      */
     @Override
     protected ContributionResult toContribution(
-        RolapCube baseCube, AggStar aggStar, CalcLift lift ) {
+        Cube baseCube, AggStar aggStar, CalcLift lift ) {
       ContributionResult base =
           super.toContribution( baseCube, aggStar, lift );
       if ( !base.isSupported() ) {
@@ -275,7 +276,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
         if ( !canApplyCrossJoinArgConstraint( arg ) ) {
           continue; // a non-applicable (calc-member) arg contributes no constraint
         }
-        RolapLevel level = arg.getLevel();
+        Level level = arg.getLevel();
         // levelIsOnBaseCube needs a non-null baseCube; the contribution path passes null (non-virtual), where
         // the level is on the cube — only apply the skip when a baseCube is available.
         if ( level != null && baseCube != null && !levelIsOnBaseCube( baseCube, level ) ) {
@@ -284,7 +285,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
         // The member set + flags applied per arg type:
         //   MemberListCrossJoinArg -> (members, its restrictMemberTypes, its exclude)
         //   DescendantsCrossJoinArg -> ([member], restrictMemberTypes=true, exclude=false)
-        List<RolapMember> argMembers;
+        List<Member> argMembers;
         boolean argRestrict;
         boolean argExclude;
         if ( arg instanceof MemberListCrossJoinArg mlArg ) {
@@ -311,7 +312,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // table: a fact-rooted ColumnPredicate adds no join steps of its own (the fact join is the
           // cross join's existence join, forced anyway) — only the WHERE conjunct, in arg order.
           RolapStar star =
-              baseCube != null ? baseCube.getStar() : getEvaluator().getCube().getStar();
+              baseCube != null ? Star.of( baseCube ).star() : getEvaluator().getCube().getStar();
           if ( star == null ) {
             // No star to hang the conjunct on (virtual cube without a fact) — cannot express it.
             throw dead( "set-arg-empty-members-no-star" );
@@ -372,7 +373,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // (The NON-EMPTY existence join to the fact is emitted for the TARGET level being read via
           // factJoinRequired, never through joinTables, so a skipped all-member arg still keeps the
           // cross join's existence semantics.)
-          boolean addsNothing = argMembers.stream().allMatch( RolapMember::isAll )
+          boolean addsNothing = argMembers.stream().allMatch( Member::isAll )
               || argMembers.stream().allMatch( m -> m.isCalculated() && !m.isParentChildLeaf() );
           if ( addsNothing ) {
             continue;
@@ -461,26 +462,26 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
       for ( AggPlan.AggColumnPredicate acp : ctx ) {
         all.add( acp.predicate() );
       }
-      RolapCube cube = (RolapCube) getEvaluator().getCube();
+      Cube cube = getEvaluator().getCube();
       for ( CrossJoinArg arg : args ) {
         if ( !canApplyCrossJoinArgConstraint( arg ) ) {
           // Calc-member MemberListCrossJoinArg: the constraint is skipped AND the members are
           // enumerated (enum-target read) — not the shape this candidate serves. BAIL.
           return SqlContextConstraint.AggWhereResult.BAIL;
         }
-        RolapLevel level = arg.getLevel();
+        Level level = arg.getLevel();
         if ( level != null && !levelIsOnBaseCube( cube, level ) ) {
           // Such an off-cube arg is not reproduced here (virtual-cube composition already bailed
           // above). BAIL.
           return SqlContextConstraint.AggWhereResult.BAIL;
         }
         if ( arg instanceof DescendantsCrossJoinArg ) {
-          List<RolapMember> argMembers = arg.getMembers();
+          List<Member> argMembers = arg.getMembers();
           if ( argMembers == null ) {
             // No member dimension -> this arg adds nothing.
             continue;
           }
-          RolapMember m = argMembers.get( 0 );
+          Member m = argMembers.get( 0 );
           if ( m.isCalculated() || m.isNull() ) {
             return SqlContextConstraint.AggWhereResult.BAIL;
           }
@@ -514,8 +515,8 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
     }
 
     private boolean levelIsOnBaseCube(
-      final RolapCube baseCube, final RolapLevel level ) {
-      return baseCube.findBaseCubeHierarchy( level.getHierarchy() ) != null;
+      final Cube baseCube, final Level level ) {
+      return Star.of( baseCube ).baseHierarchy( level.getHierarchy() ) != null;
     }
 
     /**
@@ -524,7 +525,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
      */
     @Override
 	public MemberChildrenConstraint getMemberChildrenConstraint(
-      RolapMember parent ) {
+      Member parent ) {
       return null;
     }
 
@@ -652,7 +653,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
       // if we don't have a cached result in the case where we have
       // enumerated targets, then retrieve and cache that partial result
       TupleList partialResult = result;
-      List<List<RolapMember>> newPartialResult =
+      List<List<Member>> newPartialResult =
           hasEnumTargets && partialResult == null ? new ArrayList<>() : null;
       Context context = schemaReader.getContext();
       // Fence the native read like a member load: the tuple read writes
@@ -694,11 +695,11 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
         // Did not get as many members as expected - try to complete using
         // less constraints
         if ( completeWithNullValues && read.size() < maxRows ) {
-          RolapLevel l = args[ 0 ].getLevel();
-          List<RolapMember> list = new ArrayList<>();
+          Level l = args[ 0 ].getLevel();
+          List<Member> list = new ArrayList<>();
           for ( List<Member> lm : read ) {
             for ( Member m : lm ) {
-              list.add( (RolapMember) m );
+              list.add( m );
             }
           }
           SqlTupleReader str = new SqlTupleReader(
@@ -759,9 +760,9 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
      */
     private boolean orderedByOrdinalColumns() {
       for ( CrossJoinArg arg : args ) {
-        for ( RolapLevel level = arg.getLevel(); level != null;
-            level = (RolapLevel) level.getParentLevel() ) {
-          if ( level.hasOrdinalExp() ) {
+        for ( Level level = arg.getLevel(); level != null;
+            level = level.getParentLevel() ) {
+          if ( Star.of( level ).hasOrdinalExp() ) {
             return true;
           }
         }
@@ -784,15 +785,16 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
 
     private boolean nativeCacheEnabled() {
       if ( constraint.getEvaluator() != null
-          && constraint.getEvaluator().getCube() instanceof RolapCube rolapCube ) {
+          && constraint.getEvaluator().getCube() != null ) {
+        Cube rolapCube = constraint.getEvaluator().getCube();
         // no caching while the cube's fact carries a session's pending
         // writeback literals: a tuple list read from that fact contains
         // UNCOMMITTED, session-private values and must not become
         // visible to other sessions through the shared catalog cache.
         // (Reads that STARTED before the bracket and publish after it
         // are caught by the epoch bump at bracket exit.)
-        return rolapCube.getCachePolicy().nativeSets()
-            && !rolapCube.sessionRowsActive();
+        return Star.of( rolapCube ).cachePolicy().nativeSets()
+            && !Star.of( rolapCube ).sessionRowsActive();
       }
       return true;
     }
@@ -822,8 +824,8 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
     }
 
     private boolean isRaggedLevel( Level level ) {
-      if ( level instanceof RolapLevel rolapLevel) {
-        return rolapLevel.getHideMemberCondition()
+      if ( level != null ) {
+        return level.getHideMemberCondition()
           != HideMemberCondition.NEVER;
       }
       // don't know if it's ragged, so assume it is.
@@ -869,7 +871,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
     private List<MemberLoadRegistry> targetLoadRegistries() {
       final List<MemberLoadRegistry> registries = new ArrayList<>();
       for ( CrossJoinArg arg : args ) {
-        RolapLevel level = arg.getLevel();
+        Level level = arg.getLevel();
         if ( level == null ) {
           continue;
         }
@@ -887,7 +889,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
     }
 
     private void addLevel( TupleReader tr, CrossJoinArg arg ) {
-      RolapLevel level = arg.getLevel();
+      Level level = arg.getLevel();
       if ( level == null ) {
         // Level can be null if the CrossJoinArg represent
         // an empty set.
@@ -900,11 +902,11 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
 
       //check if that is one of parent child levels and use first.
       Optional<Level> ol = getParentParentChildLevel(level);
-      if (ol.isPresent() && ol.get() instanceof RolapLevel rl) {
-          level = rl;
+      if (ol.isPresent()) {
+          level = ol.get();
       }
 
-      RolapHierarchy hierarchy = level.getHierarchy();
+      Hierarchy hierarchy = level.getHierarchy();
       MemberReader mr = schemaReader.getMemberReader( hierarchy );
       MemberBuilder mb = mr.getMemberBuilder();
       Util.assertTrue( mb != null, "MemberBuilder not found" );
@@ -974,12 +976,12 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
   public void overrideContext(
     RolapEvaluator evaluator,
     CrossJoinArg[] cargs,
-    RolapStoredMeasure storedMeasure ) {
+    Member storedMeasure ) {
     CatalogReader schemaReader = evaluator.getCatalogReader();
     for ( CrossJoinArg carg : cargs ) {
-      RolapLevel level = carg.getLevel();
+      Level level = carg.getLevel();
       if ( level != null ) {
-        RolapHierarchy hierarchy = level.getHierarchy();
+        Hierarchy hierarchy = level.getHierarchy();
 
         final Member contextMember;
         if ( hierarchy.hasAll()
@@ -995,7 +997,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // use a restricted member based on the set of accessible
           // root members.
           contextMember = new MultiCardinalityDefaultMember(
-            hierarchy.getMemberReader()
+            Star.of( hierarchy ).memberReader()
               .getRootMembers().get( 0 ) );
         }
         evaluator.setContext( contextMember );

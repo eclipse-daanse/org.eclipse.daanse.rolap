@@ -27,6 +27,7 @@
 
 package org.eclipse.daanse.rolap.common.aggmatcher;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -230,19 +231,19 @@ class PatternbasedRecognizer extends Recognizer {
     {
         msgRecorder.pushContextName("PatternbasedRecognizer.matchLevel");
         try {
-            List<Pair<RolapLevel, JdbcSchema.Table.Column>> levelMatches =
+            List<Pair<Level, JdbcSchema.Table.Column>> levelMatches =
                 new ArrayList<>();
             level_loop:
             for (Level level : hierarchy.getLevels()) {
                 if (level.isAll()) {
                     continue;
                 }
-                final RolapLevel rLevel = (RolapLevel) level;
+                final Level rLevel = level;
 
                 String usagePrefix = hierarchyUsage.getUsagePrefix();
                 String hierName = hierarchy.getName();
                 String levelName = rLevel.getName();
-                String levelColumnName = getColumnName(rLevel.getKeyExp());
+                String levelColumnName = getColumnName(Star.of(rLevel).keyExp());
 
                 Recognizer.Matcher matcher = getRules().getLevelMatcher(
                     usagePrefix, hierName, levelName, levelColumnName);
@@ -264,11 +265,11 @@ class PatternbasedRecognizer extends Recognizer {
             // Sort the matches by level depth.
             Collections.sort(
                 levelMatches,
-                new Comparator<Pair<RolapLevel, JdbcSchema.Table.Column>>() {
+                new Comparator<Pair<Level, JdbcSchema.Table.Column>>() {
                     @Override
 					public int compare(
-                        Pair<RolapLevel, Column> o1,
-                        Pair<RolapLevel, Column> o2)
+                        Pair<Level, Column> o1,
+                        Pair<Level, Column> o2)
                     {
                         return
                             Integer.valueOf(o1.left.getDepth()).compareTo(
@@ -276,7 +277,7 @@ class PatternbasedRecognizer extends Recognizer {
                     }
                 });
             // Validate by iterating.
-            for (Pair<RolapLevel, JdbcSchema.Table.Column> pair
+            for (Pair<Level, JdbcSchema.Table.Column> pair
                 : levelMatches)
             {
                 boolean collapsed = true;
@@ -321,7 +322,7 @@ class PatternbasedRecognizer extends Recognizer {
                 return;
             }
             // All checks out. Let's create the levels.
-            for (Pair<RolapLevel, JdbcSchema.Table.Column> pair
+            for (Pair<Level, JdbcSchema.Table.Column> pair
                 : levelMatches)
             {
                 boolean collapsed = true;
@@ -334,7 +335,7 @@ class PatternbasedRecognizer extends Recognizer {
                     pair.right,
                     hierarchyUsage,
                     pair.right.column.getName(),
-                    getColumnName(pair.left.getKeyExp()),
+                    getColumnName(Star.of(pair.left).keyExp()),
                     pair.left.getName(),
                     collapsed,
                     pair.left, null, null, null);

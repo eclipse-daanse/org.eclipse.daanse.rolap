@@ -138,7 +138,7 @@ import org.eclipse.emf.ecore.resource.Resource;
  * @author jhyde
  * @since 26 July, 2001
  */
-public class RolapCatalog implements Catalog {
+public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.binding.StarCatalogBinding {
 	public static final Logger LOGGER = LoggerFactory.getLogger(RolapCatalog.class);
 
 	private String name;
@@ -1174,6 +1174,23 @@ public class RolapCatalog implements Catalog {
 		synchronized (relational) {
 			return relational.source(relation);
 		}
+	}
+
+	// the catalog's binding in the SQL family: read through Star.of(catalog)
+
+	@Override
+	public RolapStarRegistry starRegistry() {
+		return getRolapStarRegistry();
+	}
+
+	@Override
+	public List<RolapCube> cubesWithStar(RolapStar star) {
+		return getCubesWithStar(star);
+	}
+
+	@Override
+	public ByteString checksum() {
+		return getChecksum();
 	}
 
 	public RolapStarRegistry getRolapStarRegistry() {

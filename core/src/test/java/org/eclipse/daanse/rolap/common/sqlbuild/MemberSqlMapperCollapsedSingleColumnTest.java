@@ -53,6 +53,7 @@ class MemberSqlMapperCollapsedSingleColumnTest {
         when(starColumn.getInternalType()).thenReturn(BestFitColumnType.INT);
         RolapCubeLevel level = mock(RolapCubeLevel.class);
         when(level.getStarKeyColumn()).thenReturn(starColumn);
+        when(level.starKeyColumn()).thenReturn(starColumn);
         when(level.getUniqueName()).thenReturn(uniqueName);
         AggStar.Table.Column aggColumn = mock(AggStar.Table.Column.class);
         when(aggColumn.toSqlExpression())

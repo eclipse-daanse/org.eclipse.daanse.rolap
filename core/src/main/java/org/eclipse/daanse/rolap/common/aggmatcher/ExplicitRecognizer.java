@@ -26,6 +26,8 @@
 
 package org.eclipse.daanse.rolap.common.aggmatcher;
 
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -46,7 +48,6 @@ import org.eclipse.daanse.olap.util.Pair;
 import org.eclipse.daanse.rolap.common.aggmatcher.JdbcSchema.Table.Column;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.common.aggmatcher.MessageRecorder;
 
@@ -62,12 +63,12 @@ class ExplicitRecognizer extends Recognizer {
     public static final String CONTAINS_THE_COLUMN = " contains the column ";
     public static final String WHICH_MAPS_TO_THE_LEVEL = " which maps to the level ";
     private ExplicitRules.TableDef tableDef;
-    private RolapCube cube;
+    private Cube cube;
 
     ExplicitRecognizer(
         final ExplicitRules.TableDef tableDef,
         final RolapStar star,
-        RolapCube cube,
+        Cube cube,
         final JdbcSchema.Table dbFactTable,
         final JdbcSchema.Table aggTable,
         final MessageRecorder msgRecorder)
@@ -295,7 +296,7 @@ class ExplicitRecognizer extends Recognizer {
         try {
             // Try to match a Level's name against the RolapLevel
             // unique name.
-            List<Pair<RolapLevel, ExplicitRules.TableDef.Level>> levelMatches =
+            List<Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level>> levelMatches =
                 new ArrayList<>();
             List<ExplicitRules.TableDef.Level> aggLevels =
                 new ArrayList<>();
@@ -306,7 +307,7 @@ class ExplicitRecognizer extends Recognizer {
                 tableDefLevelUniqueNameMap  = getTableDefLevelUniqueNameMap();
 
             for (Level hLevel : hierarchy.getLevels()) {
-                final RolapLevel rLevel = (RolapLevel) hLevel;
+                final org.eclipse.daanse.olap.api.element.Level rLevel = hLevel;
                 String levelUniqueName = rLevel.getUniqueName();
 
                 if (tableDefLevelUniqueNameMap.containsKey(levelUniqueName)) {
@@ -331,10 +332,10 @@ class ExplicitRecognizer extends Recognizer {
                 return;
             }
             // All checks out. Let's create the levels.
-            for (Pair<RolapLevel, ExplicitRules.TableDef.Level> pair
+            for (Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level> pair
                 : levelMatches)
             {
-                RolapLevel rolapLevel = pair.left;
+                org.eclipse.daanse.olap.api.element.Level rolapLevel = pair.left;
                 ExplicitRules.TableDef.Level aggLevel = pair.right;
 
                 makeLevelColumnUsage(
@@ -395,12 +396,12 @@ class ExplicitRecognizer extends Recognizer {
     }
 
     private boolean validateLevelMatches(
-        List<Pair<RolapLevel, ExplicitRules.TableDef.Level>> levelMatches,
+        List<Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level>> levelMatches,
         List<ExplicitRules.TableDef.Level> aggLevels)
     {
         // Validate by iterating.
         boolean forceCollapse = false;
-        for (Pair<RolapLevel, ExplicitRules.TableDef.Level> pair
+        for (Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level> pair
             : levelMatches)
         {
             // Fail if the level is not the first match
@@ -470,17 +471,17 @@ class ExplicitRecognizer extends Recognizer {
     }
 
     private void sortLevelMatches(
-        List<Pair<RolapLevel, ExplicitRules.TableDef.Level>> levelMatches,
+        List<Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level>> levelMatches,
         List<ExplicitRules.TableDef.Level> aggLevels)
     {
         // Sort the matches by level depth.
         Collections.sort(
             levelMatches,
-            new Comparator<Pair<RolapLevel, ExplicitRules.TableDef.Level>>() {
+            new Comparator<Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level>>() {
                 @Override
 				public int compare(
-                    Pair<RolapLevel, ExplicitRules.TableDef.Level> o1,
-                    Pair<RolapLevel, ExplicitRules.TableDef.Level> o2)
+                    Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level> o1,
+                    Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level> o2)
                 {
                     return Integer.compare(
                         o1.left.getDepth(),

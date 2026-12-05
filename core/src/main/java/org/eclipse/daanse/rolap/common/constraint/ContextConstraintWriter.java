@@ -28,6 +28,8 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -45,17 +47,13 @@ import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.rolap.common.constraint.TupleConstraintStruct;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.agg.AndPredicate;
 import org.eclipse.daanse.rolap.common.agg.MemberColumnPredicate;
 import org.eclipse.daanse.rolap.common.agg.OrPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
 import org.eclipse.daanse.rolap.element.MultiCardinalityDefaultMember;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapHierarchy.LimitedRollupMember;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -107,10 +105,10 @@ public class ContextConstraintWriter {
     return expandedSet;
   }
 
-  public static Map<RolapLevel, List<RolapMember>> getRolesConstraints( Evaluator evaluator ) {
+  public static Map<Level, List<Member>> getRolesConstraints( Evaluator evaluator ) {
     Member[] mm = evaluator.getMembers();
     CatalogReader schemaReader = evaluator.getCatalogReader();
-    Map<RolapLevel, List<RolapMember>> roleConstraints = new LinkedHashMap<>( mm.length );
+    Map<Level, List<Member>> roleConstraints = new LinkedHashMap<>( mm.length );
     for ( Member member : mm ) {
       boolean isRolesMember =
           ( member instanceof LimitedRollupMember ) || ( member instanceof MultiCardinalityDefaultMember );
@@ -118,20 +116,20 @@ public class ContextConstraintWriter {
         List<Level> hierarchyLevels = schemaReader.getHierarchyLevels( member.getHierarchy() );
         for ( Level affectedLevel : hierarchyLevels ) {
           List<Member> availableMembers = schemaReader.getLevelMembers( affectedLevel, false );
-          List<RolapMember> slicerMembers = new ArrayList<>( availableMembers.size() );
+          List<Member> slicerMembers = new ArrayList<>( availableMembers.size() );
           for ( Member available : availableMembers ) {
             if ( !available.isAll() ) {
-              slicerMembers.add( (RolapMember) available );
+              slicerMembers.add( available );
             }
           }
           if ( !slicerMembers.isEmpty() ) {
-            roleConstraints.put( (RolapLevel) affectedLevel, slicerMembers );
+            roleConstraints.put( affectedLevel, slicerMembers );
           }
         }
       }
     }
 
-    return roleConstraints.isEmpty() ? Collections.<RolapLevel, List<RolapMember>> emptyMap() : roleConstraints;
+    return roleConstraints.isEmpty() ? Collections.<Level, List<Member>> emptyMap() : roleConstraints;
   }
 
 
@@ -142,19 +140,19 @@ public class ContextConstraintWriter {
    * ({@link org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator#toPredicate}) and add the
    * predicate's columns' tables to its join set, instead of {@code addToFrom}-mutating a query.
    */
-  static StarPredicate getSlicerTuplesPredicatePure( TupleList tupleList, RolapCube baseCube ) {
+  static StarPredicate getSlicerTuplesPredicatePure( TupleList tupleList, Cube baseCube ) {
     List<StarPredicate> tupleListPredicate = new ArrayList<>();
     for ( List<Member> tuple : tupleList ) {
       List<StarPredicate> predicateList = new ArrayList<>();
       for ( Member member : tuple ) {
         ArrayList<MemberColumnPredicate> memberList = new ArrayList<>();
-        for ( RolapMember currMember = (RolapMember) member; currMember != null;
+        for ( Member currMember = member; currMember != null;
             currMember = currMember.getParentMember() ) {
           if ( currMember.isAll() ) {
             continue;
           }
-          RolapLevel level = currMember.getLevel();
-          RolapStar.Column column = ( (RolapCubeLevel) level ).getBaseStarKeyColumn( baseCube );
+          Level level = currMember.getLevel();
+          RolapStar.Column column = Star.of(( level )).starKeyColumn( baseCube );
           memberList.add( new MemberColumnPredicate( column, currMember ) );
           if ( level.isUnique() ) {
             break;
@@ -176,12 +174,12 @@ public class ContextConstraintWriter {
   /**
    * @return only non-all members
    */
-  static List<RolapMember> getNonAllMembers( Collection<RolapMember> slicerMembersSet ) {
-    List<RolapMember> slicerMembers = new ArrayList<>( slicerMembersSet );
+  static List<Member> getNonAllMembers( Collection<Member> slicerMembersSet ) {
+    List<Member> slicerMembers = new ArrayList<>( slicerMembersSet );
 
     // search and destroy [all](s)
-    List<RolapMember> allMembers = new ArrayList<>();
-    for ( RolapMember slicerMember : slicerMembers ) {
+    List<Member> allMembers = new ArrayList<>();
+    for ( Member slicerMember : slicerMembers ) {
       if ( slicerMember.isAll() ) {
         allMembers.add( slicerMember );
       }
@@ -192,21 +190,21 @@ public class ContextConstraintWriter {
     return slicerMembers;
   }
 
-  public static Map<Level, List<RolapMember>> getRoleConstraintMembers( CatalogReader schemaReader, Member[] members ) {
+  public static Map<Level, List<Member>> getRoleConstraintMembers( CatalogReader schemaReader, Member[] members ) {
     // LinkedHashMap keeps insert-order
-    Map<Level, List<RolapMember>> roleMembers = new LinkedHashMap<>();
+    Map<Level, List<Member>> roleMembers = new LinkedHashMap<>();
     Role role = schemaReader.getRole();
     for ( Member member : members ) {
       if ( member instanceof LimitedRollupMember || member instanceof MultiCardinalityDefaultMember ) {
         // iterate relevant levels to get accessible members
         List<Level> hierarchyLevels = schemaReader.getHierarchyLevels( member.getHierarchy() );
         for ( Level affectedLevel : hierarchyLevels ) {
-          List<RolapMember> slicerMembers = new ArrayList<>();
+          List<Member> slicerMembers = new ArrayList<>();
           boolean hasCustom = false;
           List<Member> availableMembers = schemaReader.getLevelMembers( affectedLevel, false );
           for ( Member availableMember : availableMembers ) {
             if ( !availableMember.isAll() ) {
-              slicerMembers.add( (RolapMember) availableMember );
+              slicerMembers.add( availableMember );
             }
             hasCustom |= role.getAccess( availableMember ) == AccessMember.CUSTOM;
           }

@@ -144,7 +144,7 @@ class GroupingSetsListTest {
     RolapCatalog schemaMock = mock(RolapCatalog.class);
     ByteString md5 = new ByteString("test schema".getBytes());
     when(mock.getCatalog()).thenReturn(schemaMock);
-    when(schemaMock.getChecksum()).thenReturn(md5);
+    when(schemaMock.checksum()).thenReturn(md5);
     when(mock.getFactTable()).thenReturn(tableMock);
     when(tableMock.getAlias()).thenReturn("Table Mock");
     // SegmentBuilder.toHeader now renders compound predicates via DialectSqlRenderer(star.getDialect()),

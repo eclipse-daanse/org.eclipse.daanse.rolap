@@ -56,10 +56,15 @@ class AggJoinPlannerTest {
         when(starColumn.getBitPosition()).thenReturn(bitPos);
         RolapCubeLevel level = mock(RolapCubeLevel.class);
         when(level.getKeyExp()).thenReturn(key);
+        when(level.keyExp()).thenReturn(key);
         when(level.getOrdinalExps()).thenAnswer(inv -> ordinals);
+        when(level.ordinalExps()).thenAnswer(inv -> ordinals);
         when(level.getCaptionExp()).thenReturn(caption);
+        when(level.captionExp()).thenReturn(java.util.Optional.ofNullable(caption));
         when(level.getProperties()).thenReturn(properties);
+        when(level.starProperties()).thenReturn(properties);
         when(level.getStarKeyColumn()).thenReturn(starColumn);
+        when(level.starKeyColumn()).thenReturn(starColumn);
         return level;
     }
 

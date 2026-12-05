@@ -123,13 +123,20 @@ class AggTupleSqlMapperTest {
         RolapCubeLevel l = mock(RolapCubeLevel.class);
         when(l.getDepth()).thenReturn(depth);
         when(l.getKeyExp()).thenReturn(key);
+        when(l.keyExp()).thenReturn(key);
         when(l.getOrdinalExps()).thenAnswer(inv -> ordinals);
+        when(l.ordinalExps()).thenAnswer(inv -> ordinals);
         when(l.getCaptionExp()).thenReturn(caption);
+        when(l.captionExp()).thenReturn(java.util.Optional.ofNullable(caption));
         when(l.getProperties()).thenReturn(new RolapProperty[0]);
+        when(l.starProperties()).thenReturn(new RolapProperty[0]);
         when(l.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(l.internalType()).thenReturn(BestFitColumnType.STRING);
         when(l.getUniqueName()).thenReturn(uniqueName);
         when(l.getStarKeyColumn()).thenReturn(starColumn);
+        when(l.starKeyColumn()).thenReturn(starColumn);
         when(l.getBaseStarKeyColumn(null)).thenReturn(starColumn);
+        when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starColumn);
         return l;
     }
 
@@ -138,7 +145,7 @@ class AggTupleSqlMapperTest {
             RolapCubeLevel... levels) {
         RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
         when(h.getRelation()).thenReturn(relation);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); }
+        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(List.of(levels)).when(h).getLevels();
         for (RolapCubeLevel level : levels) {
             when(level.getHierarchy()).thenReturn(h);

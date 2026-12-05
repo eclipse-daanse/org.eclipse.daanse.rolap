@@ -28,6 +28,12 @@
 
 package org.eclipse.daanse.rolap.common;
 
+import org.eclipse.daanse.olap.api.element.StoredMeasure;
+import org.eclipse.daanse.olap.api.element.Dimension;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -51,15 +57,7 @@ import org.eclipse.daanse.olap.api.result.CellReader;
 import org.eclipse.daanse.rolap.common.result.RolapCell;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.RolapBaseCubeMeasure;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeDimension;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapProperty;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 
 
 /**
@@ -121,7 +119,7 @@ public abstract class RolapAggregationManager {
     public static DrillThroughCellRequest makeDrillThroughRequest(
         final Member[] members,
         final boolean extendedContext,
-        RolapCube cube,
+        Cube cube,
         List<OlapElement> returnClauseMembers)
     {
         assert cube != null;
@@ -144,7 +142,7 @@ public abstract class RolapAggregationManager {
      * cube this may exclude non-conforming dimensions, for example.
  */
     private static List<OlapElement> getApplicableReturnClauseMembers(
-        RolapCube cube, Member[] members,
+        Cube cube, Member[] members,
         List<OlapElement> returnClauseMembers, boolean extendedContext)
     {
         if (!extendedContext || returnClauseMembers == null) {
@@ -152,7 +150,7 @@ public abstract class RolapAggregationManager {
         }
         List<OlapElement> applicableReturnClauseMembers =
             new ArrayList<>();
-        final RolapCube drillthroughCube = getDrillthroughCube(cube, members);
+        final Cube drillthroughCube = getDrillthroughCube(cube, members);
         final Map<String, OlapElement> measureUniqueNameMap =
             getMeasureUniqueNameMap(drillthroughCube);
 
@@ -178,7 +176,7 @@ public abstract class RolapAggregationManager {
     }
 
     private static Map<String, OlapElement> getMeasureUniqueNameMap(
-        RolapCube drillthroughCube)
+        Cube drillthroughCube)
     {
         final Map<String, OlapElement> measureUniqueNameMap =
             new HashMap<>();
@@ -190,15 +188,15 @@ public abstract class RolapAggregationManager {
     }
 
     private static boolean hierarchyPresentOnCube(
-        RolapCube cube, OlapElement olapElement)
+        Cube cube, OlapElement olapElement)
     {
         return cube.getHierarchies().contains(olapElement.getHierarchy());
     }
 
-    private static RolapCube getDrillthroughCube(
-        RolapCube cube, Member[] members)
+    private static Cube getDrillthroughCube(
+        Cube cube, Member[] members)
     {
-        RolapCube drillthroughCube =
+        Cube drillthroughCube =
             RolapCell.chooseDrillThroughCube(members, cube);
         if (drillthroughCube == null) {
             drillthroughCube = cube;
@@ -207,9 +205,8 @@ public abstract class RolapAggregationManager {
     }
 
     private static boolean isClosureFor(OlapElement olapElement) {
-        return olapElement.getHierarchy() instanceof RolapCubeHierarchy
-            && ((RolapCubeHierarchy)olapElement.getHierarchy())
-            .getRolapHierarchy().getClosureFor() != null;
+        Hierarchy hierarchy = olapElement.getHierarchy();
+        return Star.isCubeHierarchy(hierarchy) && Star.of(hierarchy).isClosure();
     }
 
     /**
@@ -260,8 +257,7 @@ public abstract class RolapAggregationManager {
         RolapEvaluator evaluator, CellRequest request)
     {
         final Member[] currentMembers = evaluator.getNonAllMembers();
-        final RolapStoredMeasure measure =
-            (RolapStoredMeasure)currentMembers[0];
+        final Member measure = currentMembers[0];
         for (List<List<Member>> aggregationList
             : evaluator.getAggregationLists())
         {
@@ -289,7 +285,7 @@ public abstract class RolapAggregationManager {
  */
     private static CompoundPredicateInfo getCompoundPredicateInfo(
         RolapEvaluator evaluator,
-        RolapStoredMeasure measure,
+        Member measure,
         List<List<Member>> aggregationList)
     {
         CompoundPredicateInfo predicateInfo;
@@ -297,7 +293,8 @@ public abstract class RolapAggregationManager {
             // slicer predicate is built once in the evaluator to
             // avoid unnecessary duplicate effort
             predicateInfo = evaluator.getSlicerPredicateInfo();
-            if (!measure.getCube().equalsOlapElement(predicateInfo.getCube())) {
+            // OlapElementBase.equals is equalsOlapElement (same class, same unique name)
+            if (!((StoredMeasure) measure).getCube().equals(predicateInfo.getCube())) {
                 predicateInfo = new CompoundPredicateInfo(
                     aggregationList, measure, evaluator);
                 evaluator.setSlicerPredicateInfo(predicateInfo);
@@ -313,7 +310,7 @@ public abstract class RolapAggregationManager {
         final Member[] members,
         boolean drillThrough,
         final boolean extendedContext,
-        RolapCube cube,
+        Cube cube,
         Evaluator evaluator, List<OlapElement> fieldsList,
         List<OlapElement> nonApplicableFields)
     {
@@ -324,31 +321,32 @@ public abstract class RolapAggregationManager {
             assert (drillThrough);
         }
 
-        final RolapStoredMeasure measure;
+        final Member measure;
         if (drillThrough) {
             cube = RolapCell.chooseDrillThroughCube(members, cube);
             if (cube == null) {
                 return null;
             }
             if (members.length > 0
-                && members[0] instanceof RolapStoredMeasure)
+                && Star.isStored(members[0]))
             {
-                measure = (RolapStoredMeasure) members[0];
+                measure = members[0];
             } else {
-                measure = (RolapStoredMeasure) cube.getMeasures().getFirst();
+                measure = cube.getMeasures().getFirst();
             }
         } else {
             if (members.length > 0
-                && members[0] instanceof RolapStoredMeasure)
+                && Star.isStored(members[0]))
             {
-                measure = (RolapStoredMeasure) members[0];
+                measure = members[0];
             } else {
                 return null;
             }
         }
 
         final RolapStar.Measure starMeasure =
-            (RolapStar.Measure) measure.getStarMeasure();
+            Star.of(measure).starMeasure();
+        final Cube measureCube = ((StoredMeasure) measure).getCube();
         assert starMeasure != null;
         final CellRequest request;
         if (drillThrough) {
@@ -375,23 +373,22 @@ public abstract class RolapAggregationManager {
                 isAllowDefaultMembers = false;
             }
             for (int i = 1; i < members.length; i++) {
-                final RolapCubeMember member = (RolapCubeMember) members[i];
-                if (member.getHierarchy().getRolapHierarchy().getClosureFor()
-                    != null)
-                {
+                final Member member = members[i];
+                if (Star.of(member.getHierarchy()).isClosure()) {
                     continue;
                 }
 
-                if (!isAllowDefaultMembers && member.isAllMember()) {
+                // the all member of a hierarchy with one (RolapMember.isAllMember), not the member's own flag
+                if (!isAllowDefaultMembers && member.getLevel().getHierarchy().hasAll()
+                    && member.getLevel().getDepth() == 0) {
                     continue;
                 }
 
                 addNonConstrainingColumns(member, cube, request);
 
-                final RolapCubeLevel level = member.getLevel();
                 final boolean needToReturnNull =
-                    level.getLevelReader().constrainRequest(
-                        member, measure.getCube(), request);
+                    Star.of(member.getLevel()).constrainRequest(
+                        member, measureCube, request);
                 if (needToReturnNull) {
                     return null;
                 }
@@ -399,13 +396,13 @@ public abstract class RolapAggregationManager {
 
         } else {
             for (int i = 1; i < members.length; i++) {
-                if (!(members[i] instanceof RolapCubeMember member)) {
+                final Member member = members[i];
+                if (!Star.isCubeMember(member)) {
                     continue;
                 }
-                final RolapCubeLevel level = member.getLevel();
                 final boolean needToReturnNull =
-                    level.getLevelReader().constrainRequest(
-                        member, measure.getCube(), request);
+                    Star.of(member.getLevel()).constrainRequest(
+                        member, measureCube, request);
                 if (needToReturnNull) {
                     // check to see if the current member is part of an ignored
                     // unrelated dimension
@@ -448,21 +445,20 @@ public abstract class RolapAggregationManager {
      * @param request Cell request
  */
     private static void addNonConstrainingColumns(
-        final RolapCubeMember member,
-        final RolapCube baseCube,
+        final Member member,
+        final Cube baseCube,
         final CellRequest request)
     {
-        final RolapCubeHierarchy hierarchy = member.getHierarchy();
-        final List<RolapCubeLevel> levels = (List<RolapCubeLevel>) hierarchy.getLevels();
+        final List<? extends Level> levels = member.getHierarchy().getLevels();
         for (int j = levels.size() - 1, depth = member.getLevel().getDepth();
              j > depth; j--)
         {
-            final RolapCubeLevel level = levels.get(j);
-            RolapStar.Column column = level.getBaseStarKeyColumn(baseCube);
+            final Level level = levels.get(j);
+            RolapStar.Column column = Star.of(level).starKeyColumn(baseCube);
             if (column != null) {
                 request.addConstrainedColumn(column, null);
                 if (request.extendedContext
-                    && level.getNameExp() != null)
+                    && Star.of(level).nameExp().isPresent())
                 {
                     final RolapStar.Column nameColumn = column.getNameColumn();
                     Util.assertTrue(nameColumn != null);
@@ -474,17 +470,18 @@ public abstract class RolapAggregationManager {
 
     private static void addNonConstrainingColumns(
         final OlapElement member,
-        final RolapCube baseCube,
+        final Cube baseCube,
         final CellRequest request)
     {
-        RolapCubeLevel level = switch (member) {
-            case RolapCubeLevel cubeLevel -> cubeLevel;
-            case RolapCubeHierarchy ignored -> {
-                RolapCubeLevel lvl = (RolapCubeLevel) member.getHierarchy().getLevels().getFirst();
+        // a RETURN clause names elements of the cube: its levels, hierarchies and dimensions are the cube's uses
+        Level level = switch (member) {
+            case Level cubeLevel -> cubeLevel;
+            case Hierarchy ignored -> {
+                Level lvl = member.getHierarchy().getLevels().getFirst();
                 yield lvl.isAll() ? lvl.getChildLevel() : lvl;
             }
-            case RolapCubeDimension ignored -> {
-                RolapCubeLevel lvl = (RolapCubeLevel) member.getHierarchy().getLevels().getFirst();
+            case Dimension ignored -> {
+                Level lvl = member.getHierarchy().getLevels().getFirst();
                 yield lvl.isAll() ? lvl.getChildLevel() : lvl;
             }
             case RolapProperty property -> {
@@ -499,12 +496,12 @@ public abstract class RolapAggregationManager {
                 ((DrillThroughCellRequest) request).addDrillThroughMeasure(measure);
                 yield null;
             }
-            case RolapBaseCubeMeasure baseCubeMeasure -> {
+            case Member baseCubeMeasure when Star.isBaseMeasure(baseCubeMeasure) -> {
                 ((DrillThroughCellRequest) request)
-                    .addDrillThroughMeasure((RolapStar.Measure) baseCubeMeasure.getStarMeasure());
+                    .addDrillThroughMeasure(Star.of(baseCubeMeasure).starMeasure());
                 yield null;
             }
-            case RolapHierarchy.RolapCalculatedMeasure ignored ->
+            case Member calculated when calculated.isMeasure() && calculated.isCalculated() ->
                 throw new OlapRuntimeException(MessageFormat.format(drillthroughCalculatedMember,
                     member.getUniqueName()));
             default ->
@@ -513,12 +510,12 @@ public abstract class RolapAggregationManager {
         if (level == null) {
             return;
         }
-        RolapStar.Column column = level.getBaseStarKeyColumn(baseCube);
+        RolapStar.Column column = Star.of(level).starKeyColumn(baseCube);
         if (column != null) {
             request.addConstrainedColumn(column, null);
             ((DrillThroughCellRequest)request).addDrillThroughColumn(column);
             if (request.extendedContext
-                && level.getNameExp() != null)
+                && Star.of(level).nameExp().isPresent())
             {
                 final RolapStar.Column nameColumn = column.getNameColumn();
                 Util.assertTrue(nameColumn != null);

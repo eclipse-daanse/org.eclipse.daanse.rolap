@@ -26,15 +26,16 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 
 /**
  * TupleConstaint which restricts the result of a tuple sqlQuery to a
@@ -44,7 +45,7 @@ import org.eclipse.daanse.rolap.element.RolapLevel;
  * @since Nov 10, 2005
  */
 public class DescendantsConstraint implements TupleConstraint {
-    List<RolapMember> parentMembers;
+    List<Member> parentMembers;
     MemberChildrenConstraint mcc;
 
     /**
@@ -55,7 +56,7 @@ public class DescendantsConstraint implements TupleConstraint {
      * parent
      */
     public DescendantsConstraint(
-        List<RolapMember> parentMembers,
+        List<Member> parentMembers,
         MemberChildrenConstraint mcc)
     {
         this.parentMembers = parentMembers;
@@ -64,7 +65,7 @@ public class DescendantsConstraint implements TupleConstraint {
 
     @Override
 	public MemberChildrenConstraint getMemberChildrenConstraint(
-        RolapMember parent)
+        Member parent)
     {
         return mcc;
     }
@@ -110,18 +111,18 @@ public class DescendantsConstraint implements TupleConstraint {
         if (parentMembers.size() <= 1) {
             return true;
         }
-        RolapMember firstUniqueParent = parentMembers.get(0);
+        Member firstUniqueParent = parentMembers.get(0);
         for (; firstUniqueParent != null && !firstUniqueParent.getLevel().isUnique();
                 firstUniqueParent = firstUniqueParent.getParentMember()) {
             // advance to the first unique parent level, as memberConstraintContribution does
         }
-        RolapLevel fromLevel = (firstUniqueParent != null) ? firstUniqueParent.getLevel() : null;
+        Level fromLevel = (firstUniqueParent != null) ? firstUniqueParent.getLevel() : null;
         return MemberConstraintWriter.membersFormRectangle(parentMembers, fromLevel);
     }
 
     @Override
     public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
-        RolapCube baseCube, AggStar aggStar)
+        Cube baseCube, AggStar aggStar)
     {
         return toContribution(baseCube, aggStar, false);
     }
@@ -139,13 +140,13 @@ public class DescendantsConstraint implements TupleConstraint {
      * composition are identical to {@link #toContribution}.
      */
     public org.eclipse.daanse.rolap.common.sql.ContributionResult
-        toContributionFactoredMemberForm(RolapCube baseCube, AggStar aggStar)
+        toContributionFactoredMemberForm(Cube baseCube, AggStar aggStar)
     {
         return toContribution(baseCube, aggStar, true);
     }
 
     private org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
-        RolapCube baseCube, AggStar aggStar, boolean factoredMemberForm)
+        Cube baseCube, AggStar aggStar, boolean factoredMemberForm)
     {
         if (parentMembers.size() == 1) {
             return mcc.toContribution(baseCube, aggStar, parentMembers.get(0));
