@@ -73,7 +73,6 @@ import org.eclipse.daanse.olap.function.def.crossjoin.CrossJoinFunDef;
 import org.eclipse.daanse.olap.function.def.crossjoin.CrossJoinIterCalc;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
@@ -208,8 +207,8 @@ public class CrossJoinTest {
 	@RolapConfig(key = ConfigConstants.CHECK_CANCEL_OR_TIMEOUT_INTERVAL, value = "1", type = Integer.class)
   void testCrossJoinIterCalc_IterationCancellationOnForward(Connection con) {
     // Get product members as TupleList
-    RolapCube salesCube =
-      (RolapCube) cubeByName( con, SALES_CUBE );
+    Cube salesCube =
+      cubeByName( con, SALES_CUBE );
     CatalogReader salesCubeCatalogReader =
       salesCube.getCatalogReader( con.getRole() )
         .withLocus();

@@ -714,8 +714,7 @@ public final class AggregateSqlMapper {
         }
         // Schema-qualified like DescribedRelations.fromTable / AggJoinPlanner.aggTableFrom — a fact
         // table outside the connection's default search path is unreachable otherwise.
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs = table.getTable();
-        String schema = ncs != null ? DescribedRelations.schemaOf(table.getDescribedRelation()) : null;
+        String schema = DescribedRelations.schemaOf(table.getDescribedRelation());
         return From.table(From.tableRef(schema, name), TableAlias.of(table.getAlias()));
     }
 
@@ -723,13 +722,6 @@ public final class AggregateSqlMapper {
      *  {@code null}). The mapper fast path must emit it, else a fact/dimension table-level
      *  filter is silently dropped. */
     private static Predicate tableWhere(RolapStar.Table table) {
-        if (table.getRelation() instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts
-                && ts.getSqlWhereExpression() != null) {
-            String sql = ts.getSqlWhereExpression().getBody();
-            if (sql != null && !sql.isBlank()) {
-                return Predicates.raw("(" + sql + ")");
-            }
-        }
-        return null;
+        return DescribedRelations.tableFilter(table.getDescribedRelation());
     }
 }

@@ -98,7 +98,6 @@ class InlineJoinRelationTest {
     private static RolapLevel level(JoinSource relation, boolean parentChild) {
         RolapLevel level = mock(RolapLevel.class);
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        when(hierarchy.getRelation()).thenReturn(relation);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(hierarchy).when(level).getHierarchy();
         when(level.isParentChild()).thenReturn(parentChild);
@@ -149,7 +148,6 @@ class InlineJoinRelationTest {
         // A lone inline relation is the exotic single-relation shape, not this one.
         RolapLevel loneInline = mock(RolapLevel.class);
         RolapHierarchy h = mock(RolapHierarchy.class);
-        when(h.getRelation()).thenReturn(inlineSource("nation"));
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(inlineSource("nation")); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(h).when(loneInline).getHierarchy();
         assertThat(MemberSqlMapper.supportsInlineJoinRelation(loneInline)).isFalse();

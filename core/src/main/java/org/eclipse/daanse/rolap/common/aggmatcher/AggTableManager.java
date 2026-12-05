@@ -322,7 +322,7 @@ public class AggTableManager {
             dbFactTable.setTableUsageType(JdbcSchema.TableUsageType.FACT);
 
             org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation =
-                star.getFactTable().getRelation();
+                star.getFactSource();
             
             // never null: a non-table fact relation (view, inline, join)
             // simply carries no hints - addAll(null) below was an NPE

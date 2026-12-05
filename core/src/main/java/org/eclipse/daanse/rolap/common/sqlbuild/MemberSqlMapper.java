@@ -331,8 +331,7 @@ public final class MemberSqlMapper {
             if (!dimAliases.contains(t.getAlias()) && addedAliases.add(t.getAlias())) {
                 // Schema-qualified like DescribedRelations.fromTable — the star table's relation may
                 // live outside the connection's default search path.
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs = t.getTable();
-                String schema = ncs != null ? DescribedRelations.schemaOf(t.getDescribedRelation()) : null;
+                String schema = DescribedRelations.schemaOf(t.getDescribedRelation());
                 items.add(From.table(From.tableRef(schema, t.getTableName()), TableAlias.of(t.getAlias())));
             }
         }

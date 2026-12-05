@@ -88,7 +88,6 @@ class MemberSqlMapperContextTest {
         when(customerSource.getTable()).thenReturn(ncs);
 
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        when(hierarchy.getRelation()).thenReturn(customerSource);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         RolapLevel level = mock(RolapLevel.class);
         when(level.getHierarchy()).thenReturn(hierarchy);
@@ -149,7 +148,6 @@ class MemberSqlMapperContextTest {
 
         RolapLevel level = mock(RolapLevel.class);
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        when(hierarchy.getRelation()).thenReturn(customerSource);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getLevels()).thenReturn((List) List.of(level));
         when(level.getHierarchy()).thenReturn(hierarchy);

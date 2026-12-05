@@ -50,7 +50,6 @@ import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.function.def.crossjoin.CrossJoinFunDef;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.common.result.RolapResult;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
@@ -162,7 +161,7 @@ class CancellationTest {
         // tests that cancellation/timeout is checked in
         // CrossJoinFunDef.mutableCrossJoin
         Connection connection = context.getConnectionWithDefaultRole();
-        RolapCube salesCube = (RolapCube) cubeByName(
+        Cube salesCube = cubeByName(
              connection,
             "Sales");
         CatalogReader salesCubeCatalogReader =

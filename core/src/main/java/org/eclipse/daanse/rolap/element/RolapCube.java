@@ -35,7 +35,6 @@ import static org.eclipse.daanse.rolap.common.util.JoinUtil.getLeftAlias;
 import static org.eclipse.daanse.rolap.common.util.JoinUtil.getRightAlias;
 import static org.eclipse.daanse.rolap.common.util.JoinUtil.left;
 import static org.eclipse.daanse.rolap.common.util.JoinUtil.right;
-import static org.eclipse.daanse.rolap.common.util.PojoUtil.copy;
 import static org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias;
 
 import java.text.MessageFormat;
@@ -127,7 +126,6 @@ import org.eclipse.daanse.rolap.common.catalog.RolapCubeComparator;
 import org.eclipse.daanse.rolap.common.member.MemberReader;
 import org.eclipse.daanse.rolap.common.member.CachingMemberReader;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
-import org.eclipse.daanse.rolap.common.star.RelNode;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.util.DimensionUtil;
 import org.eclipse.daanse.rolap.common.util.PojoUtil;
@@ -1193,11 +1191,11 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
             return star;
         }
         RolapStar snapshot = star;
-        if (snapshot != null && snapshot.getFactTable().getRelation().equals(fact)) {
+        if (snapshot != null && snapshot.getFactSource().equals(fact)) {
             return snapshot;
         }
         RolapStar resolved = catalog.getRolapStarRegistry().getOrCreateStar(fact);
-        if (!resolved.getFactTable().getRelation().equals(fact)) {
+        if (!resolved.getFactSource().equals(fact)) {
             resolved = catalog.getRolapStarRegistry().makeRolapStar(fact);
         }
         star = resolved;
@@ -1434,7 +1432,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         for (Hierarchy hierarchy1 : hierarchies) {
             RolapHierarchy hierarchy = (RolapHierarchy) hierarchy1;
 
-            RelationalSource relation = hierarchy.getRelation();
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation = org.eclipse.daanse.rolap.common.binding.Star.of(hierarchy).relation();
             if (relation == null) {
                 continue; // e.g. [Measures] hierarchy
             }
@@ -1477,23 +1475,12 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                 // a Join, i.e., the dimension is not a snowflake,
                 // there is a single dimension table, then this is currently
                 // an unsupported configuation and all bets are off.
-                if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource) {
-                    // RME
-                    // take out after things seem to be working
-                	RelationalSource relationTmp1 = relation;
+                // Mondrian reorders a snowflake here so the lowest level's table joins the fact (RolapCube.reorder,
+                // its validateNodes tells a Relation from a Join). The port tested "instanceof RelationalSource", which
+                // a join is as well, and looked the join up by its alias, which a join has none of: the reorder never
+                // took place. The description keeps that: a snowflake joins as the catalog wrote it.
 
-                    relation = reorder(relation, levels);
-
-                    if (relation == null && getLogger().isDebugEnabled()) {
-                        getLogger().debug(
-                            "RolapCube.registerDimension: after reorder relation==null");
-                        String msg = new StringBuilder("RolapCube.registerDimension: reorder relationTmp1=")
-                            .append(format(relationTmp1)).toString();
-                        getLogger().debug(msg);
-                    }
-                }
-
-                RelationalSource relationTmp2 = relation;
+                org.eclipse.daanse.olap.metadata.relational.RelationalSource relationTmp2 = relation;
 
                 if (levelName != null) {
                     // When relation is a table, this does nothing. Otherwise
@@ -1523,7 +1510,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                     // If the child level is null, then the DimensionUsage
                     // level attribute was simply set to the default, lowest
                     // level and we do nothing.
-                    if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource) {
+                    if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join) {
                         RolapLevel childLevel =
                             (RolapLevel) level.getChildLevel();
                         if (childLevel != null) {
@@ -1537,7 +1524,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                                     getLogger().debug(
                                         "RolapCube.registerDimension: after snip relation==null");
                                     String msg = new StringBuilder("RolapCube.registerDimension: snip relationTmp2=")
-                                        .append(format(relationTmp2)).toString();
+                                        .append(relationTmp2).toString();
                                     getLogger().debug(msg);
                                 }
                             }
@@ -1546,7 +1533,8 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                 }
 
                 // cube and dimension usage are in different tables
-                if (relation != null && !Utils.equalsQuery(relation, table.getRelation())) {
+                if (relation != null && !org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(
+                        relation, table.getDescribedRelation())) {
                     // HierarchyUsage should have checked this.
                     if (hierarchyUsage.getForeignKey() == null) {
                         throw new OlapRuntimeException(MessageFormat.format(
@@ -1559,7 +1547,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                     org.eclipse.daanse.rolap.element.RolapColumn column =
                         new org.eclipse.daanse.rolap.element.RolapColumn(
                             table.getAlias(),
-                            hierarchyUsage.getForeignKey().getName());
+                            hierarchyUsage.getForeignKey().name());
                     // parameters:
                     //   left column
                     //   right column
@@ -1568,30 +1556,19 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                             column,
                             hierarchyUsage.getJoinExp());
 
+                    // the primary key's table on the right of a two-table join is swapped to the left, so the fact
+                    // joins that table
                     if (hierarchy.getHierarchyMapping() != null
                             && hierarchy.getHierarchyMapping().getPrimaryKey() != null
                             && hierarchy.getHierarchyMapping().getPrimaryKey().getOwner() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Table _pkTbl
-                            && relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join
-                            && right(join) instanceof TableSource tqm
-                            && getAlias(tqm) != null
-                            && getAlias(tqm).equals(_pkTbl.getName()))
+                            && relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join
+                            && join.right().source() instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table tqm
+                            && tqm.sqlAlias() != null
+                            && tqm.sqlAlias().equals(_pkTbl.getName()))
                     {
-                        org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource newRelation = SourceFactory.eINSTANCE.createJoinSource();
-                        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement leftElement = SourceFactory.eINSTANCE.createJoinedQueryElement();
-                        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement rightElement = SourceFactory.eINSTANCE.createJoinedQueryElement();
-                        
-                        leftElement.setAlias(getRightAlias(join));
-                        leftElement.setKey(join.getRight().getKey());
-                        leftElement.setSource(PojoUtil.copy(right(join)));
-
-                        rightElement.setAlias(getLeftAlias(join));
-                        rightElement.setKey(join.getLeft().getKey());
-                        rightElement.setSource(PojoUtil.copy(left(join)));
-
-                        newRelation.setLeft(leftElement);
-                        newRelation.setRight(rightElement);
-                        
-                        relation = newRelation;
+                        relation = new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join(
+                            new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.rightAlias(join), join.right().key(), join.right().source()),
+                            new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.leftAlias(join), join.left().key(), join.left().source()));
                     }
 
                     table = table.addJoin(this, relation, joinCondition);
@@ -1699,44 +1676,6 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
      *
      * @param relation A table or a join
      */
-    private static String format(RelationalSource relation) {
-        StringBuilder buf = new StringBuilder();
-        format(relation, buf, "");
-        return buf.toString();
-    }
-
-    private static void format(
-        RelationalSource relation,
-        StringBuilder buf,
-        String indent)
-    {
-        if (relation instanceof TableSource table) {
-            buf.append(indent);
-            buf.append(table.getTable().getName());
-            if (table.getAlias() != null) {
-                buf.append('(');
-                buf.append(table.getAlias());
-                buf.append(')');
-            }
-            buf.append(Util.NL);
-        } else {
-        	org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join = (org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource) relation;
-            String subindent = new StringBuilder(indent).append("  ").toString();
-
-            buf.append(indent);
-            buf.append(getLeftAlias(join));
-            buf.append('.');
-            buf.append(join.getLeft().getKey());
-            buf.append('=');
-            buf.append(getRightAlias(join));
-            buf.append('.');
-            buf.append(join.getRight().getKey());
-            buf.append(Util.NL);
-            format(left(join), buf, subindent);
-            format(right(join), buf, indent);
-        }
-    }
-
     /**
      * Returns a list of all hierarchies in this cube, in order of dimension.
      *
@@ -1761,319 +1700,22 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
     }
 
     /**
-     * Attempts to transform a {@link QueryMapping}
-     * into the "canonical" form.
-     *
-     * What is the canonical form? It is only relevant
-     * when the relation is a snowflake (nested joins), not simply a table.
-     * The canonical form has lower levels to the left of higher levels (Day
-     * before Month before Quarter before Year) and the nested joins are always
-     * on the right side of the parent join.
-     *
-     * The canonical form is (using a Time dimension example):
-     *
-     *            |
-     *    ----------------
-     *    |             |
-     *   Day      --------------
-     *            |            |
-     *          Month      ---------
-     *                     |       |
-     *                   Quarter  Year
-     *
-     *
-     * When the relation looks like the above, then the fact table joins to the
-     * lowest level table (the Day table) which joins to the next level (the
-     * Month table) which joins to the next (the Quarter table) which joins to
-     * the top level table (the Year table).
-     *
-     * This method supports the transformation of a subset of all possible
-     * join/table relation trees (and anyone who whats to generalize it is
-     * welcome to). It will take any of the following and convert them to
-     * the canonical.
-     *
-     *            |
-     *    ----------------
-     *    |             |
-     *   Year     --------------
-     *            |            |
-     *         Quarter     ---------
-     *                     |       |
-     *                   Month    Day
-     *
-     *                  |
-     *           ----------------
-     *           |              |
-     *        --------------   Year
-     *        |            |
-     *    ---------     Quarter
-     *    |       |
-     *   Day     Month
-     *
-     *                  |
-     *           ----------------
-     *           |              |
-     *        --------------   Day
-     *        |            |
-     *    ---------      Month
-     *    |       |
-     *   Year   Quarter
-     *
-     *            |
-     *    ----------------
-     *    |             |
-     *   Day      --------------
-     *            |            |
-     *          Month      ---------
-     *                     |       |
-     *                   Quarter  Year
-     *
-     *
-     *
-     * In addition, at any join node, it can exchange the left and right
-     * child relations so that the lower level depth is to the left.
-     * For example, it can also transform the following:
-     *
-     *                |
-     *         ----------------
-     *         |              |
-     *      --------------   Day
-     *      |            |
-     *    Month     ---------
-     *              |       |
-     *             Year   Quarter
-     *
-     * 
-     * What it can not handle are cases where on both the left and right side of
-     * a join there are child joins:
-     *
-     *                |
-     *         ----------------
-     *         |              |
-     *      ---------     ----------
-     *      |       |     |        |
-     *    Month    Day   Year    Quarter
-     *
-     *                |
-     *         ----------------
-     *         |              |
-     *      ---------     ----------
-     *      |       |     |        |
-     *    Year     Day   Month   Quarter
-     *
-     * 
-     * When does this method do nothing? 1) when there are less than 2 levels,
-     * 2) when any level does not have a table name, and 3) when for every table
-     * in the relation there is not a level. In these cases, this method simply
-     * return the original relation.
-     *
-     * @param relation A table or a join
-     * @param levels Levels in hierarchy
+     * Cuts the table a level reads from out of a join, so the fact joins at that level and not below. A table
+     * goes when its alias or its name is the one given; a join gives up the side that went. Only a side that
+     * goes as a whole changes the join: what a cut deeper on a side leaves over is not kept.
      */
-    private static RelationalSource reorder(
-        RelationalSource relation,
-        List<RolapCubeLevel> levels)
-    {
-        // Need at least two levels, with only one level theres nothing to do.
-        if (levels.size() < 2) {
-            return relation;
-        }
-
-        Map<String, RelNode> nodeMap = new HashMap<>();
-
-        // Create RelNode in top down order (year -> day)
-        for (int i = 0; i < levels.size(); i++) {
-            RolapLevel level = levels.get(i);
-
-            if (level.isAll()) {
-                continue;
+    private static org.eclipse.daanse.olap.metadata.relational.RelationalSource snip(org.eclipse.daanse.olap.metadata.relational.RelationalSource relation, String tableName) {
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table) {
+            return (table.alias().isPresent() && table.alias().get().equals(tableName))
+                || table.table().name().equals(tableName) ? null : table;
+        } else if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+            if (snip(join.left().source(), tableName) == null) {
+                return join.right().source();
             }
-
-            // this is the table alias
-            String tableName = level.getTableName();
-            if (tableName == null) {
-                // punt, no table name
-                return relation;
+            if (snip(join.right().source(), tableName) == null) {
+                return join.left().source();
             }
-            RelNode rnode = new RelNode(tableName, i);
-            nodeMap.put(tableName, rnode);
-        }
-        if (! validateNodes(relation, nodeMap)) {
-            return relation;
-        }
-        RelationalSource relationImpl = copy(relation);
-
-        // Put lower levels to the left of upper levels
-        leftToRight(relationImpl, nodeMap);
-
-        // Move joins to the right side
-        topToBottom(relationImpl);
-
-        return relationImpl;
-    }
-
-    /**
-     * The map has to be validated against the relation because there are
-     * certain cases where we do not want to (read: can not) do reordering, for
-     * instance, when closures are involved.
-     *
-     * @param relation A table or a join
-     * @param map Names of tables and {@link RelNode} pairs
-     */
-    private static boolean validateNodes(
-        RelationalSource relation,
-        Map<String, RelNode> map)
-    {
-        if (relation instanceof RelationalSource table) {
-            RelNode relNode = RelNode.lookup(table, map);
-            return (relNode != null);
-
-        } else if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-            return validateNodes(left(join), map)
-                && validateNodes(right(join), map);
-
-        } else {
-            throw Util.newInternal(BAD_RELATION_TYPE + relation);
-        }
-    }
-
-    /**
-     * Transforms the Relation moving the tables associated with
-     * lower levels (greater level depth, i.e., Day is lower than Month) to the
-     * left of tables with high levels.
-     *
-     * @param relation is a table or a join
-     * @param map Names of tables and {@link RelNode} pairs
-     */
-    private static int leftToRight(
-        RelationalSource relation,
-        Map<String, RelNode> map)
-    {
-        if (relation instanceof RelationalSource table) {
-            RelNode relNode = RelNode.lookup(table, map);
-            // Associate the table with its RelNode!!!! This is where this
-            // happens.
-            relNode.setTable(table);
-
-            return relNode.getDepth();
-
-        } else if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-            int leftDepth = leftToRight((RelationalSource)left(join), map);
-            int rightDepth = leftToRight((RelationalSource)right(join), map);
-
-            // we want the right side to be less than the left
-            if (rightDepth > leftDepth) {
-                // switch
-                String leftAlias = getLeftAlias(join);
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column leftKey = join.getLeft().getKey();
-                RelationalSource left = copy(left(join));
-                RelationalSource right = copy(right(join));
-                join.getLeft().setAlias(getRightAlias(join));
-                join.getLeft().setKey(join.getRight().getKey());
-                changeLeftRight(join, right, left);
-                join.getRight().setAlias(leftAlias);
-                join.getRight().setKey(leftKey);
-            }
-            // Does not currently matter which is returned because currently we
-            // only support structures where the left and right depth values
-            // form an inclusive subset of depth values, that is, any
-            // node with a depth value between the left or right values is
-            // a child of this current join.
-            return leftDepth;
-
-        } else {
-            throw Util.newInternal(BAD_RELATION_TYPE + relation);
-        }
-    }
-
-    /**
-     * Transforms so that all joins have a table as their left child and either
-     * a table of child join on the right.
-     *
-     * @param relation A table or a join
-     */
-    private static void topToBottom(RelationalSource relation) {
-        if (relation instanceof TableSource) {
-            // nothing
-
-        } else if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-            while (left(join) instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource leftJoin) {
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource jleft = leftJoin;
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource joinQuery = SourceFactory.eINSTANCE.createJoinSource();
-
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement leftElement = SourceFactory.eINSTANCE.createJoinedQueryElement();
-                leftElement.setAlias(getLeftAlias(join));
-                leftElement.setKey(join.getLeft().getKey());
-                leftElement.setSource(PojoUtil.copy(right(jleft)));
-
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement rightElement = SourceFactory.eINSTANCE.createJoinedQueryElement();
-                rightElement.setAlias(getRightAlias(join));
-                rightElement.setKey(join.getRight().getKey());
-                rightElement.setSource(PojoUtil.copy(right(join)));
-                
-                joinQuery.setLeft(leftElement);
-                joinQuery.setRight(rightElement);
-                
-                changeLeftRight(join, copy(left(jleft)), joinQuery);
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement right = join.getRight();
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement left = join.getLeft();
-                right.setAlias(getRightAlias(jleft));
-                right.setKey((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) jleft.getRight().getKey());
-                left.setAlias(getLeftAlias(jleft));
-                left.setKey((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) jleft.getLeft().getKey());
-            }
-        }
-    }
-
-
-
-    /**
-     * Takes a relation in canonical form and snips off the
-     * the tables with the given tableName (or table alias). The matching table
-     * only appears once in the relation.
-     *
-     * @param relation A table or a join
-     * @param tableName Table name in relation
-     */
-    private static RelationalSource snip(
-        RelationalSource relation,
-        String tableName)
-    {
-        if (relation instanceof TableSource table) {
-            // Return null if the table's name or alias matches tableName
-            if ((table.getAlias() != null) && table.getAlias().equals(tableName)) {
-                return null;
-            } else {
-                return table.getTable().getName().equals(tableName) ? null : table;
-            }
-
-        } else if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-            // snip left
-        	RelationalSource left = snip(left(join), tableName);
-            if (left == null) {
-                // left got snipped so return the right
-                // (the join is no longer a join).
-                return right(join);
-
-            } else {
-                // whatever happened on the left, save it
-                changeLeftRight((org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource)copy(join), copy(left), copy(right(join)));
-
-                // snip right
-                RelationalSource right = snip(right(join), tableName);
-                if (right == null) {
-                    // right got snipped so return the left.
-                    return left(join);
-
-                } else {
-                    // save the right, join still has right and left children
-                    // so return it.
-                    changeLeftRight((org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource)copy(join), copy(left(join)), copy(right));
-                    return join;
-                }
-            }
-
-
+            return join;
         } else {
             throw Util.newInternal(BAD_RELATION_TYPE + relation);
         }

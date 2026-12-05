@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.binding;
 
+import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
@@ -27,6 +28,12 @@ import org.eclipse.daanse.rolap.common.star.RolapStar;
  * repeated here.
  */
 public interface StarLevelBinding {
+
+    /**
+     * The level of the shared hierarchy this level is a use of (itself for a level outside any cube): every cube
+     * that uses the hierarchy reads the same rows for it.
+     */
+    Level sharedLevel();
 
     /** The level's key column in the star of its cube; {@code null} for a level of a hierarchy outside any cube. */
     RolapStar.Column starKeyColumn();

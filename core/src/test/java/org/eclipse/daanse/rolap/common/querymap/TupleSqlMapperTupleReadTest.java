@@ -136,7 +136,6 @@ class TupleSqlMapperTupleReadTest {
             org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
             RolapCubeLevel... levels) {
         RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
-        when(h.getRelation()).thenReturn(relation);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
         // doReturn: getLevels()'s wildcard return defeats when().thenReturn() type inference.
         org.mockito.Mockito.doReturn(List.of(levels)).when(h).getLevels();
@@ -748,7 +747,6 @@ class TupleSqlMapperTupleReadTest {
         TableSource filteredFact = filteredTableSource("sales_fact_1997",
                 "\"sales_fact_1997\".\"store_id\" in (select distinct \"store_id\" from \"store\""
                 + " where \"store\".\"store_state\" = 'CA')");
-        when(fact.getRelation()).thenReturn(filteredFact);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(filteredFact); org.mockito.Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
         // A single-element AND renders parenthesised.
         ConstraintContribution.ColumnPredicate country = new ConstraintContribution.ColumnPredicate(
@@ -1050,7 +1048,6 @@ class TupleSqlMapperTupleReadTest {
         org.eclipse.daanse.rolap.element.RolapHierarchy sharedHierarchy =
                 mock(org.eclipse.daanse.rolap.element.RolapHierarchy.class);
         TableSource storeSource = tableSource("store");
-        when(sharedHierarchy.getRelation()).thenReturn(storeSource);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(storeSource); org.mockito.Mockito.lenient().when(sharedHierarchy.getDescribedRelation()).thenReturn(described);
         org.mockito.Mockito.lenient().when(sharedHierarchy.relation()).thenReturn(described); }
         org.mockito.Mockito.doReturn(List.of(shared)).when(sharedHierarchy).getLevels();

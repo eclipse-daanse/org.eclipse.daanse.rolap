@@ -63,7 +63,6 @@ import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.calc.base.aggregate.AggregateCalc;
 import org.eclipse.daanse.olap.function.def.crossjoin.CrossJoinFunDef;
 import org.eclipse.daanse.olap.query.component.IdImpl;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -93,7 +92,7 @@ class AggregationOnDistinctCountMeasuresTest {
 
     private CatalogReader salesCubeCatalogReader = null;
     private CatalogReader catalogReader = null;
-    private RolapCube salesCube;
+    private Cube salesCube;
 
     private static Member member(
             List<Segment> segmentList,
@@ -194,7 +193,7 @@ class AggregationOnDistinctCountMeasuresTest {
 
         catalogReader =
                 connection.getCatalogReader().withLocus();
-        salesCube = (RolapCube) cubeByName(
+        salesCube = cubeByName(
                 connection,
                 cubeNameSales);
         salesCubeCatalogReader =
@@ -1878,7 +1877,7 @@ class AggregationOnDistinctCountMeasuresTest {
 
       catalogReader =
               connection.getCatalogReader().withLocus();
-      salesCube = (RolapCube) cubeByName(
+      salesCube = cubeByName(
               connection,
               cubeNameSales);
       salesCubeCatalogReader =

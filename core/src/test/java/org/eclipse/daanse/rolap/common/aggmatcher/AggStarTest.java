@@ -47,6 +47,8 @@ class AggStarTest {
     star = mock(RolapStar.class);
     table = mock(JdbcSchema.Table.class);
     messageRecorder = mock(MessageRecorder.class);
+    // the aggregate fact table is described through the star's catalog
+    Mockito.when(star.getCatalog()).thenReturn(mock(org.eclipse.daanse.rolap.element.RolapCatalog.class));
 
     Mockito.when(table.getColumnUsages(Mockito.any())).thenCallRealMethod();
     Mockito.when(table.getName()).thenReturn("TestAggTable");

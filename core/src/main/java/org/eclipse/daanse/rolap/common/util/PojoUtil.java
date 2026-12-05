@@ -44,16 +44,6 @@ public class PojoUtil {
 //		return null;
 //	}
 
-    private static org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement getSql(org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement s) {
-        if (s != null) {
-            //return SqlStatementMappingImpl.builder()
-            //    .withDialects(s.getDialects())
-            //    .withSql(s.getBody())
-            //    .build();
-        	return s;
-        }
-        return null;
-    }
 
 //    private static List<SqlStatementMappingImpl> getSqlStatements(List<? extends SqlStatementMapping> sqlStatements) {
 //   		if (sqlStatements != null) {
@@ -74,109 +64,10 @@ public class PojoUtil {
 //		return List.of();
 //	}
 
-	/**
-     * Copies a relational source.
-     *
-     * @param relation A table or a join
-     */
-    public static org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource copy(
-         org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation)
-    {
-        return switch (relation) {
-        case org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table -> {
-        	org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlMappingImpl = getSql(table.getSqlWhereExpression());
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude> aggregationExcludes = getAggregationExcludes(table.getAggregationExcludes());
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.source.TableQueryOptimizationHint> optimizationHints = getOptimizationHints(table.getOptimizationHints());
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable> aggregationTables = getAggregationTables(table.getAggregationTables());
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource q = SourceFactory.eINSTANCE.createTableSource();
-            q.setAlias(table.getAlias());
-            q.setTable(getPhysicalTable(table.getTable()));
-            q.setSqlWhereExpression(sqlMappingImpl);
-            q.getAggregationExcludes().addAll(aggregationExcludes);
-            q.getOptimizationHints().addAll(optimizationHints);
-            q.getAggregationTables().addAll(aggregationTables);
-            yield q;
-        }
-        case org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource table -> {
-            org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource inlineTableQuery = SourceFactory.eINSTANCE.createInlineTableSource();
-            inlineTableQuery.setAlias(table.getAlias());
-            inlineTableQuery.setTable(getInlineTable(table.getTable()));
-            yield inlineTableQuery;
-        }
-        case org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join -> {
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource left = copy(left(join));
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource right = copy(right(join));
-            org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource joinQuery = SourceFactory.eINSTANCE.createJoinSource();
-            
-            org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement leftElement = SourceFactory.eINSTANCE.createJoinedQueryElement();
-            leftElement.setAlias(getLeftAlias(join));
-            leftElement.setKey(getColumn(join.getLeft().getKey()));
-            leftElement.setSource(left);
-            
-            org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement rightElement = SourceFactory.eINSTANCE.createJoinedQueryElement();
-            rightElement.setAlias(getRightAlias(join));
-            rightElement.setKey(getColumn(join.getRight().getKey()));
-            rightElement.setSource(right);
-            
-            joinQuery.setLeft(leftElement);
-            joinQuery.setRight(rightElement);
-            yield joinQuery;
-        }
-        case null, default -> throw Util.newInternal(BAD_RELATION_TYPE + relation);
-        };
-    }
 
-	public static org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable getInlineTable(org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable table) {
-    	//List<? extends org.eclipse.daanse.rolap.mapping.model.Row> rows = getRows(table.getRows());
-    	//List<? extends org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> columns = getColumns(table.getFeature().stream().filter(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class::isInstance).map(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class::cast).toList());
-    	//org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema schema = getDatabaseSchema(table.getSchema());
-    	//org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable inlineTable = InlineTableMappingImpl.builder().build();
-        //inlineTable.setName(table.getName());
-        //inlineTable.setColumns(columns);
-        //inlineTable.setSchema(schema);
-        //inlineTable.setDescription(table.getDescription());
-        //inlineTable.setRows(rows);
-    	//return inlineTable;
-		return table; //TODO temove method
-	}
 
-	private static List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable> getAggregationTables(
-			List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable> aggregationTables) {
-		if (aggregationTables != null) {
-			//return aggregationTables.stream().map(c -> getAggregationTable(c)).toList();
-			return aggregationTables; //TODO remove
-		}
-		return List.of();
-	}
 
-	private static org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable getAggregationTable(org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable a) {
-		if (a instanceof org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable anm) {
-			org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable aggregationName = AggregationFactory.eINSTANCE.createExplicitAggregationTable();
-			aggregationName.setApproxRowCount(anm.getApproxRowCount());
-			return aggregationName;
-		}
-		if (a instanceof org.eclipse.daanse.rolap.mapping.model.database.aggregation.PatternAggregationTable apm) {
-			org.eclipse.daanse.rolap.mapping.model.database.aggregation.PatternAggregationTable aggregationPattern = AggregationFactory.eINSTANCE.createPatternAggregationTable();
-			aggregationPattern.setPattern(apm.getPattern());
-			aggregationPattern.getAggregationMeasures().addAll(getAggregationMeasures(apm.getAggregationMeasures()));
-			return aggregationPattern;
-		}
-		return null;
-	}
 
-	private static List<org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure> getAggregationMeasures(
-			List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure> aggregationMeasures) {
-		if (aggregationMeasures != null) {
-			return aggregationMeasures.stream().map(c -> {
-				org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure aggregationMeasure = AggregationFactory.eINSTANCE.createAggregationMeasure();
-				aggregationMeasure.setColumn(c.getColumn());
-				aggregationMeasure.setName(c.getName());
-				aggregationMeasure.setRollupType(c.getRollupType());
-				return aggregationMeasure;
-			}).toList();
-		}
-		return List.of();
-	}
 
 	public static List<? extends org.eclipse.daanse.rolap.mapping.model.database.source.TableQueryOptimizationHint> getOptimizationHints(
 			List<? extends org.eclipse.daanse.rolap.mapping.model.database.source.TableQueryOptimizationHint> optimizationHints) {
@@ -191,34 +82,8 @@ public class PojoUtil {
 	}
 
 
-	private static List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude> getAggregationExcludes(
-			List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude> aggregationExcludes) {
-    	if (aggregationExcludes != null) {
-    		//return aggregationExcludes.stream().map(a ->
-    		//AggregationExcludeMappingImpl.builder()
-    		//.withIgnorecase(a.isIgnorecase())
-    		//.withName(a.getName())
-    		//.withPattern(a.getPattern())
-    		//.withId(a.getId())
-    		//.build()).toList();
-    		return aggregationExcludes; //TODO remove 
-    	}
-    	return List.of();
-	}
 
-	public static List<? extends org.eclipse.daanse.cwm.model.cwm.resource.relational.Row> getRows(List<? extends org.eclipse.daanse.cwm.model.cwm.resource.relational.Row> rows) {
-    	if (rows != null) {
-    		return rows;
-    	}
-    	return List.of();
-	}
 
-	private static List<? extends org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot> getRowValues(List<? extends org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot> list) {
-		if (list != null) {
-			return list;
-		}
-		return List.of();
-	}
 
 	private static org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema getDatabaseSchema(org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema schema) {
         if (schema != null) {

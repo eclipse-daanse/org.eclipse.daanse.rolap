@@ -27,6 +27,7 @@
  */
 package org.eclipse.daanse.test;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import static org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct.getDatabaseProduct;
 import static org.eclipse.daanse.rolap.testkit.assertions.Dialect.getDialect;
 import static org.eclipse.daanse.rolap.testkit.assertions.Mdx.executeQuery;
@@ -66,8 +67,6 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -450,7 +449,7 @@ class DrillThroughTest {
         String levelName)
     {
         final Cube cube = result.getQuery().getCube();
-        RolapStar star = ((RolapCube) cube).getStar();
+        RolapStar star = Star.of(cube).star();
 
         Hierarchy h =
             cube.lookupHierarchy(
@@ -460,7 +459,7 @@ class DrillThroughTest {
         }
         for (Level l : h.getLevels()) {
             if (l.getName().equals(levelName)) {
-            	SqlExpression exp = ((RolapLevel) l).getNameExp();
+            	SqlExpression exp = Star.of(l).nameExp().orElse(null);
                 // chooseQuery removed: compute the expected name-expression SQL the way the renderer does —
                 // the per-dialect variant else "generic" for a computed expression, or the quoted column —
                 // matching the engine's RawVariant rendering.
@@ -967,7 +966,7 @@ class DrillThroughTest {
                 : "order by `time_by_day`.`the_year` ASC, `product_class`.`product_family` ASC");
 
         final Cube cube = result.getQuery().getCube();
-        RolapStar star = ((RolapCube) cube).getStar();
+        RolapStar star = Star.of(cube).star();
 
         // Adjust expected SQL for dialect differences in FoodMart.xml.
         Dialect dialect = star.getDialect();

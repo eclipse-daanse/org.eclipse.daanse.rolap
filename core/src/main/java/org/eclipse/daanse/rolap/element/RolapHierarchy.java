@@ -159,7 +159,8 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
     private MemberReader memberReader;
     protected org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy hierarchyMapping;
     private String memberReaderClass;
-    protected RelationalSource relation;
+    /** The relation the hierarchy reads, as the description has it; {@code null} for none. */
+    protected org.eclipse.daanse.olap.metadata.relational.RelationalSource relation;
     private Member defaultMember;
     private String defaultMemberName;
     private RolapNullMember nullMember;
@@ -317,13 +318,14 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
           }
         }
 
-        this.relation = xmlHierarchyRelation;
+        RelationalSource source = xmlHierarchyRelation;
         if (xmlHierarchyRelation instanceof InlineTableSource inlineTable) {
-            this.relation =
+            source =
                 RolapCube.convertInlineTableToRelation(
                     inlineTable,
                     RelationalContext.of(getRolapCatalog().getInternalConnection().getContext()).getDialect());
         }
+        this.relation = getRolapCatalog().describe(source);
         this.memberReaderClass = xmlHierarchy.getMemberReaderClass();
         this.uniqueKeyLevelName = xmlHierarchy.getUniqueKeyLevelName();
 
@@ -690,15 +692,13 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
      * if this hierarchy has no table, return the cube's fact-table;
      * otherwise, returns null.
      */
-    public RelationalSource getUniqueTable() {
-        if (relation instanceof RelationalSource r) {
-            return r;
-        } else if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource) {
-            return null;
-        } else {
-            throw Util.newInternal(
-                "hierarchy's relation is a " + relation.getClass());
+    public org.eclipse.daanse.olap.metadata.relational.RelationalSource getUniqueTable() {
+        // Mondrian answers null for a join (MondrianDef.Relation vs Join); the port's first test matched a join as well,
+        // so a snowflake answers its join and a usage without a primary-key table joins it whole
+        if (relation == null) {
+            throw Util.newInternal("hierarchy has no relation");
         }
+        return relation;
     }
 
     public boolean tableExists(String tableName) {
@@ -720,7 +720,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
             return null;
         }
         if (relation != null) {
-            String alias = findAliasForOwner(owner, relation);
+            String alias = findAliasForOwner(getRolapCatalog().describeTable(owner), owner.getName(), relation);
             if (alias != null) {
                 return alias;
             }
@@ -729,45 +729,44 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
     }
 
     private static String findAliasForOwner(
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet owner,
-        RelationalSource relationOrJoin)
+        org.eclipse.daanse.olap.metadata.relational.TableDef owner,
+        String ownerName,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relationOrJoin)
     {
-        if (relationOrJoin instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-            String a = findAliasForOwner(owner, left(join));
+        if (relationOrJoin instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+            String a = findAliasForOwner(owner, ownerName, join.left().source());
             if (a != null) {
                 return a;
             }
-            return findAliasForOwner(owner, right(join));
+            return findAliasForOwner(owner, ownerName, join.right().source());
         }
-        if (relationOrJoin instanceof TableSource table
-            && table.getTable() == owner)
+        if (relationOrJoin instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table
+            && table.table() == owner)
         {
-            return table.getAlias() != null ? table.getAlias() : owner.getName();
+            return table.givenAlias() != null ? table.givenAlias() : ownerName;
         }
         return null;
     }
 
-    RelationalSource getTable(String tableName) {
+    org.eclipse.daanse.olap.metadata.relational.RelationalSource getTable(String tableName) {
         return relation == null ? null : getTable(tableName, relation);
     }
 
-    private static RelationalSource getTable(
+    private static org.eclipse.daanse.olap.metadata.relational.RelationalSource getTable(
         String tableName,
-        RelationalSource relationOrJoin)
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relationOrJoin)
     {
-        if (relationOrJoin instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
-        	RelationalSource rel = getTable(tableName, left(join));
+        if (relationOrJoin instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource rel = getTable(tableName, join.left().source());
             if (rel != null) {
                 return rel;
             }
-            return getTable(tableName, right(join));
+            return getTable(tableName, join.right().source());
+        } else if (tableName.equals(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(relationOrJoin))
+                || tableName.equals(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.tableName(relationOrJoin))) {
+            return relationOrJoin;
         } else {
-            RelationalSource relation = relationOrJoin;
-            if (tableName.equals(RelationUtil.getAlias(relation)) || tableName.equals(RelationUtil.getTableName(relation))) {
-                return relation;
-            } else {
-                return null;
-            }
+            return null;
         }
     }
 
@@ -775,26 +774,9 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
         return (RolapCatalog) dimension.getCatalog();
     }
 
-    public RelationalSource getRelation() {
-        return relation;
-    }
-
-    /** The relation the described one was made of, and that one: a relation set later is described anew. */
-    private volatile Object[] described;
-
-    /**
-     * The relation of this hierarchy as the description has it: what the SQL side builds its FROM
-     * from. The same relation, re-aliased or joined as {@link #getRelation()} is, translated structurally.
-     */
+    /** The relation of this hierarchy as the description has it: what the SQL side builds its FROM from. */
     public org.eclipse.daanse.olap.metadata.relational.RelationalSource getDescribedRelation() {
-        RelationalSource current = relation;
-        Object[] known = described;
-        if (known != null && known[0] == current) {
-            return (org.eclipse.daanse.olap.metadata.relational.RelationalSource) known[1];
-        }
-        var made = getRolapCatalog().describe(current);
-        described = new Object[] { current, made };
-        return made;
+        return relation;
     }
 
     public org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy getHierarchyMapping() {
@@ -920,7 +902,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
      *    joins
      */
     public void addToFromInverse(QueryRecorder query, SqlExpression expression) {
-        if (getRelation() == null) {
+        if (getDescribedRelation() == null) {
             throw Util.newError(
                 new StringBuilder("cannot add hierarchy ").append(getUniqueName())
                     .append(" to query: it does not have a <Table>, <View> or <Join>").toString());
@@ -949,7 +931,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
      *    joins
      */
     public void addToFrom(QueryRecorder query, SqlExpression expression) {
-        if (getRelation() == null) {
+        if (getDescribedRelation() == null) {
             throw Util.newError(
                 new StringBuilder("cannot add hierarchy ").append(getUniqueName())
                     .append(" to query: it does not have a <Table>, <View> or <Join>").toString());
@@ -992,7 +974,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
      * @param table table to add to the query
      */
     public void addToFrom(QueryRecorder query, RolapStar.Table table) {
-        if (getRelation() == null) {
+        if (getDescribedRelation() == null) {
             throw Util.newError(
                 new StringBuilder("cannot add hierarchy ").append(getUniqueName())
                     .append(" to query: it does not have a <Table>, <View> or <Join>").toString());
@@ -1342,20 +1324,12 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
         peerHier.allMember = (RolapMemberBase) getAllMember();
         peerHier.allLevelName = getAllLevelName();
         peerHier.sharedHierarchyName = getSharedHierarchyName();
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join = SourceFactory.eINSTANCE.createJoinSource();
-
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement leftElement = SourceFactory.eINSTANCE.createJoinedQueryElement();
-        leftElement.setKey(PojoUtil.getColumn(clos.getParentColumn()));
-        leftElement.setSource(PojoUtil.copy(clos.getTable()));
-
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement rightElement = SourceFactory.eINSTANCE.createJoinedQueryElement();
-        rightElement.setKey(PojoUtil.getColumn(clos.getChildColumn()));
-        rightElement.setSource(PojoUtil.copy(relation));
-
-        join.setLeft(leftElement);
-        join.setRight(rightElement);
-
-        peerHier.relation = join;
+        // the closure table joined to this hierarchy's relation: parent column on the left, child column on the right
+        RolapCatalog catalog = getRolapCatalog();
+        peerHier.relation = new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join(
+            new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(null, catalog.describeColumn(PojoUtil.getColumn(clos.getParentColumn())),
+                catalog.describe(clos.getTable())),
+            new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(null, catalog.describeColumn(PojoUtil.getColumn(clos.getChildColumn())), relation));
 
         // Create the upper level.
         // This represents all groups of descendants. For example, in the

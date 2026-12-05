@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.testkit.core;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -134,10 +135,10 @@ class WritebackStatementFlowTest {
      */
     @Test
     void sessionLiteralRowsRaiseTheNativeCacheVetoForTheBracket() {
-        var rolapCube = (org.eclipse.daanse.rolap.element.RolapCube) cube;
+        var rolapCube = Star.of(cube);
         var row = new java.util.LinkedHashMap<String,
                 java.util.Map.Entry<org.eclipse.daanse.olap.api.DataTypeJdbc, Object>>();
-        for (var writebackColumn : rolapCube.getWritebackTable().orElseThrow().getColumns()) {
+        for (var writebackColumn : rolapCube.writebackTable().orElseThrow().getColumns()) {
             var column = writebackColumn.getColumn();
             Object value = switch (column.getType()) {
                 case VARCHAR -> "x";

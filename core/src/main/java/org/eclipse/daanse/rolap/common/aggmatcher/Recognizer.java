@@ -556,7 +556,7 @@ public abstract class Recognizer {
                         // Search through the notSeenForeignKeys list
                         // making sure that this HierarchyUsage's
                         // foreign key is not in the list.
-                    	org.eclipse.daanse.cwm.model.cwm.resource.relational.Column foreignKey = hierarchyUsage.getForeignKey();
+                    	org.eclipse.daanse.olap.metadata.relational.ColumnDef foreignKey = hierarchyUsage.getForeignKey();
                         boolean b = foreignKey == null
                             || inNotSeenForeignKeys(
                             foreignKey,
@@ -578,11 +578,11 @@ public abstract class Recognizer {
      * foreign keys.
      */
     boolean inNotSeenForeignKeys(
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column foreignKey,
+        org.eclipse.daanse.olap.metadata.relational.ColumnDef foreignKey,
         List<JdbcSchema.Table.Column.Usage> notSeenForeignKeys
     ) {
         for (JdbcSchema.Table.Column.Usage usage : notSeenForeignKeys) {
-            if (usage.getColumn().getName().equals(foreignKey != null ? foreignKey.getName() : null)) {
+            if (usage.getColumn().getName().equals(foreignKey != null ? foreignKey.name() : null)) {
                 return true;
             }
         }
@@ -652,7 +652,7 @@ public abstract class Recognizer {
                      uit.hasNext(); ) {
                     JdbcSchema.Table.Column.Usage aggUsage = uit.next();
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource rel = hierarchyUsage.getJoinTable();
+                    org.eclipse.daanse.olap.metadata.relational.RelationalSource rel = hierarchyUsage.getJoinTable();
 
                     if (!aggUsageMatchesHierarchyUsage(aggUsage,
                         hierarchyUsage, levelColumnName)) {
@@ -697,7 +697,7 @@ public abstract class Recognizer {
                 if (aggUsage.joinExp instanceof org.eclipse.daanse.rolap.element.RolapColumn mcolumn) {
                     tableAlias = mcolumn.getTable();
                 } else {
-                    tableAlias = getAlias(aggUsage.relation);
+                    tableAlias = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(aggUsage.relation);
                 }
 
                 RolapStar.Table factTable = star.getFactTable();
@@ -786,7 +786,7 @@ public abstract class Recognizer {
         HierarchyUsage hierarchyUsage,
         String levelColumnName
     ) {
-    	org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource rel = hierarchyUsage.getJoinTable();
+    	org.eclipse.daanse.olap.metadata.relational.RelationalSource rel = hierarchyUsage.getJoinTable();
 
         JdbcSchema.Table.Column aggColumn = aggUsage.getColumn();
         String aggColumnName = aggColumn.column.getName();
@@ -805,7 +805,7 @@ public abstract class Recognizer {
         String aggColumnWithoutPrefix = aggColumnName.substring(
             usagePrefix.length());
 
-        return Utils.equalsQuery(aggUsage.relation, rel)
+        return org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(aggUsage.relation, rel)
             && aggColumnWithoutPrefix.equalsIgnoreCase(levelColumnName);
     }
 

@@ -87,7 +87,8 @@ public class RolapCubeHierarchy extends RolapHierarchy {
     private final RolapCubeLevel currentNullLevel;
     private RolapCubeMember currentNullMember;
     private RolapCubeMember currentAllMember;
-    private final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource currentRelation;
+    /** The shared relation re-aliased for this cube's join path (RolapStar.getUniqueRelation), as described. */
+    private final org.eclipse.daanse.olap.metadata.relational.RelationalSource currentRelation;
     private final RolapCubeHierarchyMemberReader reader;
     private HierarchyUsage usage;
     private final Map<String, String> aliases = new HashMap<>();
@@ -192,8 +193,8 @@ public class RolapCubeHierarchy extends RolapHierarchy {
         usingCubeFact =
             (factCube == null
               || factCube.getFact() == null
-              || Utils.equalsQuery(factCube.getFact(),
-                  rolapHierarchy.getRelation()));
+              || org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(factCube.getCatalog().describe(factCube.getFact()),
+                  rolapHierarchy.getDescribedRelation()));
 
         // re-alias names if necessary
         if (!cubeIsVirtual && !usingCubeFact) {
@@ -201,14 +202,14 @@ public class RolapCubeHierarchy extends RolapHierarchy {
             assert (usage.getJoinExp() instanceof org.eclipse.daanse.rolap.element.RolapColumn column);
             currentRelation =
                 this.cubeDimension.getCube().getStar().getUniqueRelation(
-                    rolapHierarchy.getRelation(),
-                    usage.getForeignKey().getName(),
+                    rolapHierarchy.getDescribedRelation(),
+                    usage.getForeignKey().name(),
                     ((org.eclipse.daanse.rolap.element.RolapColumn)usage.getJoinExp()).getName(),
-                    RelationUtil.getAlias(usage.getJoinTable()));
+                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(usage.getJoinTable()));
         } else {
-            currentRelation = rolapHierarchy.getRelation();
+            currentRelation = rolapHierarchy.getDescribedRelation();
         }
-        extractNewAliases(rolapHierarchy.getRelation(), currentRelation);
+        extractNewAliases(rolapHierarchy.getDescribedRelation(), currentRelation);
         this.relation = currentRelation;
         this.levels = new ArrayList<>();
         boolean first = true;
@@ -340,19 +341,19 @@ public class RolapCubeHierarchy extends RolapHierarchy {
      * shared between all cubes with similar structure
      */
     protected void extractNewAliases(
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource oldrel,
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource newrel)
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource oldrel,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource newrel)
     {
         if (oldrel != null && newrel != null) {
-            if (oldrel instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource oldjoin
-                && newrel instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource newjoin) {
-                extractNewAliases(left(oldjoin), left(newjoin));
-                extractNewAliases(right(oldjoin), right(newjoin));
-            } else if (!(oldrel instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource)
-                && !(newrel instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource)) {
+            if (oldrel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join oldjoin
+                && newrel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join newjoin) {
+                extractNewAliases(oldjoin.left().source(), newjoin.left().source());
+                extractNewAliases(oldjoin.right().source(), newjoin.right().source());
+            } else if (!(oldrel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join)
+                && !(newrel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join)) {
                 aliases.put(
-                    RelationUtil.getAlias(oldrel),
-                    RelationUtil.getAlias(newrel));
+                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(oldrel),
+                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(newrel));
             } else {
                 throw new UnsupportedOperationException();
             }
@@ -423,17 +424,14 @@ public class RolapCubeHierarchy extends RolapHierarchy {
         return rolapHierarchy.tableExists(tableName);
     }
 
-    /**
-     * The currentRelation object is derived from the shared relation object
-     * it is generated via the RolapStar object, and contains unique aliases
-     * for it's particular join path
-     *
-     * @return rolap cube hierarchy relation
-     */
-    @Override
-	public org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource getRelation() {
-        return currentRelation;
-    }
+	/**
+	 * The join that brings this hierarchy into its cube; a hierarchy of a virtual cube has none,
+	 * because a virtual cube reads its facts through the cubes beneath it.
+	 */
+	HierarchyUsage usage() {
+		return usage;
+	}
+
 
     // override with stricter return type; make final, important for performance
     @Override

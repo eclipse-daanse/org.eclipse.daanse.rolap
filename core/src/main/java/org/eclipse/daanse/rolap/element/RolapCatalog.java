@@ -1165,6 +1165,22 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.bi
 	private final org.eclipse.daanse.rolap.connector.mapping.RelationalHalf relational =
 			new org.eclipse.daanse.rolap.connector.mapping.RelationalHalf();
 
+	/** The description of a mapping table or view: the one the described relations name (identity). */
+	public org.eclipse.daanse.olap.metadata.relational.TableDef describeTable(
+			org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table) {
+		synchronized (relational) {
+			return relational.table(table);
+		}
+	}
+
+	/** The description of a mapping column (identity). */
+	public org.eclipse.daanse.olap.metadata.relational.ColumnDef describeColumn(
+			org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
+		synchronized (relational) {
+			return relational.column(column);
+		}
+	}
+
 	/** The description of a mapping relation, as the SQL side reads it; {@code null} for none. */
 	public org.eclipse.daanse.olap.metadata.relational.RelationalSource describe(
 			org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
@@ -1186,6 +1202,11 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.bi
 	@Override
 	public List<RolapCube> cubesWithStar(RolapStar star) {
 		return getCubesWithStar(star);
+	}
+
+	@Override
+	public RolapNativeRegistry nativeRegistry() {
+		return getNativeRegistry();
 	}
 
 	@Override

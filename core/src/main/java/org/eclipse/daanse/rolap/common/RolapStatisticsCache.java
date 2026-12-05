@@ -162,18 +162,18 @@ public class RolapStatisticsCache {
     }
 
     public long getRelationCardinality(
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
         String alias,
         long approxRowCount)
     {
         if (approxRowCount >= 0) {
             return approxRowCount;
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table) {
-            return getTableCardinality(table.getTable());
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table && table.table() != null) {
+            return getTableCardinality(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.schemaOf(table), table.table().name());
         } else {
             SelectStatementBuilder q = SelectStatementBuilder.create();
-            org.eclipse.daanse.sql.statement.api.model.FromClause from = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(star.getCatalog().describe(relation));
+            org.eclipse.daanse.sql.statement.api.model.FromClause from = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(relation);
             // Diagnostic provenance (rendered only when comments are on; never part of the executed
             // SQL): this whole-relation read is the statistics cache's row-count probe input — the
             // provider wraps it as `select count(*) from (<this>)`.
@@ -185,11 +185,9 @@ public class RolapStatisticsCache {
         }
     }
 
-    private long getTableCardinality(
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table)
+    private long getTableCardinality(String schema, String tableName)
     {
-    	String schema = table.getNamespace() != null ? table.getNamespace().getName() : null;
-        final List<String> key = Arrays.asList(schema, table.getName());
+        final List<String> key = Arrays.asList(schema, tableName);
         return cached(tableMap, tableInflight, key, () -> {
             long rowCount = -1;
             for (SqlStatisticsProviderNew statisticsProvider
@@ -197,7 +195,7 @@ public class RolapStatisticsCache {
                 rowCount = statisticsProvider.getTableCardinality(
                     star.getContext(),
                     schema,
-                    table.getName(),
+                    tableName,
                     newExecution());
                 if (rowCount >= 0) {
                     break;
@@ -229,22 +227,22 @@ public class RolapStatisticsCache {
     }
 
     public long getColumnCardinality(
-        org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
         SqlExpression expression,
         long approxCardinality)
     {
         if (approxCardinality >= 0) {
             return approxCardinality;
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table
+        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table && table.table() != null
             && expression instanceof org.eclipse.daanse.rolap.element.RolapColumn column)
         {
             return getColumnCardinality(
-                table.getTable(),
+                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.schemaOf(table), table.table().name(),
                 column.getName());
         } else {
             SelectStatementBuilder q = SelectStatementBuilder.create();
-            org.eclipse.daanse.sql.statement.api.model.FromClause from = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(star.getCatalog().describe(relation));
+            org.eclipse.daanse.sql.statement.api.model.FromClause from = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(relation);
             // Diagnostic provenance: the distinct-values read the statistics cache wraps as
             // `select count(*) from (<this>)` — a count-distinct probe for one column/expression.
             q.header("column cardinality " + columnName(expression, from));
@@ -257,11 +255,10 @@ public class RolapStatisticsCache {
     }
 
     private long getColumnCardinality(
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table,
+        String schema, String tableName,
         String column)
     {
-    	String schema = table.getNamespace() != null ? table.getNamespace().getName() : null;
-        final List<String> key = Arrays.asList(schema, table.getName(), column);
+        final List<String> key = Arrays.asList(schema, tableName, column);
         return cached(columnMap, columnInflight, key, () -> {
             long rowCount = -1;
             for (SqlStatisticsProviderNew statisticsProvider
@@ -269,7 +266,7 @@ public class RolapStatisticsCache {
                 rowCount = statisticsProvider.getColumnCardinality(
                     star.getContext(),
                     schema,
-                    table.getName(),
+                    tableName,
                     column,
                     newExecution());
                 if (rowCount >= 0) {

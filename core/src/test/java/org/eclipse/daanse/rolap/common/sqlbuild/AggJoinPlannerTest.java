@@ -100,7 +100,6 @@ class AggJoinPlannerTest {
         org.eclipse.daanse.rolap.mapping.model.database.source.TableSource relation = tableSource(name, name);
         AggStar.Table table = mock(AggStar.Table.class);
         when(table.getName()).thenReturn(name);
-        when(table.getRelation()).thenReturn(relation);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
         when(table.hasParent()).thenReturn(parent != null);
         when(table.getParent()).thenReturn(parent);
@@ -253,7 +252,6 @@ class AggJoinPlannerTest {
                 tableSource("time_by_day", "time_alias");
         AggStar.Table dim = mock(AggStar.Table.class);
         when(dim.getName()).thenReturn("time_alias");
-        when(dim.getRelation()).thenReturn(relation);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(dim.getDescribedRelation()).thenReturn(described); }
 
         assertThat(AggJoinPlanner.aggTableFrom(dim)).isEqualTo(
@@ -392,7 +390,6 @@ class AggJoinPlannerTest {
         when(ts.getTable()).thenReturn(ncs);
         AggStar.Table fact = mock(AggStar.Table.class);
         when(fact.getName()).thenReturn(AGG);
-        when(fact.getRelation()).thenReturn(ts);
         { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(ts); org.mockito.Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
 
         FromClause from = AggJoinPlanner.aggTableFrom(fact);

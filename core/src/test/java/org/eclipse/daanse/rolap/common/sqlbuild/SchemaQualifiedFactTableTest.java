@@ -76,7 +76,6 @@ class SchemaQualifiedFactTableTest {
         when(t.getAlias()).thenReturn(name);
         when(t.getParentTable()).thenReturn(parent);
         when(t.getJoinCondition()).thenReturn(join);
-        when(t.getTable()).thenReturn(ncs);
         // the same table as the description has it, which the FROM is built from
         org.eclipse.daanse.olap.metadata.relational.TableDef described = schemaName == null
                 ? org.eclipse.daanse.olap.metadata.relational.TableDef.build(name, columns -> { })
