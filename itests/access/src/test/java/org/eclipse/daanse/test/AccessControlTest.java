@@ -274,7 +274,7 @@ class AccessControlTest {
         // loads for the connection, before any query runs
         Throwable t = assertThrows(Exception.class, () -> assertThatQuery(context.getConnection(props),
             "select {[Store].[Store].Children} on 0 from [Sales]").returnsGrid(""));
-        String expected = "Member '[Store].[Store].[USA].[Non Existent]' not found";
+        String expected = "grants the member [Store].[Store].[USA].[Non Existent]";
         while (t != null && (t.getMessage() == null || !t.getMessage().contains(expected))) {
             t = t.getCause();
         }
