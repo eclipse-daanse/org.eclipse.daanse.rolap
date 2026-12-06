@@ -1909,15 +1909,14 @@ public class SchemaModifiersEmf {
             departmentConnector.setDimension(departmentDimension);
             departmentConnector.setForeignKey(CatalogSupplier.COLUMN_DEPARTMENT_ID_SALARY);
 
-            storeTypeConnector.setOverrideDimensionName("Store Type");
-            storeTypeConnector.setDimension(CatalogSupplier.DIMENSION_STORE_TYPE);
-            storeTypeConnector.setForeignKey(CatalogSupplier.COLUMN_WAREHOUSE_ID_WAREHOUSE);
+            // no Store Type usage: its foreign key (warehouse.warehouse_id) lies in none of the cube's tables
+            // (salary), which the model refuses; the test reads the shared closure only
 
             // Configure cube
             employeeSharedClosureCube.setName("EmployeeSharedClosureCube");
             employeeSharedClosureCube.setSource(salaryTableQuery);
             employeeSharedClosureCube.getDimensionConnectors()
-                    .addAll(List.of(sharedEmployeeConnector, departmentConnector, storeTypeConnector));
+                    .addAll(List.of(sharedEmployeeConnector, departmentConnector));
             employeeSharedClosureCube.getMeasureGroups().add(measureGroup);
         }
 
@@ -3253,7 +3252,13 @@ public class SchemaModifiersEmf {
                 storeConnector.setOverrideDimensionName("Store");
                 storeConnector.setDimension(storeDimension);
                 List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
-                connectors.add(i, storeConnector);
+                // replaces the usage it found (indexOf above); adding it beside the old one left two usages of one
+                // name (ROLAP read the first, the description refuses the pair)
+                if (o.isPresent()) {
+                    connectors.set(i, storeConnector);
+                } else {
+                    connectors.add(i, storeConnector);
+                }
 
                 // Create Store Type dimension
                 o = cube.getDimensionConnectors().stream()
@@ -4405,7 +4410,7 @@ public class SchemaModifiersEmf {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalogMapping);
             this.catalog = (CatalogImpl) copier.get(catalogMapping);
             Optional<Cube> oCube = Packages.available(catalog, Cube.class).stream()
-                    .filter(c -> "Sales".equals(c.getName())).findAny();
+                    .filter(c -> "HR".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
                 PhysicalCube cube = (PhysicalCube) oCube.get();
                 StandardDimension position2608Dimension = DimensionFactory.eINSTANCE.createStandardDimension();
@@ -7279,7 +7284,13 @@ public class SchemaModifiersEmf {
                 connector.setDimension(dimension);
 
                 List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
-                connectors.add(i, connector);
+                // replaces the Promotions usage, as the comment above and the Mondrian original say; adding it beside
+                // the old one left two usages of one name (ROLAP read the first, the description refuses the pair)
+                if (o.isPresent()) {
+                    connectors.set(i, connector);
+                } else {
+                    connectors.add(i, connector);
+                }
             }
         }
 
@@ -7367,7 +7378,13 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 connector.setDimension(dimension);
                 List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
-                connectors.add(i, connector);
+                // replaces the usage it found (indexOf above); adding it beside the old one left two usages of one
+                // name (ROLAP read the first, the description refuses the pair)
+                if (o.isPresent()) {
+                    connectors.set(i, connector);
+                } else {
+                    connectors.add(i, connector);
+                }
             }
 
         }
@@ -7439,7 +7456,13 @@ public class SchemaModifiersEmf {
                 connector.setDimension(dimension);
 
                 List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
-                connectors.add(i, connector);
+                // replaces the usage it found (indexOf above); adding it beside the old one left two usages of one
+                // name (ROLAP read the first, the description refuses the pair)
+                if (o.isPresent()) {
+                    connectors.set(i, connector);
+                } else {
+                    connectors.add(i, connector);
+                }
             }
         }
 
@@ -7522,7 +7545,13 @@ public class SchemaModifiersEmf {
                 connector.setDimension(dimension);
 
                 List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
-                connectors.add(i, connector);
+                // replaces the usage it found (indexOf above); adding it beside the old one left two usages of one
+                // name (ROLAP read the first, the description refuses the pair)
+                if (o.isPresent()) {
+                    connectors.set(i, connector);
+                } else {
+                    connectors.add(i, connector);
+                }
             }
         }
 
@@ -7555,17 +7584,9 @@ public class SchemaModifiersEmf {
                     .filter(c -> "Sales".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
-                // Find and remove existing Promotions dimension connector if present
+                // the existing Promotions usage
                 java.util.Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
                         .filter(d -> "Promotions".equals(d.getOverrideDimensionName())).findFirst();
-                int i = 0;
-                if (o.isPresent()) {
-                    i = cube.getDimensionConnectors().indexOf(o.get());
-                }
-
-                // Create table
-                TableSource promotionTable = SourceFactory.eINSTANCE.createTableSource();
-                promotionTable.setTable(CatalogSupplier.TABLE_PROMOTION);
 
                 // Create SQL expression for name
                 ExpressionColumn nameExpressionColumn = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
@@ -7577,35 +7598,22 @@ public class SchemaModifiersEmf {
 
                 nameExpressionColumn.getSqls().add(sqlStatement);
 
-                // Create level
-                Level promotionNameLevel = LevelFactory.eINSTANCE.createLevel();
-                promotionNameLevel.setName("Promotion Name");
-                promotionNameLevel.setColumn(CatalogSupplier.COLUMN_PROMOTION_NAME_PROMOTION);
-                promotionNameLevel.setNameColumn(nameExpressionColumn);
-                promotionNameLevel.setUniqueMembers(true);
-
-                // Create hierarchy
-                ExplicitHierarchy hierarchy = HierarchyFactory.eINSTANCE.createExplicitHierarchy();
-                hierarchy.setHasAll(true);
-                hierarchy.setAllMemberName("All Promotions");
-                hierarchy.setPrimaryKey(CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
-                hierarchy.setDefaultMember("[All Promotions]");
-                hierarchy.setSource(promotionTable);
-                hierarchy.getLevels().add(promotionNameLevel);
-
-                // Create dimension
-                StandardDimension dimension = DimensionFactory.eINSTANCE.createStandardDimension();
-                dimension.setName("Promotions");
-                dimension.getHierarchies().add(hierarchy);
-
-                // Create dimension connector
-                DimensionConnector connector = DimensionFactory.eINSTANCE.createDimensionConnector();
-                connector.setOverrideDimensionName("Promotions");
-                connector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
-                connector.setDimension(dimension);
-
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
-                connectors.add(i, connector);
+                // the Promotion Name level of the existing Promotions dimension gets the name expression, as the
+                // substituted cube of Mondrian's original has it; a second Promotions usage beside the first left
+                // the virtual cube Warehouse and Sales pointing at a dimension no cube used
+                if (o.isPresent()) {
+                    for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy h
+                            : o.get().getDimension().getHierarchies()) {
+                        if (!(h instanceof ExplicitHierarchy explicit)) {
+                            continue;
+                        }
+                        for (Level level : explicit.getLevels()) {
+                            if ("Promotion Name".equals(level.getName())) {
+                                level.setNameColumn(nameExpressionColumn);
+                            }
+                        }
+                    }
+                }
             }
         }
 

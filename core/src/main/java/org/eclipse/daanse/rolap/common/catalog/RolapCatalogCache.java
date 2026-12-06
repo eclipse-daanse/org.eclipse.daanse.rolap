@@ -91,7 +91,7 @@ public class RolapCatalogCache implements CatalogCache {
      * @param catalog the cached catalog instance
      * @param timeout the duration after which this catalog should expire
      */
-    private static record CatalogCacheValue(RolapCatalog catalog, Duration timeout) {
+    private static record CatalogCacheValue(SqlCatalog catalog, Duration timeout) {
     }
 
     /**
@@ -212,7 +212,7 @@ public class RolapCatalogCache implements CatalogCache {
      * @param connectionProps connection properties containing cache and timeout settings
      * @return the cached or newly created catalog
      */
-    public RolapCatalog getOrCreateCatalog(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping, final ConnectionProps connectionProps) {
+    public SqlCatalog getOrCreateCatalog(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping, final ConnectionProps connectionProps) {
 
         final boolean useCatalogCache = connectionProps.useCatalogCache();
         final CatalogContentKey catalogContentKey =
@@ -231,7 +231,7 @@ public class RolapCatalogCache implements CatalogCache {
         }
 
         LOGGER.debug("Creating catalog without pooling for key: {}", key);
-        RolapCatalog catalog = createCatalog(context, connectionProps, key);
+        SqlCatalog catalog = createCatalog(context, connectionProps, key);
         return catalog;
 
     }
@@ -244,10 +244,22 @@ public class RolapCatalogCache implements CatalogCache {
      * @param key             the cache key for the catalog
      * @return a new RolapCatalog instance
      */
-    private RolapCatalog createCatalog(RolapContext context, ConnectionProps connectionProps, RolapCatalogKey key) {
-        LOGGER.debug("Creating new RolapCatalog for key: {}", key);
+    /**
+     * The tree a catalog is built as: {@code rolap} (the ROLAP element tree,
+     * the default) or {@code provider} (the tree the common binder builds, bound by {@link SqlCatalogBinding}).
+     * System property {@value}.
+     */
+    public static final String TREE_PROPERTY = "daanse.rolap.tree";
+
+    static boolean providerTree() {
+        return "provider".equalsIgnoreCase(System.getProperty(TREE_PROPERTY, "rolap"));
+    }
+
+    private SqlCatalog createCatalog(RolapContext context, ConnectionProps connectionProps, RolapCatalogKey key) {
+        LOGGER.debug("Creating new catalog for key: {} ({} tree)", key, providerTree() ? "provider" : "rolap");
         long start = System.nanoTime();
-        RolapCatalog catalog = new RolapCatalog(key, connectionProps, context);
+        SqlCatalog catalog = providerTree() ? SqlCatalogBinding.bind(context, connectionProps, key)
+                : new RolapCatalog(key, connectionProps, context);
         loadCount.increment();
         loadNanos.add(System.nanoTime() - start);
         registerGcCleanup(key, catalog);
@@ -279,7 +291,7 @@ public class RolapCatalogCache implements CatalogCache {
      * own; external stores keep their entries by design (they serve warm
      * starts).
      */
-    Cleaner.Cleanable registerGcCleanup(RolapCatalogKey key, RolapCatalog catalog) {
+    Cleaner.Cleanable registerGcCleanup(RolapCatalogKey key, SqlCatalog catalog) {
         return GC_CLEANER.register(catalog,
             new DropIndexAction(key, new WeakReference<>(context), new WeakReference<>(this)));
     }
@@ -355,7 +367,7 @@ public class RolapCatalogCache implements CatalogCache {
      * @param key             the cache key for the catalog
      * @return the cached or newly created catalog
      */
-    private RolapCatalog getCatalogFromCache(RolapContext context, ConnectionProps connectionProps,
+    private SqlCatalog getCatalogFromCache(RolapContext context, ConnectionProps connectionProps,
             RolapCatalogKey key, Duration timeOut) {
 
         LOGGER.debug("Attempting to retrieve catalog from cache for key: {}, timeout: {}", key, timeOut);
@@ -379,7 +391,7 @@ public class RolapCatalogCache implements CatalogCache {
      *
      * @param catalog the catalog to remove, null values are ignored
      */
-    public void remove(RolapCatalog catalog) {
+    public void remove(SqlCatalog catalog) {
         if (catalog == null) {
             LOGGER.debug("Attempted to remove null catalog - ignoring");
             return;
@@ -426,14 +438,15 @@ public class RolapCatalogCache implements CatalogCache {
      * @return an immutable list of all cached catalogs
      */
     @Override
-    public List<RolapCatalog> getCachedCatalogs() {
-        List<RolapCatalog> catalogs = cache.asMap().values().stream().map(CatalogCacheValue::catalog).toList();
+    public List<org.eclipse.daanse.olap.api.element.Catalog> getCachedCatalogs() {
+        List<org.eclipse.daanse.olap.api.element.Catalog> catalogs = cache.asMap().values().stream()
+                .map(CatalogCacheValue::catalog).map(SqlCatalog::catalog).toList();
         LOGGER.debug("Retrieved {} catalogs from cache", catalogs.size());
         return Collections.unmodifiableList(catalogs);
     }
 
     /** Installs a pooled entry directly, pinned - seam for tests. */
-    void put(RolapCatalogKey key, RolapCatalog catalog) {
+    void put(RolapCatalogKey key, SqlCatalog catalog) {
         cache.put(key, new CatalogCacheValue(catalog, Duration.ofSeconds(-1)));
     }
 

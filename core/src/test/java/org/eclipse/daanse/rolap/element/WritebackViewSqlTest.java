@@ -55,10 +55,12 @@ class WritebackViewSqlTest {
         Map<String, Map.Entry<Datatype, Object>> row = new LinkedHashMap<>();
         row.put("units", Map.entry(Datatype.NUMERIC, (Object) 42));
         row.put("store_id", Map.entry(Datatype.VARCHAR, (Object) "s1"));
-        String sql = RolapCube.renderWritebackUnionArms(new AnsiDialect(), writebackTable(), List.of(row));
+        String sql = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.unionTail(new AnsiDialect(), writebackTable(), List.of(row));
         assertThat(sql)
             .startsWith(" union all ")
-            .contains("select \"units\" as \"c0\", \"store_id\" as \"c1\" from \"wb_fact\" as \"wb_fact\"")
+            // every column keeps its name: the cube reads the view by them (renderer aliases c0, c1 broke the read,
+            // AWrittenValueComesBackTest)
+            .contains("select \"units\" as \"units\", \"store_id\" as \"store_id\" from \"wb_fact\" as \"wb_fact\"")
             .contains("union all select 42 as \"units\", 's1' as \"store_id\"");
     }
 
@@ -67,13 +69,13 @@ class WritebackViewSqlTest {
     void writebackArmQualifiesSchema() {
         RolapWritebackTable table = writebackTable();
         when(table.getSchema()).thenReturn("theschema");
-        String sql = RolapCube.renderWritebackUnionArms(new AnsiDialect(), table, List.of());
+        String sql = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.unionTail(new AnsiDialect(), table, List.of());
         assertThat(sql).contains("from \"theschema\".\"wb_fact\" as \"wb_fact\"");
     }
 
     @Test
     void emptySessionValuesKeepOnlyTheWritebackArm() {
-        String sql = RolapCube.renderWritebackUnionArms(new AnsiDialect(), writebackTable(), List.of());
+        String sql = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.unionTail(new AnsiDialect(), writebackTable(), List.of());
         assertThat(sql)
             .startsWith(" union all select")
             .contains("from \"wb_fact\"")

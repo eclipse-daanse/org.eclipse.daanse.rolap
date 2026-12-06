@@ -2301,6 +2301,9 @@ class NonEmptyTest extends BatchTestCase {
    * when Mondrian parses a string like "[Store].[All Stores].[USA].[CA].[San Francisco]" it shall not lookup additional
    * members.
    */
+  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+      disabledReason = "inspects the ROLAP member reader's constraint-keyed cache (MemberCacheImpl), which the bound tree"
+          + " has not; it falls with the reader")
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   void testLookupMemberCache(Context<?> context)  {
@@ -2411,6 +2414,9 @@ class NonEmptyTest extends BatchTestCase {
     assertEquals( "10,281", c.getFormattedValue() );
   }
 
+  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+      disabledReason = "inspects the ROLAP member reader's constraint-keyed cache (MemberCacheImpl), which the bound tree"
+          + " has not; it falls with the reader")
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   void testLevelMembers(Context<?> context)  {
@@ -2479,6 +2485,9 @@ class NonEmptyTest extends BatchTestCase {
     assertTrue( list.contains( member ) );
   }
 
+  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+      disabledReason = "inspects the ROLAP member reader's constraint-keyed cache (MemberCacheImpl), which the bound tree"
+          + " has not; it falls with the reader")
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   void testLevelMembersWithoutNonEmpty(Context<?> context)  {
@@ -2693,6 +2702,9 @@ class NonEmptyTest extends BatchTestCase {
    * Ensures that NON EMPTY Descendants is optimized. Ensures that Descendants as a side effect collects MemberChildren
    * that may be looked up in the cache.
    */
+  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+      disabledReason = "inspects the ROLAP member reader's constraint-keyed cache (MemberCacheImpl), which the bound tree"
+          + " has not; it falls with the reader")
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   void testNonEmptyDescendants(Context<?> context)  {

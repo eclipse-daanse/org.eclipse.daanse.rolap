@@ -35,6 +35,8 @@ import org.junit.jupiter.api.Test;
  * reader's wrapper cache used to survive CacheControl.flush(MemberSet)
  * and keep serving the flushed member.
  */
+@org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+        disabledReason = "ROLAP member reader internals (RolapCubeMember and its member cache); they go with the reader")
 class MemberFlushCacheReachTest {
 
     @Test

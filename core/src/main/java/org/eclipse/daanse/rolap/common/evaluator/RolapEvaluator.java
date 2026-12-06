@@ -14,6 +14,7 @@
 package org.eclipse.daanse.rolap.common.evaluator;
 
 import java.util.List;
+import java.util.Set;
 
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
@@ -25,7 +26,6 @@ import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.agg.CompoundPredicateInfo;
 import org.eclipse.daanse.rolap.common.constraint.SlicerAnalyzer;
 import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapMeasure;
 
 /**
  * The relational evaluator: {@link EvaluatorImpl} with the answers only the
@@ -43,6 +43,7 @@ public class RolapEvaluator extends EvaluatorImpl {
         super(root, parent, aggregationList);
     }
 
+
     @Override
     protected RolapEvaluator pushClone(List<List<Member>> aggregationList) {
         return new RolapEvaluator(getRoot(), this, aggregationList);
@@ -53,20 +54,11 @@ public class RolapEvaluator extends EvaluatorImpl {
         return (RolapEvaluator) super.push();
     }
 
-    @Override
-    public RolapCube getCube() {
-        return (RolapCube) super.getCube();
-    }
+    // getCube() and getMeasureCube() answer the api cube of whichever tree runs (Engine): the SQL side
+    // reads what it needs of a cube through Star.of(cube)
 
-    @Override
-    public RolapCube getMeasureCube() {
-        return (RolapCube) super.getMeasureCube();
-    }
-
-    @Override
-    public RolapMember getContext(Hierarchy hierarchy) {
-        return (RolapMember) super.getContext(hierarchy);
-    }
+    // getContext(hierarchy) answers the member of whichever tree runs (EvaluatorImpl): a cast to RolapMember here
+    // failed every cell of the bound tree, and executeStripe swallowed it into an empty formatter
 
     @Override
     public CompoundPredicateInfo getSlicerPredicateInfo() {
@@ -85,7 +77,7 @@ public class RolapEvaluator extends EvaluatorImpl {
 
     @Override
     protected Object describeSlicer(TupleList tuples, Measure measure) {
-        return new CompoundPredicateInfo(tuples, (RolapMeasure) measure, this);
+        return new CompoundPredicateInfo(tuples, measure, this);
     }
 
 }

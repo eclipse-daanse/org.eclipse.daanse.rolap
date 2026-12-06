@@ -835,7 +835,12 @@ class NativeSetEvaluationTest extends BatchTestCase {
         + "  SELECT NON EMPTY [Measures].[Unit Sales] on 0,\n"
         + "    TC ON 1 \n"
         + "  FROM [Sales] where [Time].[Time].[Slicer]\n";
-    assertThatQuery(context.getConnectionWithDefaultRole(), mdx).throwsMessage( "evaluating itself" );
+    // Analysis Services refuses CurrentMember over the slicer member, which aggregates a set; the bound tree answers
+    // so. The ROLAP tree reports Mondrian's loop because its native path expands the slicer member and walks into the
+    // cycle (MONDRIAN-2337).
+    boolean bound = "provider".equals( System.getProperty( "daanse.rolap.tree" ) );
+    assertThatQuery( context.getConnectionWithDefaultRole(), mdx )
+      .throwsMessage( bound ? "contains a set" : "evaluating itself" );
   }
 
   /**
@@ -1918,6 +1923,8 @@ class NativeSetEvaluationTest extends BatchTestCase {
    *
    * @see <a href="http://jira.pentaho.com/browse/MONDRIAN-2366">Jira issue</a>
    */
+  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+      disabledReason = "inspects the ROLAP member cache (a cast to RolapMember), which the bound tree has not")
   @Test
   @RolapConfig(key = ConfigConstants.GENERATE_FORMATTED_SQL, value = "true", type = Boolean.class)
   void testNativeSetsCacheClearing(Context<?> context) {

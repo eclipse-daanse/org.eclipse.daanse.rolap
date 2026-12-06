@@ -125,36 +125,24 @@ public class ExplicitRules {
          * Make an ExplicitRules.Group for a given RolapCube given the
          * Cube associated with that cube.
          */
-        public static ExplicitRules.Group make(
-            final Cube cube,
-            final org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube xmlCube)
-        {
+        /**
+         * The rules a cube's facts declare (CubeFacts): the excludes and aggregation tables the description keeps on
+         * the fact table. A cube whose facts are no table has none (Mondrian: aggregates need a fact table).
+         */
+        public static ExplicitRules.Group make(final Cube cube, final org.eclipse.daanse.olap.metadata.relational.CubeFacts facts) {
             Group group = new Group(cube);
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation = xmlCube.getSource();
-
-            if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table) {
-                List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude> aggExcludes =
-                    table.getAggregationExcludes();
-                if (aggExcludes != null) {
-                    for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude : aggExcludes) {
-                        Exclude exclude =
-                            ExplicitRules.make(aggExclude);
-                        group.addExclude(exclude);
-                    }
+            if (facts.source() instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table) {
+                for (org.eclipse.daanse.olap.metadata.relational.AggregationExcludeDef aggExclude : facts.aggregationExcludes()) {
+                    group.addExclude(ExplicitRules.make(aggExclude));
                 }
-                List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable> aggTables =
-                    table.getAggregationTables();
-                if (aggTables != null) {
-                    for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable aggTable : aggTables) {
-                        TableDef tableDef = TableDef.make(aggTable, group);
-                        group.addTableDef(tableDef);
-                    }
+                for (org.eclipse.daanse.olap.metadata.relational.AggregationTableDef aggTable : facts.aggregationTables()) {
+                    group.addTableDef(TableDef.make(aggTable, group));
                 }
-            } else {
+            } else if (!facts.aggregationTables().isEmpty() || !facts.aggregationExcludes().isEmpty()) {
                 String msg = MessageFormat.format(cubeRelationNotTable,
                     cube.getName(),
-                    relation.getClass().getName());
+                    facts.source() == null ? null : facts.source().getClass().getName());
                 LOGGER.warn(msg);
             }
 
@@ -335,14 +323,14 @@ public class ExplicitRules {
         }
     }
 
-    private static Exclude make(final org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude) {
-        return (aggExclude.getName() != null)
+    private static Exclude make(final org.eclipse.daanse.olap.metadata.relational.AggregationExcludeDef aggExclude) {
+        return (aggExclude.name() != null)
             ? new ExcludeName(
-                aggExclude.getName(),
-                aggExclude.isIgnorecase())
+                aggExclude.name(),
+                aggExclude.ignoreCase())
             : (Exclude) new ExcludePattern(
-                aggExclude.getPattern(),
-                aggExclude.isIgnorecase());
+                aggExclude.pattern(),
+                aggExclude.ignoreCase());
     }
 
     /**
@@ -517,125 +505,51 @@ public class ExplicitRules {
          * which is either a NameTableDef or PatternTableDef.
          */
         static ExplicitRules.TableDef make(
-            final org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable aggTable,
+            final org.eclipse.daanse.olap.metadata.relational.AggregationTableDef aggTable,
             final ExplicitRules.Group group)
         {
-            return (aggTable instanceof org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable aggName)
-                ? ExplicitRules.NameTableDef.make(aggName, group)
-                : (ExplicitRules.TableDef)
-                ExplicitRules.PatternTableDef.make(
-                    (org.eclipse.daanse.rolap.mapping.model.database.aggregation.PatternAggregationTable) aggTable, group);
+            return switch (aggTable) {
+            case org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.ByName byName -> ExplicitRules.NameTableDef.make(byName, group);
+            case org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.ByPattern byPattern -> ExplicitRules.PatternTableDef.make(byPattern, group);
+            };
         }
 
-        /**
-         * This method extracts information from the AggTable and
-         * places it in the ExplicitRules.TableDef. This code is used for both
-         * the NameTableDef and PatternTableDef subclasses of TableDef (it
-         * extracts information common to both).
-         */
         private static void add(
             final ExplicitRules.TableDef tableDef,
-            final org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable aggTable)
+            final org.eclipse.daanse.olap.metadata.relational.AggregationTableDef aggTable)
         {
-
-            if (aggTable instanceof org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable aggName) {
-                tableDef.setFactCountColumn(
-                    aggName.getAggregationFactCount().getColumn());
+            var columns = aggTable.columns();
+            tableDef.setFactCountColumn(columns.factCount());
+            for (var measureFact : columns.measureFactCounts()) {
+                tableDef.getMeasuresFactCount().put(measureFact.factColumn(), measureFact.column());
             }
-            if (aggTable instanceof org.eclipse.daanse.rolap.mapping.model.database.aggregation.PatternAggregationTable aggPattern) {
-                tableDef.setFactCountColumn(
-                    aggPattern.getAggregationFactCount().getColumn());
+            for (var ignore : columns.ignored()) {
+                tableDef.addIgnoreColumn(ignore);
             }
-
-
-            if (aggTable.getAggregationMeasureFactCounts() != null) {
-                Map<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> measuresFactCount =
-                        tableDef.getMeasuresFactCount();
-                for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasureFactCount measureFact
-                        : aggTable.getAggregationMeasureFactCounts())
-                {
-                    measuresFactCount.put
-                            (measureFact.getFactColumn(),
-                                    measureFact.getColumn());
+            for (var fk : columns.foreignKeys()) {
+                tableDef.addFK(fk);
+            }
+            for (var measure : columns.measures()) {
+                addMeasureTo(tableDef, measure.name(), measure.column(), measure.rollupType());
+            }
+            for (var level : columns.levels()) {
+                if (level.nameColumn() != null) {
+                    LOGGER.warn("AggLevel nameColumn '{}' is not supported yet and will be ignored",
+                        level.nameColumn().name());
                 }
+                addLevelTo(tableDef, level.name(), level.column(), level.collapsed(), level.ordinalColumns(),
+                    level.captionColumn(), level.properties());
             }
-
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationColumnName> ignores =
-                aggTable.getAggregationIgnoreColumns();
-
-            if (ignores != null) {
-                for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationColumnName ignore : ignores) {
-                    tableDef.addIgnoreColumn(ignore.getColumn());
-                }
-            }
-
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationForeignKey> fks = aggTable.getAggregationForeignKeys();
-            if (fks != null) {
-                for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationForeignKey fk : fks) {
-                    tableDef.addFK(fk);
-                }
-            }
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure> measures = aggTable.getAggregationMeasures();
-            if (measures != null) {
-                for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure measure : measures) {
-                    addTo(tableDef, measure);
-                }
-            }
-
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevel> levels = aggTable.getAggregationLevels();
-            if (levels != null) {
-                for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevel level : levels) {
-                    addTo(tableDef, level);
-                }
-            }
-        }
-
-        private static void addTo(
-            final ExplicitRules.TableDef tableDef,
-            final org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevel aggLevel)
-        {
-            if (aggLevel.getNameColumn() != null) {
-                handleNameColumn(aggLevel);
-            }
-            addLevelTo(
-                tableDef,
-                aggLevel.getName(),
-                aggLevel.getColumn(),
-                aggLevel.isCollapsed(),
-                aggLevel.getOrdinalColumns(),
-                aggLevel.getCaptionColumn(),
-                aggLevel.getAggregationLevelProperties());
-        }
-
-        /**
-         * NOT implemented: a declared nameColumn is currently ignored (the
-         * built property is never attached). The WARN makes the silent gap
-         * visible until the $name mapping is wired up.
-         */
-        private static void handleNameColumn(org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevel aggLevel) {
-            LOGGER.warn("AggLevel nameColumn '{}' is not supported yet and will be ignored",
-                aggLevel.getNameColumn());
-        }
-
-        private static void addTo(
-            final ExplicitRules.TableDef tableDef,
-            final org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure aggMeasure)
-        {
-            addMeasureTo(
-                tableDef,
-                aggMeasure.getName(),
-                aggMeasure.getColumn(),
-                aggMeasure.getRollupType());
         }
 
         public static void addLevelTo(
             final TableDef tableDef,
             final String name,
-            final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column columnName,
+            final org.eclipse.daanse.olap.metadata.relational.ColumnDef columnName,
             final boolean collapsed,
-            List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> ordinalColumns,
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.Column captionColumn,
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevelProperty> properties)
+            List<org.eclipse.daanse.olap.metadata.relational.ColumnDef> ordinalColumns,
+            org.eclipse.daanse.olap.metadata.relational.ColumnDef captionColumn,
+            List<org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.LevelProperty> properties)
         {
             Level level = tableDef.new Level(
                 name, columnName, collapsed, ordinalColumns, captionColumn,
@@ -646,7 +560,7 @@ public class ExplicitRules {
         public static void addMeasureTo(
             final ExplicitRules.TableDef tableDef,
             final String name,
-            final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column,
+            final org.eclipse.daanse.olap.metadata.relational.ColumnDef column,
             final String rollupType)
         {
             Measure measure = tableDef.new Measure(name, column, rollupType);
@@ -659,12 +573,12 @@ public class ExplicitRules {
          */
         class Level {
             private final String name;
-            private final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column;
+            private final org.eclipse.daanse.olap.metadata.relational.ColumnDef column;
             private final boolean collapsed;
             private org.eclipse.daanse.olap.api.element.Level rlevel;
-            private final List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> ordinalColumns;
-            private final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column captionColumn;
-            private final Map<String, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> properties;
+            private final List<org.eclipse.daanse.olap.metadata.relational.ColumnDef> ordinalColumns;
+            private final org.eclipse.daanse.olap.metadata.relational.ColumnDef captionColumn;
+            private final Map<String, org.eclipse.daanse.olap.metadata.relational.ColumnDef> properties;
             private final static String unknownLevelName =
                 "Context ''{0}'': The Hierarchy Level ''{1}'' does not have a Level named ''{2}''";
             private final static String badLevelNameFormat =
@@ -674,11 +588,11 @@ public class ExplicitRules {
 
             Level(
                 final String name,
-                final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column,
+                final org.eclipse.daanse.olap.metadata.relational.ColumnDef column,
                 final boolean collapsed,
-                List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> ordinalColumns,
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column captionColumn,
-                List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevelProperty> properties)
+                List<org.eclipse.daanse.olap.metadata.relational.ColumnDef> ordinalColumns,
+                org.eclipse.daanse.olap.metadata.relational.ColumnDef captionColumn,
+                List<org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.LevelProperty> properties)
             {
                 this.name = name;
                 this.column = column;
@@ -688,12 +602,12 @@ public class ExplicitRules {
                 this.properties = makePropertyMap(properties);
             }
 
-            private Map<String, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> makePropertyMap(
-                List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevelProperty> properties)
+            private Map<String, org.eclipse.daanse.olap.metadata.relational.ColumnDef> makePropertyMap(
+                List<org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.LevelProperty> properties)
             {
-                Map<String, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> map = new HashMap<>();
-                for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevelProperty prop : properties) {
-                    map.put(prop.getName(), prop.getColumn());
+                Map<String, org.eclipse.daanse.olap.metadata.relational.ColumnDef> map = new HashMap<>();
+                for (org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.LevelProperty prop : properties) {
+                    map.put(prop.name(), prop.column());
                 }
                 return Collections.unmodifiableMap(map);
             }
@@ -708,7 +622,7 @@ public class ExplicitRules {
             /**
              * Get the foreign key column name of the aggregate table.
              */
-            public org.eclipse.daanse.cwm.model.cwm.resource.relational.Column getColumn() {
+            public org.eclipse.daanse.olap.metadata.relational.ColumnDef getColumn() {
                 return column;
             }
 
@@ -745,9 +659,9 @@ public class ExplicitRules {
                 msgRecorder.pushContextName("Level");
                 try {
                     String nameInner = getName();
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.Column columnInner = getColumn();
+                    org.eclipse.daanse.olap.metadata.relational.ColumnDef columnInner = getColumn();
                     checkAttributeString(msgRecorder, nameInner, "name");
-                    checkAttributeString(msgRecorder, columnInner.getName(), "column");
+                    checkAttributeString(msgRecorder, columnInner.name(), "column");
 
                     List<Segment> names = Util.parseIdentifier(nameInner);
                     // must be [hierarchy usage name].[level name]
@@ -817,19 +731,19 @@ public class ExplicitRules {
 
                 pw.print(subprefix);
                 pw.print("columnName=");
-                pw.println(this.column.getName());
+                pw.println(this.column.name());
             }
 
 
-            public List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> getOrdinalColumns() {
+            public List<org.eclipse.daanse.olap.metadata.relational.ColumnDef> getOrdinalColumns() {
                 return ordinalColumns;
             }
 
-            public org.eclipse.daanse.cwm.model.cwm.resource.relational.Column getCaptionColumn() {
+            public org.eclipse.daanse.olap.metadata.relational.ColumnDef getCaptionColumn() {
                 return captionColumn;
             }
 
-            public Map<String, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> getProperties() {
+            public Map<String, org.eclipse.daanse.olap.metadata.relational.ColumnDef> getProperties() {
                 return properties;
             }
         }
@@ -896,7 +810,7 @@ public class ExplicitRules {
         class Measure {
             private final String name;
             private String symbolicName;
-            private final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column;
+            private final org.eclipse.daanse.olap.metadata.relational.ColumnDef column;
             private final RollupType explicitRollupType;
             private RolapStar.Measure rolapMeasure;
             private final static String badMeasureName =
@@ -909,7 +823,7 @@ public class ExplicitRules {
 
             Measure(
                 final String name,
-                final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column, final String rollupType)
+                final org.eclipse.daanse.olap.metadata.relational.ColumnDef column, final String rollupType)
             {
                 this.name = name;
                 this.column = column;
@@ -935,7 +849,7 @@ public class ExplicitRules {
             /**
              * Get the aggregate table column name.
              */
-            public org.eclipse.daanse.cwm.model.cwm.resource.relational.Column getColumn() {
+            public org.eclipse.daanse.olap.metadata.relational.ColumnDef getColumn() {
                 return column;
             }
 
@@ -963,9 +877,9 @@ public class ExplicitRules {
                 msgRecorder.pushContextName("Measure");
                 try {
                     String nameInner = getName();
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column = getColumn();
+                    org.eclipse.daanse.olap.metadata.relational.ColumnDef column = getColumn();
                     checkAttributeString(msgRecorder, nameInner, "name");
-                    checkAttributeString(msgRecorder, column.getName(), "column");
+                    checkAttributeString(msgRecorder, column.name(), "column");
 
                     List<Segment> names = Util.parseIdentifier(nameInner);
                     if (names.size() != 2) {
@@ -1037,7 +951,7 @@ public class ExplicitRules {
 
                 pw.print(subprefix);
                 pw.print("column=");
-                pw.println(this.column.getName());
+                pw.println(this.column.name());
             }
         }
 
@@ -1049,10 +963,10 @@ public class ExplicitRules {
         protected final int id;
         protected final boolean ignoreCase;
         protected final ExplicitRules.Group aggGroup;
-        protected org.eclipse.daanse.cwm.model.cwm.resource.relational.Column factCountColumn;
-        protected Map<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> measuresFactCount = new HashMap<>();
-        protected List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> ignoreColumns;
-        private Map<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> foreignKeyMap;
+        protected org.eclipse.daanse.olap.metadata.relational.ColumnDef factCountColumn;
+        protected Map<org.eclipse.daanse.olap.metadata.relational.ColumnDef, org.eclipse.daanse.olap.metadata.relational.ColumnDef> measuresFactCount = new HashMap<>();
+        protected List<org.eclipse.daanse.olap.metadata.relational.ColumnDef> ignoreColumns;
+        private Map<org.eclipse.daanse.olap.metadata.relational.ColumnDef, org.eclipse.daanse.olap.metadata.relational.ColumnDef> foreignKeyMap;
         private List<Level> levels;
         private List<Measure> measures;
         protected int approxRowCount = Integer.MIN_VALUE;
@@ -1104,18 +1018,18 @@ public class ExplicitRules {
         /**
          * Set the name of the fact count column.
          */
-        protected void setFactCountColumn(final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column factCountColumn) {
+        protected void setFactCountColumn(final org.eclipse.daanse.olap.metadata.relational.ColumnDef factCountColumn) {
             this.factCountColumn = factCountColumn;
         }
 
-        public Map<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> getMeasuresFactCount() {
+        public Map<org.eclipse.daanse.olap.metadata.relational.ColumnDef, org.eclipse.daanse.olap.metadata.relational.ColumnDef> getMeasuresFactCount() {
             return measuresFactCount;
         }
 
         /**
          * Get an Iterator over all ignore column name entries.
          */
-        protected Iterator<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> getIgnoreColumns() {
+        protected Iterator<org.eclipse.daanse.olap.metadata.relational.ColumnDef> getIgnoreColumns() {
             return ignoreColumns.iterator();
         }
 
@@ -1140,17 +1054,17 @@ public class ExplicitRules {
             return new Recognizer.Matcher() {
                 @Override
 				public boolean matches(final String name) {
-                    for (Iterator<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> it =
+                    for (Iterator<org.eclipse.daanse.olap.metadata.relational.ColumnDef> it =
                             ExplicitRules.TableDef.this.getIgnoreColumns();
                         it.hasNext();)
                     {
-                    	org.eclipse.daanse.cwm.model.cwm.resource.relational.Column ignoreName = it.next();
+                    	org.eclipse.daanse.olap.metadata.relational.ColumnDef ignoreName = it.next();
                         if (isIgnoreCase()) {
-                            if (ignoreName.getName().equalsIgnoreCase(name)) {
+                            if (ignoreName.name().equalsIgnoreCase(name)) {
                                 return true;
                             }
                         } else {
-                            if (ignoreName.getName().equals(name)) {
+                            if (ignoreName.name().equals(name)) {
                                 return true;
                             }
                         }
@@ -1168,9 +1082,9 @@ public class ExplicitRules {
                 @Override
 				public boolean matches(String name) {
                     // Match is case insensitive
-                    final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column factCountColumnInner = TableDef.this.factCountColumn;
-                    return factCountColumnInner != null && factCountColumnInner.getName() != null
-                        && factCountColumnInner.getName().equalsIgnoreCase(name);
+                    final org.eclipse.daanse.olap.metadata.relational.ColumnDef factCountColumnInner = TableDef.this.factCountColumn;
+                    return factCountColumnInner != null && factCountColumnInner.name() != null
+                        && factCountColumnInner.name().equalsIgnoreCase(name);
                 }
             };
         }
@@ -1179,9 +1093,9 @@ public class ExplicitRules {
             return new Recognizer.Matcher() {
                 @Override
                 public boolean matches(String name) {
-                    HashSet<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> measuresFactCountSet =
+                    HashSet<org.eclipse.daanse.olap.metadata.relational.ColumnDef> measuresFactCountSet =
                             new HashSet<>(measuresFactCount.values());
-                    return measuresFactCountSet.stream().filter(Objects::nonNull).map(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column::getName).anyMatch(n -> name.equals(n));
+                    return measuresFactCountSet.stream().filter(Objects::nonNull).map(org.eclipse.daanse.olap.metadata.relational.ColumnDef::name).anyMatch(n -> name.equals(n));
                 }
             };
         }
@@ -1214,7 +1128,7 @@ public class ExplicitRules {
         /**
          * Adds the name of an aggregate table column that is to be ignored.
          */
-        protected void addIgnoreColumn(final org.eclipse.daanse.cwm.model.cwm.resource.relational.Column ignoreName) {
+        protected void addIgnoreColumn(final org.eclipse.daanse.olap.metadata.relational.ColumnDef ignoreName) {
             if (this.ignoreColumns == EMPTY_LIST) {
                 this.ignoreColumns = new ArrayList<>();
             }
@@ -1225,21 +1139,21 @@ public class ExplicitRules {
          * Add foreign key mapping entry (maps from fact table foreign key
          * column name to aggregate table foreign key column name).
          */
-        protected void addFK(final org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationForeignKey fk) {
+        protected void addFK(final org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.ForeignKey fk) {
             if (this.foreignKeyMap == EMPTY_MAP) {
                 this.foreignKeyMap = new HashMap<>();
             }
             this.foreignKeyMap.put(
-                fk.getFactColumn(),
-                fk.getAggregationColumn());
+                fk.factColumn(),
+                fk.aggregationColumn());
         }
 
         /**
          * Get the name of the aggregate table's foreign key column that matches
          * the base fact table's foreign key column or return null.
          */
-        protected org.eclipse.daanse.cwm.model.cwm.resource.relational.Column getAggregateFK(final String baseFK) {
-        	Optional<Map.Entry<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column>> op = this.foreignKeyMap.entrySet().stream().filter(e -> baseFK.equals(e.getKey().getName())).findFirst();
+        protected org.eclipse.daanse.olap.metadata.relational.ColumnDef getAggregateFK(final String baseFK) {
+        	Optional<Map.Entry<org.eclipse.daanse.olap.metadata.relational.ColumnDef, org.eclipse.daanse.olap.metadata.relational.ColumnDef>> op = this.foreignKeyMap.entrySet().stream().filter(e -> baseFK.equals(e.getKey().name())).findFirst();
             if (op.isPresent()) {
             	return op.get().getValue();
             }
@@ -1299,17 +1213,17 @@ public class ExplicitRules {
                     }
 
                     // Is the level foreign key name a duplicate
-                    if (columnsToObjects.containsKey(level.getColumn().getName())) {
+                    if (columnsToObjects.containsKey(level.getColumn().name())) {
                         Level l = (Level)
-                            columnsToObjects.get(level.getColumn().getName());
+                            columnsToObjects.get(level.getColumn().name());
                         msgRecorder.reportError(
                             MessageFormat.format(duplicateLevelColumnNames,
                                 msgRecorder.getContext(),
                                 level.getName(),
                                 l.getName(),
-                                level.getColumn().getName()));
+                                level.getColumn().name()));
                     } else {
-                        columnsToObjects.put(level.getColumn().getName(), level);
+                        columnsToObjects.put(level.getColumn().name(), level);
                     }
                 }
 
@@ -1328,16 +1242,16 @@ public class ExplicitRules {
                         namesToObjects.put(measure.getName(), measure);
                     }
 
-                    if (columnsToObjects.containsKey(measure.getColumn().getName())) {
+                    if (columnsToObjects.containsKey(measure.getColumn().name())) {
                         Object o =
-                            columnsToObjects.get(measure.getColumn().getName());
+                            columnsToObjects.get(measure.getColumn().name());
                         if (o instanceof Measure m) {
                             msgRecorder.reportError(
                                 MessageFormat.format(duplicateMeasureColumnNames,
                                     msgRecorder.getContext(),
                                     measure.getName(),
                                     m.getName(),
-                                    measure.getColumn().getName()));
+                                    measure.getColumn().name()));
                         } else {
                             Level l = (Level) o;
                             msgRecorder.reportError(
@@ -1345,11 +1259,11 @@ public class ExplicitRules {
                                     msgRecorder.getContext(),
                                     l.getName(),
                                     measure.getName(),
-                                    measure.getColumn().getName()));
+                                    measure.getColumn().name()));
                         }
 
                     } else {
-                        columnsToObjects.put(measure.getColumn().getName(), measure);
+                        columnsToObjects.put(measure.getColumn().name(), measure);
                     }
                 }
 
@@ -1362,31 +1276,31 @@ public class ExplicitRules {
                 RolapStar star = getStar();
                 RolapStar.Table factTable = star.getFactTable();
                 String tableName = factTable.getAlias();
-                for (Map.Entry<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> e : foreignKeyMap.entrySet()) {
-                	org.eclipse.daanse.cwm.model.cwm.resource.relational.Column baseFKName = e.getKey();
-                	org.eclipse.daanse.cwm.model.cwm.resource.relational.Column aggFKName = e.getValue();
+                for (Map.Entry<org.eclipse.daanse.olap.metadata.relational.ColumnDef, org.eclipse.daanse.olap.metadata.relational.ColumnDef> e : foreignKeyMap.entrySet()) {
+                	org.eclipse.daanse.olap.metadata.relational.ColumnDef baseFKName = e.getKey();
+                	org.eclipse.daanse.olap.metadata.relational.ColumnDef aggFKName = e.getValue();
 
-                    if (namesToObjects.containsKey(baseFKName.getName())) {
+                    if (namesToObjects.containsKey(baseFKName.name())) {
                         msgRecorder.reportError(
                             MessageFormat.format(duplicateFactForeignKey,
                                 msgRecorder.getContext(),
                                 baseFKName,
                                 aggFKName));
                     } else {
-                        namesToObjects.put(baseFKName.getName(), aggFKName);
+                        namesToObjects.put(baseFKName.name(), aggFKName);
                     }
-                    if (columnsToObjects.containsKey(aggFKName.getName())) {
+                    if (columnsToObjects.containsKey(aggFKName.name())) {
                         msgRecorder.reportError(
                             MessageFormat.format(duplicateFactForeignKey,
                                 msgRecorder.getContext(),
                                 baseFKName,
                                 aggFKName));
                     } else {
-                        columnsToObjects.put(aggFKName.getName(), baseFKName);
+                        columnsToObjects.put(aggFKName.name(), baseFKName);
                     }
 
                     org.eclipse.daanse.rolap.element.RolapColumn c =
-                        new org.eclipse.daanse.rolap.element.RolapColumn(tableName, baseFKName.getName());
+                        new org.eclipse.daanse.rolap.element.RolapColumn(tableName, baseFKName.name());
                     if (factTable.findTableWithLeftCondition(c) == null) {
                         msgRecorder.reportError(
                             MessageFormat.format(unknownLeftJoinCondition,
@@ -1444,14 +1358,14 @@ public class ExplicitRules {
          * Makes a NameTableDef from the catalog schema.
          */
         static ExplicitRules.NameTableDef make(
-            final org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable aggName,
+            final org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.ByName aggName,
             final ExplicitRules.Group group)
         {
             ExplicitRules.NameTableDef name =
                 new ExplicitRules.NameTableDef(
-                    aggName.getTable(),
-                    aggName.getApproxRowCount(),
-                    aggName.isIgnorecase(),
+                    aggName.table(),
+                    aggName.approxRowCount() == null ? null : String.valueOf(aggName.approxRowCount()),
+                    aggName.ignoreCase(),
                     group);
 
             ExplicitRules.TableDef.add(name, aggName);
@@ -1459,10 +1373,10 @@ public class ExplicitRules {
             return name;
         }
 
-        private final org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet name;
+        private final org.eclipse.daanse.olap.metadata.relational.TableDef name;
 
         public NameTableDef(
-            final org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet name,
+            final org.eclipse.daanse.olap.metadata.relational.TableDef name,
             final String approxRowCount,
             final boolean ignoreCase,
             final ExplicitRules.Group group)
@@ -1491,8 +1405,8 @@ public class ExplicitRules {
         @Override
 		public boolean matches(final String tableName) {
             return (this.ignoreCase)
-                ? this.name.getName().equalsIgnoreCase(tableName)
-                : this.name.getName().equals(tableName);
+                ? this.name.name().equalsIgnoreCase(tableName)
+                : this.name.name().equals(tableName);
         }
 
         /**
@@ -1502,7 +1416,7 @@ public class ExplicitRules {
         void validate(final MessageRecorder msgRecorder) {
             msgRecorder.pushContextName("NameTableDef");
             try {
-                checkAttributeString(msgRecorder, name.getName(), "name");
+                checkAttributeString(msgRecorder, name.name(), "name");
 
                 super.validate(msgRecorder);
             } finally {
@@ -1533,21 +1447,17 @@ public class ExplicitRules {
          * Make a PatternTableDef from the catalog schema.
          */
         static ExplicitRules.PatternTableDef make(
-            final org.eclipse.daanse.rolap.mapping.model.database.aggregation.PatternAggregationTable aggPattern,
+            final org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.ByPattern aggPattern,
             final ExplicitRules.Group group)
         {
             ExplicitRules.PatternTableDef pattern =
                 new ExplicitRules.PatternTableDef(
-                    aggPattern.getPattern(),
-                    aggPattern.isIgnorecase(),
+                    aggPattern.pattern(),
+                    aggPattern.ignoreCase(),
                     group);
 
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude> excludes = aggPattern.getExcludes();
-            if (excludes != null) {
-                for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude exclude1 : excludes) {
-                    Exclude exclude = ExplicitRules.make(exclude1);
-                    pattern.add(exclude);
-                }
+            for (org.eclipse.daanse.olap.metadata.relational.AggregationExcludeDef exclude1 : aggPattern.excludes()) {
+                pattern.add(ExplicitRules.make(exclude1));
             }
 
             ExplicitRules.TableDef.add(pattern, aggPattern);

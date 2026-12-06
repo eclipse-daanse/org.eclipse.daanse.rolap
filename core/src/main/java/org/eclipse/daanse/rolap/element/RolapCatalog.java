@@ -138,7 +138,7 @@ import org.eclipse.emf.ecore.resource.Resource;
  * @author jhyde
  * @since 26 July, 2001
  */
-public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.binding.StarCatalogBinding {
+public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.catalog.SqlCatalog {
 	public static final Logger LOGGER = LoggerFactory.getLogger(RolapCatalog.class);
 
 	private String name;
@@ -969,6 +969,17 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.bi
 		}
 	}
 
+	/**
+	 * The facts of a mapping cube as described: its source, aggregation tables, excludes and writeback table (the
+	 * rules the aggregate matcher reads, ExplicitRules.Group).
+	 */
+	public org.eclipse.daanse.olap.metadata.relational.CubeFacts describeFacts(
+			org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube) {
+		synchronized (relational) {
+			return relational.facts(cube, RolapDimension::getDimensionName);
+		}
+	}
+
 	/** The description of a mapping column (identity). */
 	public org.eclipse.daanse.olap.metadata.relational.ColumnDef describeColumn(
 			org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
@@ -989,6 +1000,22 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.bi
 	}
 
 	// the catalog's binding in the SQL family: read through Star.of(catalog)
+
+	/** This catalog is its own element tree (the tree the binder builds has {@code SqlCatalogBinding} here). */
+	@Override
+	public Catalog catalog() {
+		return this;
+	}
+
+	@Override
+	public CatalogReader reader(Context<?> context, Role role) {
+		return new RolapCatalogReader(context, role, this);
+	}
+
+	@Override
+	public AggTableManager getAggTableManager() {
+		return aggTableManager;
+	}
 
 	@Override
 	public RolapStarRegistry starRegistry() {

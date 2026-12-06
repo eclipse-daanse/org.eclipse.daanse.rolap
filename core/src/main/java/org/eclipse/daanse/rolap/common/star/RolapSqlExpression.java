@@ -39,6 +39,14 @@ public class RolapSqlExpression implements org.eclipse.daanse.olap.api.sql.SqlEx
         
     }
 
+    /** An expression as the description writes it: one statement per set of dialects. */
+    public RolapSqlExpression(List<org.eclipse.daanse.olap.metadata.relational.SqlStatement> statements,
+            SortingDirection sortingDirection) {
+        this.sqls = statements.stream().map(ex -> (org.eclipse.daanse.olap.api.SqlStatement) RolapSqlStatement.builder()
+                .withDialects(ex.dialects()).withSql(ex.sql()).build()).toList();
+        this.sortingDirection = sortingDirection;
+    }
+
     public List<org.eclipse.daanse.olap.api.SqlStatement> getSqls() {
         return sqls;
     }

@@ -21,7 +21,8 @@ import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.util.DimensionUtil;
-import org.eclipse.daanse.rolap.element.RolapCube;
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.element.RolapDimension;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
@@ -68,10 +69,10 @@ class OverrideDimensionNameOptionalTest {
 
     @Test
     void everyHierarchyUsageHasAFullName(Connection connection) {
-        RolapCube cube = cube(connection);
+        Cube cube = cube(connection);
 
         for (Hierarchy hierarchy : hierarchies(cube)) {
-            HierarchyUsage[] usages = cube.getUsages(hierarchy);
+            HierarchyUsage[] usages = Star.of(cube).usages(hierarchy);
             assertThat(usages).as("usages of %s", hierarchy.getUniqueName()).isNotEmpty();
             for (HierarchyUsage usage : usages) {
                 assertThat(usage.getFullName())
@@ -86,7 +87,7 @@ class OverrideDimensionNameOptionalTest {
 
     @Test
     void everyHierarchyCanBePlacedOnAnAxis(Connection connection) {
-        RolapCube cube = cube(connection);
+        Cube cube = cube(connection);
 
         for (Hierarchy hierarchy : hierarchies(cube)) {
             String mdx = "SELECT {[Measures].[" + OverrideDimensionNameOptionalInstance.MEASURE_NAME
@@ -109,13 +110,14 @@ class OverrideDimensionNameOptionalTest {
                 .orElseThrow();
     }
 
-    private static RolapCube cube(Connection connection) {
-        return (RolapCube) connection.getCatalog()
+    /** The cube of either tree; its usages are read through the SQL family's binding ({@link Star#of(Cube)}). */
+    private static Cube cube(Connection connection) {
+        return connection.getCatalog()
                 .lookupCube(OverrideDimensionNameOptionalInstance.CUBE_NAME)
                 .orElseThrow();
     }
 
-    private static List<Hierarchy> hierarchies(RolapCube cube) {
+    private static List<Hierarchy> hierarchies(Cube cube) {
         return cube.getHierarchies().stream()
                 .filter(hierarchy -> !hierarchy.getDimension().isMeasures())
                 .toList();

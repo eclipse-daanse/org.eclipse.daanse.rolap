@@ -25,15 +25,15 @@
 
 package org.eclipse.daanse.rolap.common;
 
+import org.eclipse.daanse.olap.api.element.Level;
+
 import java.sql.SQLException;
 import java.util.List;
 import java.util.RandomAccess;
 
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeCrossJoin;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 
 /**
  * Base helper class for the SQL tuple readers
@@ -49,15 +49,15 @@ import org.eclipse.daanse.rolap.element.RolapLevel;
  * @since July 23, 2009
  */
 public abstract class TargetBase {
-    final List<RolapMember> srcMembers;
-    final RolapLevel level;
-    private RolapMember currMember;
-    private List<RolapMember> list;
+    final List<Member> srcMembers;
+    final Level level;
+    private Member currMember;
+    private List<Member> list;
     final TupleReader.MemberBuilder memberBuilder;
 
     public TargetBase(
-        List<RolapMember> srcMembers,
-        RolapLevel level,
+        List<Member> srcMembers,
+        Level level,
         TupleReader.MemberBuilder memberBuilder)
     {
         this.srcMembers = srcMembers;
@@ -65,28 +65,28 @@ public abstract class TargetBase {
         this.memberBuilder = memberBuilder;
     }
 
-    public void setList(final List<RolapMember> list) {
+    public void setList(final List<Member> list) {
         assert list instanceof RandomAccess;
         this.list = list;
     }
 
-    public List<RolapMember> getSrcMembers() {
+    public List<Member> getSrcMembers() {
         return srcMembers;
     }
 
-    public RolapLevel getLevel() {
+    public Level getLevel() {
         return level;
     }
 
-    public RolapMember getCurrMember() {
+    public Member getCurrMember() {
         return this.currMember;
     }
 
-    public void setCurrMember(final RolapMember m) {
+    public void setCurrMember(final Member m) {
         this.currMember = m;
     }
 
-    public List<RolapMember> getList() {
+    public List<Member> getList() {
         return list;
     }
 
@@ -116,7 +116,7 @@ public abstract class TargetBase {
     abstract int internalAddRow(SqlStatement stmt, int column)
         throws SQLException;
 
-    public void add(final RolapMember member) {
+    public void add(final Member member) {
         this.getList().add(member);
     }
 

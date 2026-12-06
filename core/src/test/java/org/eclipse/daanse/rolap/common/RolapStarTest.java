@@ -47,7 +47,7 @@ class RolapStarTest {
 
     static class RolapStarForTests extends RolapStar {
         public RolapStarForTests(
-            final RolapCatalog schema,
+            final org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema,
             final Context<?> context,
             final RelationalSource fact)
         {

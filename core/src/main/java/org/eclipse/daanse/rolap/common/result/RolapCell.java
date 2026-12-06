@@ -320,7 +320,7 @@ public class RolapCell extends ResultCell implements RelationalCell {
      * Returns appropriate non-virtual cube that will be used
      * for retrieving base star key column.
  */
-    private RolapCube getDrillThroughBaseCube() {
+    private Cube getDrillThroughBaseCube() {
         if (rolapResult.getCube() instanceof RolapVirtualCube) {
             Member[] membersForDrillThrough = this.drillThroughCoordinates();
             for (Member m : membersForDrillThrough) {
@@ -403,7 +403,8 @@ public class RolapCell extends ResultCell implements RelationalCell {
         if (!member.isCalculated()) {
             return;
         }
-        memberBehindTrivialFormula(RolapUtil.strip((RolapMember) member))
+        // a member of the bound tree carries no cube wrapper to strip
+        memberBehindTrivialFormula(member instanceof RolapMember rolapMember ? RolapUtil.strip(rolapMember) : member)
                 .ifPresent(named -> members.set(i, named));
     }
 

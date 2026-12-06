@@ -39,5 +39,11 @@ public class RolapWritebackAttribute extends RolapWritebackColumn {
         this.dimension = dimension;
     }
 
+    /** An attribute as the description has it (WritebackTableDef.Attribute). */
+    public RolapWritebackAttribute(Dimension dimension, org.eclipse.daanse.olap.metadata.relational.ColumnDef column) {
+        super(column);
+        this.dimension = dimension;
+    }
+
     public Dimension getDimension() { return this.dimension; }
 }

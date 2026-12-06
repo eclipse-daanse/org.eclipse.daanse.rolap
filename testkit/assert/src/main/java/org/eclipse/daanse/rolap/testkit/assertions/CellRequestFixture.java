@@ -44,9 +44,9 @@ import org.eclipse.daanse.rolap.common.result.BatchLoader;
 import org.eclipse.daanse.rolap.common.result.BatchingCellReader;
 import org.eclipse.daanse.rolap.common.result.GroupingSetsCollector;
 import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.opentest4j.AssertionFailedError;
 
 /**
@@ -313,12 +313,12 @@ public final class CellRequestFixture {
             return ExecutionContext.where(
                 execution.asContext().createChild(metadata, Optional.empty()),
                 () -> {
-                    RolapCube rolapCube = lookupCube(connection, cube);
+                    Cube rolapCube = lookupCube(connection, cube);
                     AbstractBasicContext<?> abc = (AbstractBasicContext<?>) connection.getContext();
                     BatchLoader loader = new BatchLoader(
                         ExecutionContext.current(),
                         ((AggregationManager) abc.getAggregationManager()).getSegmentCacheManager(),
-                        SqlQueryCapabilities.of(rolapCube.getStar().getDialect()),
+                        SqlQueryCapabilities.of(Star.of(rolapCube).star().getDialect()),
                         rolapCube);
                     BatchBuilder batchBuilder = new BatchBuilder(connection, loader).cube(cube).measure(measure);
                     for (int i = 0; i < tables.size(); i++) {
@@ -384,7 +384,7 @@ public final class CellRequestFixture {
                 throw new IllegalStateException("call expectSql(...) or forbidSql(...) before verify()");
             }
 
-            RolapCube cube = lookupCube(connection, requests[0].getMeasure().getCubeName());
+            Cube cube = lookupCube(connection, requests[0].getMeasure().getCubeName());
             TriggerHook hook = new TriggerHook(triggerSql);
             RolapUtil.setHook(connection.getContext(), hook);
             Bomb bomb = null;
@@ -534,8 +534,9 @@ public final class CellRequestFixture {
         return RolapStar.getStarMeasure(measure);
     }
 
-    private static RolapCube lookupCube(Connection connection, String cube) {
-        return (RolapCube) connection.getCatalog().lookupCube(cube).orElseThrow();
+    /** The cube of either tree; the SQL family reads its star through {@link Star#of(Cube)}. */
+    private static Cube lookupCube(Connection connection, String cube) {
+        return connection.getCatalog().lookupCube(cube).orElseThrow();
     }
 
     private static String replaceQuotes(String s) {

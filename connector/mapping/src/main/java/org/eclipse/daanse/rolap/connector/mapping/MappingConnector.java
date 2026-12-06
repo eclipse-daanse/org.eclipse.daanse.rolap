@@ -105,6 +105,14 @@ public final class MappingConnector {
     /** The schemas, tables and columns of the mapping as the description's own, met while translating. */
     private final RelationalHalf relational = new RelationalHalf();
 
+    /**
+     * The relational half this connector met while it described the catalog: the description's own schemas, tables,
+     * columns and relations, one per mapping object, for a reader that holds the mapping objects.
+     */
+    public RelationalHalf relational() {
+        return relational;
+    }
+
     public CatalogDef catalog() {
         CatalogBuilder builder = Olap.catalog(mapping.getName());
         describe(builder, mapping);

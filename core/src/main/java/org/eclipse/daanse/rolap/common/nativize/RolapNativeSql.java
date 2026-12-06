@@ -58,7 +58,6 @@ import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
 import org.eclipse.daanse.rolap.element.RolapCubeDimension;
 import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
@@ -495,10 +494,9 @@ public class RolapNativeSql {
                 return null;
             }
             final Member member = ((MemberExpression) exp).getMember();
-            if (!(member instanceof RolapCalculatedMember)) {
-                return null;
-            }
-            exp = member.getExpression();
+            // the formula of a calculated member of either tree (Star.formulaOf); asked for a RolapCalculatedMember
+            // only, a native TopCount ordered by a calculated measure of the bound tree fell back to the interpreter
+            exp = Star.formulaOf(member);
             if (exp == null) {
                 return null;
             }

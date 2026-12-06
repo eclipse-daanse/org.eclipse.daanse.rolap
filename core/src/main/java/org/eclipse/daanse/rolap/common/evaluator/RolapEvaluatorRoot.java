@@ -68,8 +68,13 @@ public class RolapEvaluatorRoot extends EvaluatorRoot {
 
     /** Names a default member after the usage that joins its hierarchy into the cube. */
     public static void nameByUsage(Cube cube, Hierarchy hierarchy, CalculableMember defaultMember) {
+        // a member of the ROLAP tree is named after the usage; the tree the binder builds names its members by
+        // the usage from the start, so there is nothing to rename there
+        if (!(cube instanceof RolapCube rolap)) {
+            return;
+        }
         // a concurrency bottleneck, hence the cube's cache of hierarchy usages
-        final HierarchyUsage hierarchyUsage = ((RolapCube) cube).getFirstUsage(hierarchy);
+        final HierarchyUsage hierarchyUsage = rolap.getFirstUsage(hierarchy);
         if (hierarchyUsage != null && defaultMember instanceof RolapMemberBase base) {
             base.makeUniqueName(hierarchyUsage);
         }

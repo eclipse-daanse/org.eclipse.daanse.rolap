@@ -78,7 +78,7 @@ public class RolapProperty extends PropertyBase implements LevelProperty, OlapEl
      *     on the level with which it is associated
      * @param internal Whether property is internal
      */
-    protected RolapProperty(
+    public RolapProperty(
         String name,
         Datatype type,
         SqlExpression exp,

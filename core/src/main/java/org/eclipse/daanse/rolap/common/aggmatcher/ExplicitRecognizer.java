@@ -144,7 +144,7 @@ class ExplicitRecognizer extends Recognizer {
                     : getTableDef().getMeasures())
                 {
                     // Column name match is case insensitive
-                    if (measure.getColumn().getName().equals(aggColumn.getName()))
+                    if (measure.getColumn().name().equals(aggColumn.getName()))
                     {
                         String name = measure.getName();
                         List<Segment> parts = Util.parseIdentifier(name);
@@ -179,19 +179,19 @@ class ExplicitRecognizer extends Recognizer {
 
                 if (factColumn.hasUsage(JdbcSchema.UsageType.FOREIGN_KEY)) {
                     // What we've got here is a measure based upon a foreign key
-                	org.eclipse.daanse.cwm.model.cwm.resource.relational.Column aggFK =
+                	org.eclipse.daanse.olap.metadata.relational.ColumnDef aggFK =
                         getTableDef().getAggregateFK(factColumn.getName());
                     // OK, not a lost dimension
                     if (aggFK != null) {
                         JdbcSchema.Table.Column aggColumn =
-                            aggTable.getColumn(aggFK.getName());
+                            aggTable.getColumn(aggFK.name());
 
                         // Column name match is case insensitive
                         if (aggColumn == null) {
-                            aggColumn = aggTable.getColumn(aggFK.getName().toLowerCase());
+                            aggColumn = aggTable.getColumn(aggFK.name().toLowerCase());
                         }
                         if (aggColumn == null) {
-                            aggColumn = aggTable.getColumn(aggFK.getName().toUpperCase());
+                            aggColumn = aggTable.getColumn(aggFK.name().toUpperCase());
                         }
 
                         if (aggColumn != null) {
@@ -255,7 +255,7 @@ class ExplicitRecognizer extends Recognizer {
         final JdbcSchema.Table.Column.Usage factUsage)
     {
         JdbcSchema.Table.Column factColumn = factUsage.getColumn();
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column aggFK = getTableDef().getAggregateFK(factColumn.getName());
+        org.eclipse.daanse.olap.metadata.relational.ColumnDef aggFK = getTableDef().getAggregateFK(factColumn.getName());
 
         // OK, a lost dimension
         if (aggFK == null) {
@@ -269,8 +269,8 @@ class ExplicitRecognizer extends Recognizer {
                 continue;
             }
 
-            if (aggFK.getName().equals(aggColumn.getName())) {
-                makeForeignKey(factUsage, aggColumn, aggFK.getName());
+            if (aggFK.name().equals(aggColumn.getName())) {
+                makeForeignKey(factUsage, aggColumn, aggFK.name());
                 matchCount++;
             }
         }
@@ -313,7 +313,7 @@ class ExplicitRecognizer extends Recognizer {
                 if (tableDefLevelUniqueNameMap.containsKey(levelUniqueName)) {
                     ExplicitRules.TableDef.Level level =
                         tableDefLevelUniqueNameMap.get(levelUniqueName);
-                    if (aggTableColumnMap.containsKey(level.getColumn().getName())) {
+                    if (aggTableColumnMap.containsKey(level.getColumn().name())) {
                         levelMatches.add(
                             new Pair<>(
                                 rLevel, level));
@@ -339,17 +339,17 @@ class ExplicitRecognizer extends Recognizer {
                 ExplicitRules.TableDef.Level aggLevel = pair.right;
 
                 makeLevelColumnUsage(
-                    aggTableColumnMap.get(aggLevel.getColumn().getName()),
+                    aggTableColumnMap.get(aggLevel.getColumn().name()),
                     hierarchyUsage,
                     getColumnName(aggLevel.getRolapFieldName()),
-                    aggLevels.get(levelMatches.indexOf(pair)).getColumn().getName(),
+                    aggLevels.get(levelMatches.indexOf(pair)).getColumn().name(),
                     rolapLevel.getName(),
                     forceCollapse
                         ? true
                         : aggLevels.get(levelMatches.indexOf(pair))
                         .isCollapsed(),
                     rolapLevel,
-                    aggLevel.getOrdinalColumns().stream().filter(oc -> oc != null && aggTableColumnMap.containsKey(oc.getName())).map(oc -> getColumn(oc, aggTableColumnMap)).toList(),
+                    aggLevel.getOrdinalColumns().stream().filter(oc -> oc != null && aggTableColumnMap.containsKey(oc.name())).map(oc -> getColumn(oc, aggTableColumnMap)).toList(),
                     getColumn(aggLevel.getCaptionColumn(), aggTableColumnMap),
                     getProperties(aggLevel.getProperties(), aggTableColumnMap));
             }
@@ -359,19 +359,19 @@ class ExplicitRecognizer extends Recognizer {
     }
 
     private Column getColumn(
-    		org.eclipse.daanse.cwm.model.cwm.resource.relational.Column columnName, Map<String, Column> aggTableColumnMap)
+    		org.eclipse.daanse.olap.metadata.relational.ColumnDef columnName, Map<String, Column> aggTableColumnMap)
     {
         if (columnName == null) {
             return null;
         }
-        return aggTableColumnMap.get(columnName.getName());
+        return aggTableColumnMap.get(columnName.name());
     }
 
     private Map<String, Column> getProperties(
-        Map<String, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> properties, Map<String, Column> columnMap)
+        Map<String, org.eclipse.daanse.olap.metadata.relational.ColumnDef> properties, Map<String, Column> columnMap)
     {
         Map<String, Column> map = new HashMap<>();
-        for (Map.Entry<String, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> entry : properties.entrySet()) {
+        for (Map.Entry<String, org.eclipse.daanse.olap.metadata.relational.ColumnDef> entry : properties.entrySet()) {
             map.put(entry.getKey(), getColumn(entry.getValue(), columnMap));
         }
         return Collections.unmodifiableMap(map);
@@ -507,12 +507,12 @@ class ExplicitRecognizer extends Recognizer {
 	protected String getFactCountColumnName
             (final JdbcSchema.Table.Column.Usage aggUsage) {
         String measureName = aggUsage.getColumn().getName();
-        Map<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> measuresFactCount = tableDef.getMeasuresFactCount();
-        Optional<Map.Entry<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column, org.eclipse.daanse.cwm.model.cwm.resource.relational.Column>> op = measuresFactCount.entrySet()
-        		.stream().filter(e -> e.getKey().getName().equals(measureName)).findAny();
+        Map<org.eclipse.daanse.olap.metadata.relational.ColumnDef, org.eclipse.daanse.olap.metadata.relational.ColumnDef> measuresFactCount = tableDef.getMeasuresFactCount();
+        Optional<Map.Entry<org.eclipse.daanse.olap.metadata.relational.ColumnDef, org.eclipse.daanse.olap.metadata.relational.ColumnDef>> op = measuresFactCount.entrySet()
+        		.stream().filter(e -> e.getKey().name().equals(measureName)).findAny();
         String factCountColumnName;
-        if (op.isPresent() && !Util.isEmpty(op.get().getValue().getName())) {
-        	factCountColumnName = op.get().getValue().getName();
+        if (op.isPresent() && !Util.isEmpty(op.get().getValue().name())) {
+        	factCountColumnName = op.get().getValue().name();
         } else {
             factCountColumnName = getFactCountColumnName();
         }

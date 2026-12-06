@@ -300,9 +300,115 @@ public class HierarchyUsage {
         }
     }
 
+    /**
+     * A usage made from the description (StarBinder): what the mapping constructor reads off the cube's
+     * dimension connector it reads off {@code UsageJoin} and {@code HierarchyRows}; the hierarchy and its levels
+     * are the tree's, their key expressions already aliased for the cube's join path.
+     *
+     * @param fact            the cube's facts, described
+     * @param name            the name of the dimension as the cube uses it
+     * @param sourceDimension the name of the shared dimension used
+     * @param join            how the facts reach the dimension; {@code null} for a dimension over the fact rows
+     * @param rows            where the hierarchy's rows lie; {@code null} for the fact rows
+     * @param keyExpOf        a level's key expression, as this usage's relation aliases it
+     * @param sharedAliasOf   the shared relation's alias behind an alias of the cube's join path
+     */
+    public HierarchyUsage(
+        String cubeName,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource fact,
+        String name,
+        String sourceDimension,
+        Hierarchy hierarchy,
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource hierarchyRelation,
+        org.eclipse.daanse.olap.metadata.relational.UsageJoin join,
+        org.eclipse.daanse.olap.metadata.relational.HierarchyRows rows,
+        java.util.function.Function<Level, SqlExpression> keyExpOf,
+        java.util.function.UnaryOperator<String> sharedAliasOf)
+    {
+        this.fact = null;
+        this.name = name;
+        this.foreignKey = join == null ? null : join.foreignKey();
+        this.kind = Kind.SHARED;
+        this.hierarchyName = deriveHierarchyName(hierarchy.getName(), hierarchy.getDimension().getName());
+        int index = this.hierarchyName == null ? -1 : this.hierarchyName.indexOf('.');
+        if (this.hierarchyName == null || index == -1) {
+            this.fullName = this.name;
+            this.source = sourceDimension;
+        } else {
+            String hname = this.hierarchyName.substring(index + 1);
+            this.fullName = this.name + '.' + hname;
+            this.source = sourceDimension + '.' + hname;
+        }
+        this.level = join == null ? null : join.level();
+        this.usagePrefix = join == null ? null : join.usagePrefix();
+        // Three ways that a hierarchy can be joined to the fact table (init(cube, hierarchy, cubeDim)).
+        if (join != null && join.level() != null) {
+            // 1. an explicit 'level' attribute in a <DimensionUsage>
+            Level joinLevel = Util.lookupHierarchyLevel(hierarchy, join.level());
+            if (joinLevel == null) {
+                throw new OlapRuntimeException(MessageFormat.format(
+                    dimensionUsageHasUnknownLevel, hierarchy.getUniqueName(), cubeName, join.level()));
+            }
+            SqlExpression keyExp = keyExpOf.apply(joinLevel);
+            this.joinTable = findJoinTable(hierarchy, hierarchyRelation, sharedAliasOf.apply(getTableAlias(keyExp)));
+            this.joinExp = keyExp;
+        } else if (rows != null && rows.primaryKey() != null) {
+            // 2. a "primaryKey" attribute of <Hierarchy>, with "primaryKeyTable" where the hierarchy is a join
+            String pkTable = rows.primaryKeyTable() != null ? rows.primaryKeyTable()
+                    : rows.primaryKey() instanceof org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef physical
+                            && physical.table() != null ? physical.table().name() : null;
+            this.joinTable = findJoinTable(hierarchy, hierarchyRelation, pkTable);
+            this.joinExp = new org.eclipse.daanse.rolap.element.RolapColumn(
+                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(this.joinTable),
+                    rows.primaryKey().name());
+        } else {
+            // 3. neither: the join is to the key of the last level
+            Level joinLevel = hierarchy.getLevels().getLast();
+            SqlExpression keyExp = keyExpOf.apply(joinLevel);
+            this.joinTable = findJoinTable(hierarchy, hierarchyRelation, sharedAliasOf.apply(getTableAlias(keyExp)));
+            this.joinExp = keyExp;
+        }
+        // Unless this hierarchy is drawing from the fact table, we need a join expression and a foreign key.
+        final boolean inFactTable =
+                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(this.joinTable, fact);
+        if (!inFactTable) {
+            if (this.joinExp == null) {
+                throw new OlapRuntimeException(MessageFormat.format(
+                    mustSpecifyPrimaryKeyForHierarchy, hierarchy.getUniqueName(), cubeName));
+            }
+            if (foreignKey == null) {
+                throw new OlapRuntimeException(MessageFormat.format(
+                    mustSpecifyForeignKeyForHierarchy, hierarchy.getUniqueName(), cubeName));
+            }
+        }
+    }
+
+    /** The table of a hierarchy's relation a usage joins by (findJoinTable over the hierarchy's own relation). */
+    private static org.eclipse.daanse.olap.metadata.relational.RelationalSource findJoinTable(
+            Hierarchy hierarchy, org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
+            String tableName) {
+        if (tableName == null) {
+            // the port answers a snowflake with its join, where Mondrian asks for the primary key table
+            if (relation == null) {
+                throw new OlapRuntimeException(MessageFormat.format(
+                    mustSpecifyPrimaryKeyTableForHierarchy, hierarchy.getUniqueName()));
+            }
+            return relation;
+        }
+        org.eclipse.daanse.olap.metadata.relational.RelationalSource table = find(relation, tableName);
+        if (table == null) {
+            throw Util.newError(
+                new StringBuilder("no table '").append(tableName)
+                .append("' found in hierarchy ").append(hierarchy.getUniqueName()).toString());
+        }
+        return table;
+    }
+
     private String deriveHierarchyName(RolapHierarchy hierarchy) {
-        final String nameInner = hierarchy.getName();
-            final String dimensionName = hierarchy.getDimension().getName();
+        return deriveHierarchyName(hierarchy.getName(), hierarchy.getDimension().getName());
+    }
+
+    private static String deriveHierarchyName(String nameInner, String dimensionName) {
         if (nameInner == null
             || nameInner.equals("")
             || nameInner.equals(dimensionName))
@@ -311,8 +417,8 @@ public class HierarchyUsage {
         } else {
             return dimensionName + '.' + nameInner;
         }
-
     }
+
 
     protected Logger getLogger() {
         return LOGGER;
@@ -367,7 +473,7 @@ public class HierarchyUsage {
 
     @Override
 	public int hashCode() {
-        int h = fact.hashCode();
+        int h = Objects.hashCode(fact);
         h = Util.hash(h, hierarchyName);
         h = Util.hash(h, name);
         h = Util.hash(h, source);

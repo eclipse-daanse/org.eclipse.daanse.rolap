@@ -1121,9 +1121,10 @@ class SchemaTest {
         // FIXME: This should validate the schema, and fail.
         assertThatQuery(context.getConnectionWithDefaultRole(), "select from [Sales]")
             .returnsGrid("Axis #0:\n{}\n266,773");
-        // FIXME: Should give better error.
+        // the error names its cause, the missing table, in both trees; ROLAP's "while building member cache" and the
+        // bound tree's "while reading the members of a level" say where it happened, not what
         assertThatQuery(context.getConnectionWithDefaultRole(), "select [Yearly Income3].Children on 0 from [Sales]")
-            .throwsMessage("Internal error: while building member cache");
+            .throwsMessage("customer_not_found");
     }
 
     public static class TestHierarchyTableNotFoundModifierEmf implements CatalogMappingSupplier {
@@ -8316,6 +8317,11 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.MEASURE_STORE_SALES));
             vc.getDimensionConnectors().add((org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector) copier.get(
                 org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.CONNECTOR_CUSTOMER));
+            // the default measure is one the virtual cube takes in, as in Mondrian's original
+            // (<VirtualCubeMeasure cubeName="Sales" name="[Measures].[Store Sales]"/>); a cube without a stored
+            // measure does not load
+            vc.getReferencedMeasures().add((org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure) copier.get(
+                org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.MEASURE_STORE_SALES));
 
             catalog.getImportedElement().add(c);
             catalog.getImportedElement().add(vc);
@@ -15552,12 +15558,11 @@ class SchemaTest {
                 if (timeDimension != null) {
                     barDimensionConnector.setDimension(timeDimension);
                 }
-                // The COLUMN_TIME_ID_TIME static is not the same instance as the time_id column
-                // in the copied catalog, so copier.get(...) returns null. Take the foreign key from
-                // the copied Time hierarchy's primary key, which is the valid in-model time_id.
-                Column barForeignKey = (timeDimension != null && !timeDimension.getHierarchies().isEmpty())
-                    ? timeDimension.getHierarchies().get(0).getPrimaryKey()
-                    : null;
+                // the foreign key lies in the cube's fact table (store), as the model requires; the
+                // test asks for the usage's visibility only, never for data, so which store column does not matter.
+                // Mondrian's original named time_id, which store does not have; Mondrian did not check it.
+                Column barForeignKey = (Column) copier.get(
+                    org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_NUMBER_STORE);
                 barDimensionConnector.setForeignKey(barForeignKey);
                 barDimensionConnector.setVisible(value);
 

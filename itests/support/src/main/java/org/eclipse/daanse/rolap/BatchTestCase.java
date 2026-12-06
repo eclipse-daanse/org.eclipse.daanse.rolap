@@ -147,7 +147,7 @@ public class BatchTestCase{
         boolean negative)
     {
         final String cubeName = requests[0].getMeasure().getCubeName();
-        final RolapCube cube = getCube(connection, cubeName);
+        final Cube cube = getCube(connection, cubeName);
         final Dialect sqlDialect = requests[0].getMeasure().getStar().getDialect();
         DatabaseProduct d = DatabaseProduct.getDatabaseProduct(sqlDialect.name());
         if (d == DatabaseProduct.UNKNOWN) {
@@ -320,7 +320,7 @@ public class BatchTestCase{
                 }
                 final Query query = connection.parseQuery(mdxQuery);
                 if (clearCache) {
-                    clearCache(connection, (RolapCube)query.getCube());
+                    clearCache(connection, query.getCube());
                 }
                 final Result result = connection.execute(query);
 //                discard(result);
@@ -404,17 +404,15 @@ public class BatchTestCase{
         }
     }
 
-    private void clearCache(Connection connection,  RolapCube cube) {
+    private void clearCache(Connection connection, Cube cube) {
         // Clear the cache for the Sales cube, so the query runs as if
         // for the first time. (TODO: Cleaner way to do this.)
         final Cube salesCube =
                 connection.getCatalog().lookupCube("Sales").orElse(null);
         if (salesCube != null) {
-            RolapHierarchy hierarchy =
-                    (RolapHierarchy) salesCube.lookupHierarchy(
-                            new IdImpl.NameSegmentImpl("Store", Quoting.UNQUOTED),
-                            false);
-            if (hierarchy != null) {
+            // the ROLAP tree's member cache; the bound tree's loader is flushed by the cache control below
+            if (salesCube.lookupHierarchy(new IdImpl.NameSegmentImpl("Store", Quoting.UNQUOTED), false)
+                    instanceof RolapHierarchy hierarchy) {
                 CachingMemberReader memberReader =
                     (CachingMemberReader) hierarchy.getMemberReader();
                 MemberCacheImpl memberCache = memberReader.memberCache;
@@ -423,7 +421,7 @@ public class BatchTestCase{
             }
         }
         // Flush the cache, to ensure that the query gets executed.
-        cube.clearCachedAggregations(true);
+        org.eclipse.daanse.rolap.common.binding.Star.of(cube).clearWorkingStores();
 
         CacheControl cacheControl = connection.getCacheControl(null);
         final CacheControl.CellRegion measuresRegion =
@@ -492,8 +490,8 @@ public class BatchTestCase{
         return RolapStar.getStarMeasure(measure);
     }
 
-    protected RolapCube getCube(Connection connection, final String cube) {
-        return (RolapCube) connection.getCatalog().lookupCube(cube).orElseThrow();
+    protected Cube getCube(Connection connection, final String cube) {
+        return connection.getCatalog().lookupCube(cube).orElseThrow();
     }
 
     /**
@@ -555,11 +553,8 @@ public class BatchTestCase{
     }
 
     RolapNativeRegistry getRegistry(Connection connection) {
-        RolapCube cube =
-            (RolapCube) connection.getCatalog().lookupCube("Sales").orElseThrow();
-        RolapCatalogReader schemaReader =
-            (RolapCatalogReader) cube.getCatalogReader();
-        return schemaReader.getCatalog().getNativeRegistry();
+        // the catalog's native registry in either tree (StarCatalogBinding)
+        return org.eclipse.daanse.rolap.common.binding.Star.of(connection.getCatalog()).nativeRegistry();
     }
 
     /**

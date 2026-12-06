@@ -65,8 +65,6 @@ import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.element.MultiCardinalityDefaultMember;
 import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapHierarchy.LimitedRollupMember;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.eclipse.daanse.rolap.element.RolapVirtualCube;
 
 /**
@@ -233,8 +231,8 @@ public class SqlContextConstraint
             if (Star.isStored(member)) {
                 addMeasure(
                     (StoredMeasure) member, baseCubes, baseCubeList);
-            } else if (member instanceof RolapCalculatedMember) {
-                findMeasures(member.getExpression(), baseCubes, baseCubeList);
+            } else if (Star.formulaOf(member) != null) {
+                findMeasures(Star.formulaOf(member), baseCubes, baseCubeList);
             }
         }
 
@@ -274,8 +272,8 @@ public class SqlContextConstraint
             if (Star.isStored(member)) {
                 addMeasure(
                     (StoredMeasure) member, baseCubes, baseCubeList);
-            } else if (member instanceof RolapCalculatedMember) {
-                findMeasures(member.getExpression(), baseCubes, baseCubeList);
+            } else if (Star.formulaOf(member) != null) {
+                findMeasures(Star.formulaOf(member), baseCubes, baseCubeList);
             }
         } else if (exp instanceof ResolvedFunCallImpl funCall) {
             Expression [] args = funCall.getArgs();
@@ -331,7 +329,7 @@ public class SqlContextConstraint
         //For virtual cube we add all base cubes
         //associated with this virtual cube to the key
         if (Star.isVirtual(evaluator.getCube())) {
-            cacheKey.addAll(evaluator.getCube().getBaseCubes());
+            cacheKey.addAll(Star.of(evaluator.getCube()).baseCubes());
         }
     }
 
@@ -769,7 +767,9 @@ public class SqlContextConstraint
             }
             Member[] members = expanded.getMembersArray();
             if (members.length > 0 && !Star.isStored(members[0])) {
-                RolapStoredMeasure measure = (RolapStoredMeasure) cube.getMeasures().getFirst();
+                // the cube's first measure in either tree: the bound tree's RuntimeMeasure failed a cast to the ROLAP
+                // class here, the contribution bailed and the native read was refused as "not modellable"
+                Member measure = cube.getMeasures().getFirst();
                 List<Member> memberList = new ArrayList<>(Arrays.asList(members));
                 memberList.add(0, measure);
                 members = memberList.toArray(new Member[0]);
@@ -1033,7 +1033,9 @@ public class SqlContextConstraint
                 expanded.getDisjoinedTupleLists();
             Member[] members = expanded.getMembersArray();
             if (members.length > 0 && !Star.isStored(members[0])) {
-                RolapStoredMeasure measure = (RolapStoredMeasure) cube.getMeasures().getFirst();
+                // the cube's first measure in either tree: the bound tree's RuntimeMeasure failed a cast to the ROLAP
+                // class here, the contribution bailed and the native read was refused as "not modellable"
+                Member measure = cube.getMeasures().getFirst();
                 List<Member> memberList = new ArrayList<>(Arrays.asList(members));
                 memberList.add(0, measure);
                 members = memberList.toArray(new Member[0]);
@@ -1446,7 +1448,7 @@ public class SqlContextConstraint
         // members[0] is the Measure, so loop starts at 1
         for (int i = 1; i < members.length; i++) {
             if (!members[i].isAll()
-                || members[i] instanceof LimitedRollupMember
+                || members[i] instanceof org.eclipse.daanse.olap.api.element.LimitedMember
                 || members[i] instanceof MultiCardinalityDefaultMember)
             {
                 return true;

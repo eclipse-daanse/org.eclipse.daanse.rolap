@@ -123,6 +123,23 @@ public final class ParentChildQueries {
                 parentEqualsKey(Star.of(parentChildLevel).parentExp().orElse(null), Star.keyOf(member).key(), level, viewAware), viewAware);
     }
 
+    /**
+     * The children of several members of a parent-child level in one read: {@code WHERE parentExp IN (keys)},
+     * the parent column projected so that the rows can be told apart by parent. The loader asks for the
+     * children of every parent of one depth at once, so a hierarchy takes one read per depth, not one per
+     * member.
+     */
+    public static SelectStatement parentChildChildrenOfSql(Level level, List<Object> parentKeys, boolean viewAware) {
+        SqlExpression parentExp = Star.of(level).parentExp().orElse(null);
+        List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression> values = new java.util.ArrayList<>();
+        for (Object key : parentKeys) {
+            values.add(org.eclipse.daanse.sql.statement.api.Expressions.literal(key, Star.of(level).keyDatatype()));
+        }
+        org.eclipse.daanse.sql.statement.api.expression.Predicate where =
+                org.eclipse.daanse.sql.statement.api.Predicates.in(JoinPlanner.expressionFor(parentExp), values);
+        return pcLevelSelect(level, parentExp, where, viewAware, true);
+    }
+
     /** {@code (parentExp = key)} as a single-element AND so it renders parenthesised. */
     private static org.eclipse.daanse.sql.statement.api.expression.Predicate parentEqualsKey(
             SqlExpression parentExp, Object key, Level keyTypeLevel,
@@ -139,6 +156,12 @@ public final class ParentChildQueries {
     private static SelectStatement pcLevelSelect(Level level, SqlExpression parentExp,
             org.eclipse.daanse.sql.statement.api.expression.Predicate where,
             boolean viewAware) {
+        return pcLevelSelect(level, parentExp, where, viewAware, false);
+    }
+
+    private static SelectStatement pcLevelSelect(Level level, SqlExpression parentExp,
+            org.eclipse.daanse.sql.statement.api.expression.Predicate where,
+            boolean viewAware, boolean projectParent) {
         Hierarchy hierarchy = level.getHierarchy();
         java.util.Set<String> keyTables = new java.util.LinkedHashSet<>();
         TupleSqlMapper.addAlias(keyTables, parentExp);
@@ -165,6 +188,10 @@ public final class ParentChildQueries {
         SqlExpression keyExp = Star.of(level).keyExp();
         ProjectionRef keyRef = q.project(JoinPlanner.expressionFor(keyExp), Star.of(level).internalType());
         q.groupOn(keyRef);
+        if (projectParent) {
+            ProjectionRef parentRef = q.project(JoinPlanner.expressionFor(parentExp), Star.of(level).internalType());
+            q.groupOn(parentRef);
+        }
 
         List<? extends SqlExpression> ordinals = Star.of(level).ordinalExps();
         if (ordinals != null && !ordinals.isEmpty()) {

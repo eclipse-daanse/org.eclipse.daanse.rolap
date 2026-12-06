@@ -104,12 +104,14 @@ public final class CacheStatsReport {
             java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
         for (Object pooled : context.getCatalogCache().getCachedCatalogs()) {
-            RolapCatalog catalog = (RolapCatalog) pooled;
+            org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog = pooled instanceof RolapCatalog rolap ? rolap
+                    : ((org.eclipse.daanse.olap.runtime.RuntimeCatalog) pooled).family();
             // key by catalog KEY, not name: content-identical catalogs
             // under different connections are distinct pools and must not
             // silently sum into one bucket
-            catalog.getNativeRegistry().nativeCacheStats().forEach((name, stats) ->
+            catalog.nativeRegistry().nativeCacheStats().forEach((name, stats) ->
                 nativeStats.merge(catalog.getKey() + "/" + name, stats, CacheStats::plus));
+            // the member caches below are the ROLAP tree's; the binder's tree keeps its members in its loaders
             for (Cube cube : catalog.getCubes()) {
                 for (Hierarchy hierarchy : cube.getHierarchies()) {
                     if (hierarchy instanceof RolapCubeHierarchy cubeHierarchy) {

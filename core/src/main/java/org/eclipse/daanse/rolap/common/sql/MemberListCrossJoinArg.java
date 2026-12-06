@@ -165,9 +165,12 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
             } else {
                 hasNonCalcMembers = true;
             }
+            // the SQL family reads the model's level: the members of a bound parent-child hierarchy sit on a level
+            // per depth but read one column, so leaves of different depths make one argument
+            Level own = Star.modelLevel(m.getLevel());
             if (level == null) {
-                level = m.getLevel();
-            } else if (!Star.sameElement(level, m.getLevel())) {
+                level = own;
+            } else if (!Star.sameElement(level, own)) {
                 // Members should be on the same level.
                 return null;
             }
@@ -182,7 +185,8 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
         // level will be null for an empty CJ input that is pushed down
         // to the native evaluator.
         // This case is not treated as a non-native input.
-        if ((level != null) && (!Star.of(level).isSimple()
+        // a level without a star binding (the null member's level of the bound tree) has nothing to read natively
+        if ((level != null) && (Star.of(level) == null || !Star.of(level).isSimple()
             && !supportedParentChild(level, args)))
         {
             return null;

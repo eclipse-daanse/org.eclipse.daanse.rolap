@@ -118,16 +118,60 @@ public class RolapResult extends ResultImpl {
     protected void beforeExecute( Cube cube ) {
         // only has an effect if caching has been disabled
         Star.of( cube ).clearCachedAggregations();
+        // a formatter class a calculated measure of the query names fails the query before any cell
+        makeQueryMeasureFormatters();
+        // and one a calculated measure of the cube names: ROLAP fails when it makes the member
+        // (RolapCalculatedMeasure.setProperty); the bound tree makes it here, for the cube asked
+        for ( Member measure : cube.getMeasures() ) {
+            if ( measure.isCalculated() && !( measure instanceof RolapMeasure ) ) {
+                formatterFor( measure );
+            }
+        }
+    }
+
+    /** The formatters the placeholders of the bound tree's compound slicers carry (the shared placeholder has none). */
+    // made on first use and declared without an initializer: the constructor of ResultImpl runs the query before
+    // the fields of this class are initialized
+    private java.util.Map<Member, FormatStringCellFormatter> placeholderFormatters;
+
+    private synchronized java.util.Map<Member, FormatStringCellFormatter> placeholderFormatters() {
+        if ( placeholderFormatters == null ) {
+            placeholderFormatters = java.util.Collections.synchronizedMap( new java.util.IdentityHashMap<>() );
+        }
+        return placeholderFormatters;
     }
 
     @Override
     protected Hierarchy measuresHierarchy( Cube cube ) {
-        return ( (RolapCube) cube ).getMeasuresHierarchy();
+        // a cube of the bound tree finds its measures hierarchy among its hierarchies
+        return cube instanceof RolapCube rolapCube ? rolapCube.getMeasuresHierarchy() : super.measuresHierarchy( cube );
     }
 
     @Override
     protected FormatStringCellFormatter formatterFor( Member measure ) {
-        return measure instanceof RolapMeasure rolapMeasure ? rolapMeasure.getFormatter() : null;
+        if ( measure instanceof RolapMeasure rolapMeasure ) {
+            return rolapMeasure.getFormatter();
+        }
+        // a measure of the bound tree carries its own, and so does the placeholder of a slicer over it
+        if ( measure instanceof org.eclipse.daanse.olap.runtime.RuntimeMeasure providerMeasure
+            && providerMeasure.formatter() != null ) {
+            return providerMeasure.formatter();
+        }
+        FormatStringCellFormatter placeholder = measure == null ? null : placeholderFormatters().get( measure );
+        if ( placeholder != null ) {
+            return placeholder;
+        }
+        // a calculated measure of the bound tree naming a formatter class (CELL_FORMATTER), as the provider's
+        // result reads it
+        return calculatedMeasureFormatter( measure );
+    }
+
+    @Override
+    protected FormatStringCellFormatter cellFormatterNamed( Member measure, String className ) {
+        org.eclipse.daanse.olap.api.formatter.CellFormatter made = org.eclipse.daanse.olap.format.FormatterFactory
+            .instance().createCellFormatter( new org.eclipse.daanse.olap.format.FormatterCreateContext.Builder(
+                measure.getUniqueName() ).formatterAttr( className ).build() );
+        return made == null ? null : new org.eclipse.daanse.olap.cellformatter.UserDefinedCellFormatter( made );
     }
 
     @Override
@@ -141,14 +185,27 @@ public class RolapResult extends ResultImpl {
 
     @Override
     protected Member limitedRollupMember( Member source, Expression exp, HierarchyAccess access ) {
+        if ( source instanceof org.eclipse.daanse.olap.runtime.RuntimeMember member ) {
+            // the bound tree: the runtime's rollup member over the subselect's members, as the provider makes it
+            return source instanceof org.eclipse.daanse.olap.runtime.RuntimeLimitedMember ? source
+                : new org.eclipse.daanse.olap.runtime.RuntimeSubcubeRollupMember( member, exp, access );
+        }
         return new RolapHierarchy.LimitedRollupMember( (RolapCubeMember) source, exp, access );
     }
 
     @Override
     protected Member compoundSlicerPlaceholder( Member member, Calc calc, FormatStringCellFormatter formatter, TupleList tuples,
             int solveOrder ) {
+        if ( !( member.getHierarchy().getNullMember() instanceof RolapMember nullMember ) ) {
+            // the bound tree's members: the shared placeholder, with the formatter of the measure it stands for
+            Member placeholder = super.compoundSlicerPlaceholder( member, calc, formatter, tuples, solveOrder );
+            if ( formatter != null ) {
+                placeholderFormatters().put( placeholder, formatter );
+            }
+            return placeholder;
+        }
         CompoundSlicerRolapMember placeholder = new CompoundSlicerRolapMember(
-                (RolapMember) member.getHierarchy().getNullMember(), calc, formatter, tuples, solveOrder );
+                nullMember, calc, formatter, tuples, solveOrder );
         placeholder.setProperty( StandardProperty.FORMAT_STRING.getName(),
                 member.getPropertyValue( StandardProperty.FORMAT_STRING.getName() ) );
         placeholder.setProperty( StandardProperty.FORMAT_EXP_PARSED.getName(),
@@ -156,16 +213,8 @@ public class RolapResult extends ResultImpl {
         return placeholder;
     }
 
-    @Override
-    public RolapCube getCube() {
-        return (RolapCube) super.getCube();
-    }
-
-    @Override
-    public RolapMember[] getCellMembers( int[] pos ) {
-        final Member[] members = super.getCellMembers( pos );
-        return Arrays.copyOf( members, members.length, RolapMember[].class );
-    }
+    // getCellMembers answers the api members of whichever tree runs (ResultImpl): a copy into RolapMember[] failed
+    // every cell of the bound tree (ArrayStoreException)
 
     /**
      * The result root with the relational answers: the scenario member and

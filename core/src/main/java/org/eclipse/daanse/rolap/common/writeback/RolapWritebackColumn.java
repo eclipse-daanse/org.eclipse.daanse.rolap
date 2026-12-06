@@ -40,6 +40,15 @@ public abstract class RolapWritebackColumn{
         this.column.setType(DataTypeJdbc.fromValue(column.getType().getName()));
     }
 
+    /** A column as the description has it: its name and the type the database declares for it. */
+    protected RolapWritebackColumn(org.eclipse.daanse.olap.metadata.relational.ColumnDef column) {
+        this.column = new DatabaseColumnImpl();
+        this.column.setName(column.name());
+        this.column.setType(DataTypeJdbc.fromValue(
+                column instanceof org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef physical
+                        ? physical.sqlType().orElse(null) : null));
+    }
+
     public DatabaseColumn getColumn() {
         return column;
     }

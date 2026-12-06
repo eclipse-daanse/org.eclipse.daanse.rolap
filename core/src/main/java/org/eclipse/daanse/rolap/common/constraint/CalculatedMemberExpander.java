@@ -47,8 +47,7 @@ import org.eclipse.daanse.olap.function.def.aggregate.AggregateFunDef;
 import org.eclipse.daanse.olap.function.def.parentheses.ParenthesesFunDef;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.rolap.element.CompoundSlicerRolapMember;
-import org.eclipse.daanse.rolap.element.RolapMemberBase;
+import org.eclipse.daanse.olap.evaluator.CompoundSlicerMember;
 import org.eclipse.daanse.rolap.common.util.FilteredIterableList;
 
 /**
@@ -87,7 +86,10 @@ public class CalculatedMemberExpander {
       TupleConstraintStruct expandedSet ) {
     if ( member.isCalculated() && isSupportedCalculatedMember( member ) ) {
       expandExpressions( member, null, evaluator, expandedSet );
-    } else if ( member instanceof CompoundSlicerRolapMember ) {
+    } else if ( member instanceof CompoundSlicerMember ) {
+      // the placeholder of a compound slicer in either tree: ROLAP's CompoundSlicerRolapMember or the shared
+      // CompoundSlicerMemberImpl of the bound tree (ResultImpl.compoundSlicerPlaceholder); missed, it counted as a
+      // calculated member, was dropped, and a native read lost the whole slicer restriction
       if ( !disjointSlicerTuples ) {
         expandedSet.addMember( replaceCompoundSlicerPlaceholder( member, (RolapEvaluator) evaluator ) );
       }
@@ -208,15 +210,14 @@ public class CalculatedMemberExpander {
    * @return Unique ordinal cube members
    */
   protected static List<Member> getUniqueOrdinalMembers( List<Member> members ) {
-    ArrayList<Integer> currentOrdinals = new ArrayList<>();
+    // one member per hierarchy of the cube; the hierarchy's unique name tells them apart in either tree (the
+    // ROLAP ordinal, RolapMemberBase.getHierarchyOrdinal, is the hierarchy's place in the cube)
+    java.util.Set<String> currentHierarchies = new java.util.HashSet<>();
     ArrayList<Member> uniqueMembers = new ArrayList<>();
 
     for ( Member member : members ) {
-      final RolapMemberBase m = (RolapMemberBase) member;
-      int ordinal = m.getHierarchyOrdinal();
-      if ( !currentOrdinals.contains( ordinal ) ) {
+      if ( currentHierarchies.add( member.getHierarchy().getUniqueName() ) ) {
         uniqueMembers.add( member );
-        currentOrdinals.add( ordinal );
       }
     }
 
@@ -236,7 +237,7 @@ public class CalculatedMemberExpander {
       for ( Member member : members ) {
         Hierarchy hierarchy = member.getHierarchy();
         if ( !mapOfSlicerMembers.containsKey( hierarchy ) || mapOfSlicerMembers.get( hierarchy ).size() < 2
-            || member instanceof CompoundSlicerRolapMember ) {
+            || member instanceof CompoundSlicerMember ) {
           listOfMembers.add( member );
         } else {
           listOfMembers.addAll( mapOfSlicerMembers.get( hierarchy ) );

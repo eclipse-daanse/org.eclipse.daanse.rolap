@@ -26,6 +26,8 @@
 
 package org.eclipse.daanse.rolap.common;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
+
 import org.eclipse.daanse.olap.cache.CachePolicy;
 import org.eclipse.daanse.olap.api.execution.Statement;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.genericSql;
@@ -91,7 +93,6 @@ import org.eclipse.daanse.rolap.element.RolapCubeMember;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapMemberBase;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 
 /**
  * Implementation of the {@link CacheControl} API.
@@ -170,8 +171,8 @@ public class CacheControlImpl implements CacheControl {
             upperInclusive = false;
         }
         return new MemberRangeCellRegion(
-            (RolapMember) lowerMember, lowerInclusive,
-            (RolapMember) upperMember, upperInclusive,
+            lowerMember, lowerInclusive,
+            upperMember, upperInclusive,
             descendants);
     }
 
@@ -335,7 +336,7 @@ public class CacheControlImpl implements CacheControl {
         // list into the cleared cache - accepted, same as the loader's
         // rollup-overwrite window.
         if (connection instanceof AbstractRolapConnection rolapConnection) {
-            rolapConnection.getCatalog().getNativeRegistry().flushNativeSetCaches();
+            rolapConnection.sqlCatalog().nativeRegistry().flushNativeSetCaches();
         }
     }
 
@@ -365,7 +366,7 @@ public class CacheControlImpl implements CacheControl {
             break;
         }
         if (!containsMeasures(cellRegion)) {
-            for (RolapCube cube : ((AbstractRolapConnection)connection).getCatalog().getCubeList()) {
+            for (Cube cube : ((AbstractRolapConnection)connection).getCatalog().getCubes()) {
                 flushWithDeadline(
                     createCrossjoinRegion(
                         createMeasuresRegion(cube),
@@ -406,7 +407,7 @@ public class CacheControlImpl implements CacheControl {
         if (connection != null
             && connection.getCatalog() != null)
         {
-            ((AbstractRolapConnection)connection).getCatalog().finalCleanUp();
+            ((AbstractRolapConnection)connection).sqlCatalog().finalCleanUp();
         }
     }
 
@@ -594,13 +595,13 @@ public class CacheControlImpl implements CacheControl {
                                 break;
                             }
                             final String ccName =
-                                genericSql(((RolapLevel) member.getLevel()).getKeyExp());
+                                genericSql(Star.of(member.getLevel()).keyExp());
                             if (!levels.containsKey(ccName)) {
                                 levels.put(
                                     ccName, new HashSet<>());
                             }
                                 levels.get(ccName).add(
-                                    (Comparable)((RolapMember)member).getKey());
+                                    (Comparable) Star.keyOf(member).key());
                             member = member.getParentMember();
                         }
                     }
@@ -638,7 +639,7 @@ public class CacheControlImpl implements CacheControl {
                     // into an actual list of values for ConstrainedColumn
                     list.add(
                         new SegmentColumn(
-                            genericSql(region.level.getKeyExp()),
+                            genericSql(Star.of(region.level).keyExp()),
                             -1,
                             null));
                 }
@@ -669,9 +670,10 @@ public class CacheControlImpl implements CacheControl {
         List<RolapStar> starList = new ArrayList<>();
         final List<Member> measuresList = findMeasures(region);
         for (Member measure : measuresList) {
-            if (measure instanceof RolapStoredMeasure storedMeasure) {
-                final RolapStar.Measure starMeasure =
-                    (RolapStar.Measure) storedMeasure.getStarMeasure();
+            // a stored measure of either tree: asked for ROLAP's RolapStoredMeasure only, a region of the bound tree
+            // named no star, and a flush of its cells reached no segment at all
+            if (Star.isStored(measure) && Star.of(measure).starMeasure() != null) {
+                final RolapStar.Measure starMeasure = Star.of(measure).starMeasure();
                 if (!starList.contains(starMeasure.getStar())) {
                     starList.add(starMeasure.getStar());
                 }
@@ -770,7 +772,7 @@ public class CacheControlImpl implements CacheControl {
             // STUB: flush the set: another visitor
 
             // native tuple lists of the flushed hierarchies are stale now
-            ((AbstractRolapConnection) connection).getCatalog().getNativeRegistry()
+            ((AbstractRolapConnection) connection).sqlCatalog().nativeRegistry()
                 .flushNativeSetCaches();
         }
         // finally, flush cells now invalid - OUTSIDE the member lock: the
@@ -1050,7 +1052,7 @@ public class CacheControlImpl implements CacheControl {
                 ((MemberEditCommandPlus) cmd).commit();
                 // tuple flush LAST (bump/mutate first, clear last) - the
                 // order the publisher's flush-epoch validation relies on
-                ((AbstractRolapConnection) connection).getCatalog().getNativeRegistry()
+                ((AbstractRolapConnection) connection).sqlCatalog().nativeRegistry()
                     .flushNativeSetCaches();
             });
         }
@@ -1078,17 +1080,18 @@ public class CacheControlImpl implements CacheControl {
      * Cell region formed a range of members between a lower and upper bound.
      */
     public static class MemberRangeCellRegion implements CellRegionShape {
-        private final RolapMember lowerMember;
+        // members and level of either tree: the region reads only the level's key column (Star.of(level).keyExp())
+        private final Member lowerMember;
         private final boolean lowerInclusive;
-        private final RolapMember upperMember;
+        private final Member upperMember;
         private final boolean upperInclusive;
         private final boolean descendants;
-        private final RolapLevel level;
+        private final Level level;
 
         MemberRangeCellRegion(
-            RolapMember lowerMember,
+            Member lowerMember,
             boolean lowerInclusive,
-            RolapMember upperMember,
+            Member upperMember,
             boolean upperInclusive,
             boolean descendants)
         {
@@ -1114,7 +1117,7 @@ public class CacheControlImpl implements CacheControl {
             return Collections.singletonList(level.getDimension());
         }
 
-        public RolapLevel getLevel() {
+        public Level getLevel() {
             return level;
         }
 
@@ -1172,7 +1175,7 @@ public class CacheControlImpl implements CacheControl {
             return lowerInclusive;
         }
 
-        public RolapMember getLowerBound() {
+        public Member getLowerBound() {
             return lowerMember;
         }
 
@@ -1180,7 +1183,7 @@ public class CacheControlImpl implements CacheControl {
             return upperInclusive;
         }
 
-        public RolapMember getUpperBound() {
+        public Member getUpperBound() {
             return upperMember;
         }
     }
@@ -2072,8 +2075,9 @@ public class CacheControlImpl implements CacheControl {
         // cache. Member equality is shared/cube-agnostic, so the stripped
         // key hits the wrapper entries too.
         final Hierarchy sharedHierarchy = stripped.getHierarchy();
-        for (RolapCube cube
-                : ((AbstractRolapConnection) connection).getCatalog().getCubeList()) {
+        // the member caches of the ROLAP tree; the tree the binder builds keeps no such caches
+        for (Cube cube
+                : ((AbstractRolapConnection) connection).getCatalog().getCubes()) {
             for (Hierarchy hierarchy : cube.getHierarchies()) {
                 if (hierarchy instanceof RolapCubeHierarchy cubeHierarchy
                         && cubeHierarchy.getRolapHierarchy().equals(sharedHierarchy)

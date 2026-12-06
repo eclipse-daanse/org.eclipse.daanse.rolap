@@ -50,7 +50,6 @@ import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.api.result.Scenario;
 import org.eclipse.daanse.olap.cellformatter.TraditionalTextCellFormatter;
 import org.eclipse.daanse.rolap.common.writeback.ScenarioImpl;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -278,7 +277,7 @@ class ScenarioTest {
         final Scenario scenario = connection.getScenario();
         // createScenario() does not register with the catalog; the
         // [Scenario].[{id}] member exists only after an explicit register
-        ((ScenarioImpl) scenario).register((RolapCatalog) connection.getCatalog());
+        ((ScenarioImpl) scenario).register(connection.getCatalog());
         String id = scenario.getId();
         final Statement pstmt = connection.createStatement();
         CellSet cellSet = pstmt.executeQuery(
@@ -375,7 +374,7 @@ class ScenarioTest {
         // Create a new scenario, and show that the scenario in the slicer
         // overrides.
         final Scenario scenario2 = connection.createScenario();
-        ((ScenarioImpl) scenario2).register((RolapCatalog) connection.getCatalog());
+        ((ScenarioImpl) scenario2).register(connection.getCatalog());
         final String id2 = scenario2.getId();
 
         // Connection has scenario1,
@@ -468,7 +467,7 @@ class ScenarioTest {
         connection.setScenario(connection.createScenario());
         final Scenario scenario = connection.createScenario();
         connection.setScenario(scenario);
-        ((ScenarioImpl) scenario).register((RolapCatalog) connection.getCatalog());
+        ((ScenarioImpl) scenario).register(connection.getCatalog());
         final String id = scenario.getId();
         final String scenarioUniqueName = "[Scenario].[Scenario].[" + id + "]";
         final Statement pstmt = connection.createStatement();
