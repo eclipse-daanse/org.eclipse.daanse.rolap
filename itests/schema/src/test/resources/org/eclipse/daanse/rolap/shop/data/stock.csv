@@ -1,0 +1,17 @@
+code,city,units
+VARCHAR(30),VARCHAR(30),INTEGER
+R-100,Berlin,7
+R-100,Jena,7
+R-100,Lyon,7
+R-200,Berlin,7
+R-200,Jena,7
+R-200,Lyon,7
+G-300,Berlin,7
+G-300,Jena,7
+G-300,Lyon,7
+P-10,Berlin,7
+P-10,Jena,7
+P-10,Lyon,7
+L-20,Berlin,7
+L-20,Jena,7
+L-20,Lyon,7

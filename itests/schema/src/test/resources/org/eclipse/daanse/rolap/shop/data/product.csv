@@ -1,0 +1,7 @@
+code,category,subcategory
+VARCHAR(30),VARCHAR(30),VARCHAR(30)
+R-100,Bikes,Road
+R-200,Bikes,Road
+G-300,Bikes,Gravel
+P-10,Tools,Pumps
+L-20,Tools,Locks

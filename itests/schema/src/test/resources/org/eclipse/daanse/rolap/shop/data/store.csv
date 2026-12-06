@@ -1,0 +1,5 @@
+city,country,store_format
+VARCHAR(30),VARCHAR(30),VARCHAR(30)
+Berlin,Germany,Market
+Jena,Germany,Kiosk
+Lyon,France,Market

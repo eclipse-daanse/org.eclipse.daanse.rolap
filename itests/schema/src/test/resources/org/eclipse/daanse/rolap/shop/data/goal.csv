@@ -1,0 +1,8 @@
+ordered_year,city,goal
+VARCHAR(30),VARCHAR(30),INTEGER
+2024,Berlin,1000
+2024,Jena,1000
+2024,Lyon,1000
+2025,Berlin,1000
+2025,Jena,1000
+2025,Lyon,1000

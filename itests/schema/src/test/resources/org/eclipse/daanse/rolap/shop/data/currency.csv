@@ -1,0 +1,4 @@
+currency_code
+VARCHAR(30)
+EUR
+CHF
