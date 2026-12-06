@@ -1188,7 +1188,7 @@ public class AggStar {
         FactTable(final JdbcSchema.Table aggTable) {
             this(
                 aggTable.getName(),
-                AggStar.this.star.getCatalog().describe(aggTable.table),
+                aggTable.table,
                 aggTable.getTotalColumnSize(),
                 aggTable.getNumberOfRows());
         }

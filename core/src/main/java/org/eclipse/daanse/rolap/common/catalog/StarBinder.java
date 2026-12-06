@@ -80,9 +80,6 @@ import org.slf4j.LoggerFactory;
  * bound tree from the relational half of the description. Every element gets its {@code Star*Binding} in
  * {@code family()}; the columns are made in the order the ROLAP tree makes them, so the bit positions of a
  * star are the same whichever tree built it, and so are the segments cached under them.
- *
- * <p>Not yet built from the description: the closure of a parent-child level, the writeback table, the
- * aggregation rules (read off the mapping cube) and aggregators beyond the standard ones.
  */
 final class StarBinder {
 
@@ -90,7 +87,6 @@ final class StarBinder {
 
     private final SqlCatalogBinding family;
     private final RuntimeCatalog catalog;
-    private final org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping;
     // the first level bound for a level of the description: what the ROLAP tree knows as the shared level, the
     // identity the member source caches rows by
     private final Map<LevelDef, Level> sharedLevels = new IdentityHashMap<>();
@@ -102,11 +98,9 @@ final class StarBinder {
     private final Map<LevelDef, Map<Object, RolapSqlExpression>> expressions = new IdentityHashMap<>();
     private LevelDef expressionsOf;
 
-    StarBinder(SqlCatalogBinding family, RuntimeCatalog catalog,
-            org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping) {
+    StarBinder(SqlCatalogBinding family, RuntimeCatalog catalog) {
         this.family = family;
         this.catalog = catalog;
-        this.mapping = mapping;
     }
 
     void bind() {

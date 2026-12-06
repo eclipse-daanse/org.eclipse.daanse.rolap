@@ -80,6 +80,9 @@ public interface SqlCatalog extends StarCatalogBinding {
     org.eclipse.daanse.olap.metadata.relational.ColumnDef describeColumn(
             org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column);
 
+    /** The database schemas of the catalog as its description has them: the tables the aggregates are found among. */
+    java.util.List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef> describedSchemas();
+
     void finalCleanUp();
 
     void finalCleanUpKeepingSegments();

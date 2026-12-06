@@ -270,7 +270,7 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 		context.removeConnection(internalConnection);
 		context.removeStatement(internalConnection.getInternalStatement());
 
-		this.aggTableManager = new AggTableManager(this, context);
+		this.aggTableManager = new AggTableManager(this, context, this::describedSchemas);
 		this.nativeRegistry = new RolapNativeRegistry(context.getConfig(),
 				context.getConfig().nativeTupleCacheMaxTuples());
 
@@ -977,6 +977,18 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 			org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube) {
 		synchronized (relational) {
 			return relational.facts(cube, RolapDimension::getDimensionName);
+		}
+	}
+
+	/**
+	 * The database schemas of the mapping as described: the tables the aggregates are found among, with the
+	 * identities the described relations of this catalog share.
+	 */
+	@Override
+	public java.util.List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef> describedSchemas() {
+		synchronized (relational) {
+			return Packages.available(mappingCatalog, org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema.class)
+					.stream().map(relational::schema).toList();
 		}
 	}
 

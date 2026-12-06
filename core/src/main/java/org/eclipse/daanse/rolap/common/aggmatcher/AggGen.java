@@ -41,7 +41,6 @@ import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
-import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
@@ -185,8 +184,8 @@ public class AggGen {
      * create lost create and insert commands.
      */
     private void init() {
-    org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema dbschema=	org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages.available(((RolapContext) star.getContext()).getCatalogMapping(), org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema.class).getFirst();
-        JdbcSchema db =   new JdbcSchema(dbschema);
+        // the first database schema of the catalog, as its description has it
+        JdbcSchema db = new JdbcSchema(star.getCatalog().describedSchemas().getFirst());
 
         JdbcSchema.Table factTable = getTable(db, getFactTableName());
         if (factTable == null) {

@@ -105,6 +105,13 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     private volatile org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cachedCatalogMapping;
 
+    // a catalog described without a mapping, and the identity it stands for in the pool when its source names none
+    private org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier catalogDescriptionSupplier;
+
+    private byte[] supplierInstanceIdentity;
+
+    private volatile org.eclipse.daanse.olap.metadata.model.CatalogDef cachedCatalogDescription;
+
     private volatile byte[] cachedContentIdentitySha256;
 
     private ExpressionCompilerFactory expressionCompilerFactory;
@@ -270,6 +277,44 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
         }
     }
 
+    /**
+     * Serves a catalog description instead of a mapping: the catalog is bound from it by the tree the common binder
+     * builds. A description whose source names no identity ({@link
+     * org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier#contentSha256()}) is a catalog of its own.
+     */
+    protected void setCatalogDescriptionSupplier(
+            org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier catalogDescriptionSupplier) {
+        this.catalogDescriptionSupplier = catalogDescriptionSupplier;
+        this.supplierInstanceIdentity = java.util.UUID.randomUUID().toString()
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        this.cachedCatalogDescription = null;
+        this.cachedContentIdentitySha256 = null;
+    }
+
+    protected void unsetCatalogDescriptionSupplier(
+            org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier catalogDescriptionSupplier) {
+        if (this.catalogDescriptionSupplier == catalogDescriptionSupplier) {
+            this.catalogDescriptionSupplier = null;
+            this.cachedCatalogDescription = null;
+            this.cachedContentIdentitySha256 = null;
+        }
+    }
+
+    @Override
+    public Optional<org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier> getCatalogDescriptionSupplier() {
+        return catalogMappingSupplier == null ? Optional.ofNullable(catalogDescriptionSupplier) : Optional.empty();
+    }
+
+    /** The description the context serves without a mapping, built once. */
+    private org.eclipse.daanse.olap.metadata.model.CatalogDef catalogDescription() {
+        org.eclipse.daanse.olap.metadata.model.CatalogDef description = cachedCatalogDescription;
+        if (description == null) {
+            description = catalogDescriptionSupplier.get();
+            cachedCatalogDescription = description;
+        }
+        return description;
+    }
+
     @Reference(name = BASIC_CONTEXT_REF_NAME_EXPRESSION_COMPILER_FACTORY)
     protected void setExpressionCompilerFactory(ExpressionCompilerFactory expressionCompilerFactory) {
         this.expressionCompilerFactory = expressionCompilerFactory;
@@ -430,17 +475,23 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     @Override
     public String getName() {
-        return getCatalogMapping().getName();
+        org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping = getCatalogMapping();
+        return mapping != null ? mapping.getName() : catalogDescription().name();
     }
 
     @Override
     public Optional<String> getDescription() {
-        return Optional.ofNullable(Descriptions.localizedBody(getCatalogMapping(), CwmHelper.TYPE_DOCUMENTATION, null).orElse(null));
+        org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping = getCatalogMapping();
+        if (mapping == null) {
+            org.eclipse.daanse.olap.metadata.model.LocalizedText text = catalogDescription().info().description();
+            return Optional.ofNullable(text == null ? null : text.text());
+        }
+        return Optional.ofNullable(Descriptions.localizedBody(mapping, CwmHelper.TYPE_DOCUMENTATION, null).orElse(null));
     }
 
     @Override
     public org.eclipse.daanse.rolap.mapping.model.catalog.Catalog getCatalogMapping() {
-        if (cachedCatalogMapping == null) {
+        if (cachedCatalogMapping == null && catalogMappingSupplier != null) {
             cachedCatalogMapping = catalogMappingSupplier.get();
         }
         return cachedCatalogMapping;
@@ -456,7 +507,11 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
                 if (identity == null) {
                     try (Connection connection = getDataSource().getConnection()) {
                         DatabaseMetaData metaData = connection.getMetaData();
-                        identity = ContentIdentity.sha256(catalogMappingSupplier.sha256(),
+                        // the identity of the mapping, or of the description's source; a description without one is
+                        // a catalog of its own
+                        byte[] source = catalogMappingSupplier != null ? catalogMappingSupplier.sha256()
+                                : catalogDescriptionSupplier.contentSha256().orElse(supplierInstanceIdentity);
+                        identity = ContentIdentity.sha256(source,
                                 metaData.getURL(), metaData.getUserName(), connection.getCatalog(),
                                 schemaOf(connection));
                         cachedContentIdentitySha256 = identity;
@@ -522,6 +577,9 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
     	org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping = getCatalogMapping();
         if (catalogMapping != null) {
             return Packages.available(catalogMapping, AccessRole.class).stream().map(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole::getName).toList();
+        }
+        if (catalogDescriptionSupplier != null) {
+            return catalogDescription().roles().stream().map(org.eclipse.daanse.olap.metadata.model.RoleDef::name).toList();
         }
         return List.of();// may take from mapping
     }
