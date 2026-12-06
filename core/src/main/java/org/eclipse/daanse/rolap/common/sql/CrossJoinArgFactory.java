@@ -464,9 +464,8 @@ public class CrossJoinArgFactory {
             return false;
         }
         Member member = ((MemberExpression) arg).getMember();
-        if (member instanceof RolapCalculatedMember rolapCalculatedMember) {
-            Expression calcExp =
-                rolapCalculatedMember.getFormula().getExpression();
+        if (Star.formulaOf(member) != null) {
+            Expression calcExp = Star.formulaOf(member);
             return (calcExp instanceof ResolvedFunCallImpl resolvedFunCall
                 && resolvedFunCall.getFunDef()
                 instanceof TupleFunDef)
@@ -507,10 +506,8 @@ public class CrossJoinArgFactory {
     private Expression[] getCalculatedTupleArgs(Expression arg) {
         if (arg instanceof MemberExpression memberExpr) {
             Member member = memberExpr.getMember();
-            if (member instanceof RolapCalculatedMember rolapCalculatedMember) {
-                Expression formulaExp =
-                    rolapCalculatedMember
-                        .getFormula().getExpression();
+            if (Star.formulaOf(member) != null) {
+                Expression formulaExp = Star.formulaOf(member);
                 if (formulaExp instanceof ResolvedFunCallImpl resolvedFunCall) {
                     return resolvedFunCall.getArgs();
                 }

@@ -43,6 +43,8 @@ class DialectConfinementInvariantTest {
         "common/result/RolapCell.java",                   // JDBC resultset-concurrency probe at execution
         "common/sqlbuild/CommentedSqlLog.java",           // diagnostic renderer copy
         "common/writeback/BatchInsertEmitter.java",       // InsertStatement render seam
+        "common/writeback/WritebackFactView.java",        // writeback fact view render seam (both trees)
+        "common/binding/WritebackSupport.java",           // the dialect a writeback view of the bound tree renders in
         "core/internal/BasicContext.java",                // dialect creation (DialectFactory)
         // --- the narrow-view adapter itself (permanent) ---
         "common/sqlbuild/QueryBuildContext.java",

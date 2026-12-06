@@ -13,6 +13,8 @@
  */
 package org.eclipse.daanse.rolap.common.source;
 
+import org.eclipse.daanse.olap.common.Util;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -65,7 +67,7 @@ import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 public final class StarMemberSource implements MemberSource {
 
     private final Context<?> context;
-    private final Catalog catalog;
+    private final java.util.function.Supplier<Catalog> catalog;
     // keyed by identity: two levels of different hierarchies can be equal by class and unique name (RolapLevel
     // equals), e.g. the Time of HR and the Time of Sales, and must not share rows
     private final Map<Level, List<PlacedMember>> levelRows =
@@ -97,6 +99,11 @@ public final class StarMemberSource implements MemberSource {
     }
 
     public StarMemberSource(Context<?> context, Catalog catalog) {
+        this(context, () -> catalog);
+    }
+
+    /** A source over a catalog that is still being bound: the binder's tree asks it once it stands. */
+    public StarMemberSource(Context<?> context, java.util.function.Supplier<Catalog> catalog) {
         this.context = context;
         this.catalog = catalog;
     }
@@ -104,7 +111,7 @@ public final class StarMemberSource implements MemberSource {
     @Override
     public List<MemberSpec> roots(HierarchyRef hierarchy, ContextHint hint, QueryContext queryContext) {
         Hierarchy h = hierarchy(hierarchy);
-        Level first = h.getLevels().stream().filter(l -> !l.isAll()).findFirst().orElse(null);
+        Level first = Star.modelLevels(h).stream().filter(l -> !l.isAll()).findFirst().orElse(null);
         if (first == null) {
             return List.of();
         }
@@ -124,8 +131,13 @@ public final class StarMemberSource implements MemberSource {
     public Map<MemberRef, List<MemberSpec>> children(List<MemberRef> parents, ContextHint hint,
             QueryContext queryContext) {
         Map<MemberRef, List<MemberSpec>> result = new LinkedHashMap<>();
+        Map<MemberRef, List<MemberSpec>> parentChild = parentChildChildren(parents, hint);
         for (MemberRef parent : parents) {
             Level level = level(parent.level());
+            if (parentChild.containsKey(parent)) {
+                result.put(parent, parentChild.get(parent));
+                continue;
+            }
             if (level.isParentChild()) {
                 // the children of a parent-child member are the rows whose parent is its key, on the same level
                 result.put(parent, !ContextHint.NONE.equals(hint) ? List.of()
@@ -150,7 +162,7 @@ public final class StarMemberSource implements MemberSource {
                     kids.addAll(specs(childRows.computeIfAbsent(
                             new ChildKey(Star.of(child).sharedLevel(), parent.keyPath()),
                             k -> read(org.eclipse.daanse.rolap.common.sqlbuild.MemberSqlMapper.childMemberSql(child,
-                                    RolapUtil.isGroupByNeeded(child.getHierarchy(), child.getHierarchy().getLevels(),
+                                    RolapUtil.isGroupByNeeded(child.getHierarchy(), Star.modelLevels(child.getHierarchy()),
                                             child.getDepth()),
                                     JoinPlanner.memberKeyConstraint(level, parent.keyPath())),
                                     List.of(child), parent.keyPath()))));
@@ -160,6 +172,77 @@ public final class StarMemberSource implements MemberSource {
         }
         return result;
     }
+
+    /**
+     * The children of the parent-child members among the parents, in one read per level and chunk: the loader
+     * asks for the children of every parent of one depth at once (MemberLoader.loadChildren), so a hierarchy
+     * is read in as many reads as it has depths, not one per member. A parent whose key is missing is left to
+     * the one-by-one read.
+     */
+    private Map<MemberRef, List<MemberSpec>> parentChildChildren(List<MemberRef> parents, ContextHint hint) {
+        Map<MemberRef, List<MemberSpec>> answer = new LinkedHashMap<>();
+        if (!ContextHint.NONE.equals(hint)) {
+            return answer;
+        }
+        Map<Level, List<MemberRef>> byLevel = new LinkedHashMap<>();
+        for (MemberRef parent : parents) {
+            Level level = level(parent.level());
+            if (level.isParentChild() && !org.eclipse.daanse.olap.provider.api.spi.MemberKeys.MISSING.equals(parent.key())) {
+                byLevel.computeIfAbsent(level, l -> new ArrayList<>()).add(parent);
+            }
+        }
+        for (Map.Entry<Level, List<MemberRef>> entry : byLevel.entrySet()) {
+            Level level = entry.getKey();
+            List<MemberRef> asked = entry.getValue();
+            Map<Object, MemberRef> byKey = new LinkedHashMap<>();
+            for (MemberRef parent : asked) {
+                byKey.put(key(parent.key()), parent);
+                answer.put(parent, new ArrayList<>());
+            }
+            List<Object> keys = new ArrayList<>(byKey.keySet());
+            for (int from = 0; from < keys.size(); from += PARENT_CHUNK) {
+                List<Object> chunk = keys.subList(from, Math.min(keys.size(), from + PARENT_CHUNK));
+                Map<MemberSpec, Object> parentOf = new java.util.IdentityHashMap<>();
+                List<PlacedMember> rows = read(org.eclipse.daanse.rolap.common.sqlbuild.ParentChildQueries
+                        .parentChildChildrenOfSql(level, chunk, true), List.of(level), List.of(),
+                        Star.of(level).parentExp().orElse(null), parentOf);
+                for (PlacedMember row : rows) {
+                    MemberRef parent = byKey.get(parentOf.get(row.member()));
+                    if (parent != null) {
+                        answer.get(parent).add(row.member());
+                    }
+                }
+            }
+        }
+        return answer;
+    }
+
+    /**
+     * The keys of the children of {@code parent} that the context constraint lets through -- the rows a
+     * member reader reads for children under a slicer or NON EMPTY (SqlMemberSource.getMemberChildren with a
+     * SqlContextConstraint), over the same route as the ROLAP tree's reader. Empty when the route builds no
+     * SQL.
+     */
+    public java.util.Optional<java.util.Set<Object>> childKeys(org.eclipse.daanse.olap.api.element.Member parent,
+            org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint constraint, List<Object> parentKeyPath) {
+        Level child = parent.getLevel().getChildLevel();
+        if (child == null) {
+            return java.util.Optional.empty();
+        }
+        var route = org.eclipse.daanse.rolap.common.sqlbuild.route.MemberChildrenRouter.route(parent.getHierarchy(),
+                parent, null, constraint);
+        if (!(route instanceof org.eclipse.daanse.rolap.common.sqlbuild.route.MemberChildrenRouter.Route.Builder builder)) {
+            return java.util.Optional.empty();
+        }
+        java.util.Set<Object> keys = new java.util.HashSet<>();
+        for (PlacedMember row : read(builder.statement().get(), List.of(child), parentKeyPath)) {
+            keys.add(row.member().key());
+        }
+        return java.util.Optional.of(keys);
+    }
+
+    /** How many parents one read asks for: IN lists stay well below what databases accept. */
+    private static final int PARENT_CHUNK = 500;
 
     @Override
     public Optional<List<PlacedMember>> levelMembers(LevelRef ref, ContextHint hint, QueryContext queryContext) {
@@ -188,7 +271,7 @@ public final class StarMemberSource implements MemberSource {
         Level level = level(ref);
         // SqlMemberSource.getMemberCount's test word for word: depth == number of levels, which a level of the
         // hierarchy never reaches -- the distinct count is the one that runs
-        boolean bottom = level.getDepth() == level.getHierarchy().getLevels().size();
+        boolean bottom = level.getDepth() == Star.modelLevels(level.getHierarchy()).size();
         SelectStatement select;
         if (bottom && org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.leafCountSupports(level)) {
             select = org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.leafCountSql(level);
@@ -221,7 +304,7 @@ public final class StarMemberSource implements MemberSource {
     @Override
     public Optional<PlacedMember> byNamePath(HierarchyRef ref, List<String> namePath, QueryContext queryContext) {
         Hierarchy hierarchy = hierarchy(ref);
-        List<? extends Level> levels = hierarchy.getLevels().stream().filter(l -> !l.isAll()).toList();
+        List<? extends Level> levels = Star.modelLevels(hierarchy).stream().filter(l -> !l.isAll()).toList();
         if (namePath.isEmpty() || namePath.size() > levels.size()) {
             return Optional.empty();
         }
@@ -291,7 +374,17 @@ public final class StarMemberSource implements MemberSource {
      * key path of every member starts with {@code prefix} (the keys of the levels the select does not project).
      */
     private List<PlacedMember> read(SelectStatement select, List<Level> path, List<Object> prefix) {
+        return read(select, path, prefix, null, null);
+    }
+
+    /**
+     * As {@link #read(SelectStatement, List, List)}, and noting for every member read the value of the given parent
+     * column (a parent-child read of several parents' children).
+     */
+    private List<PlacedMember> read(SelectStatement select, List<Level> path, List<Object> prefix,
+            SqlExpression parentExp, Map<MemberSpec, Object> parentOf) {
         reads.incrementAndGet();
+        int parentColumn = parentExp == null ? -1 : column(select, parentExp);
         Level target = path.get(path.size() - 1);
         StarLevelBinding binding = Star.of(target);
         // the builder projects each level's expressions; find a column by the expression it reads
@@ -303,17 +396,32 @@ public final class StarMemberSource implements MemberSource {
         int keyColumn = keys[keys.length - 1];
         int name = binding.nameExp().map(e -> columnOr(select, e, keyColumn)).orElse(-1);
         int caption = binding.captionExp().map(e -> columnOr(select, e, keyColumn)).orElse(-1);
-        int order = binding.ordinalExps().isEmpty() ? -1 : columnOr(select, binding.ordinalExps().get(0), keyColumn);
+        // the order key is read from the database only under compareSiblingsByOrderKey, as ROLAP's SqlMemberSource and
+        // Mondrian read it: without it the SQL ORDER BY orders the members and ORDERKEY compares the key
+        boolean orderByKey = context.getConfig().compareSiblingsByOrderKey() && binding.ordinalExps().isEmpty();
+        int order = binding.ordinalExps().isEmpty() || !context.getConfig().compareSiblingsByOrderKey() ? -1
+                : columnOr(select, binding.ordinalExps().get(0), keyColumn);
         Map<String, Integer> properties = new LinkedHashMap<>();
         for (RolapProperty property : binding.starProperties()) {
             properties.put(property.getName(), columnOr(select, property.getExp(), keyColumn));
         }
         List<BestFitColumnType> types = select.projections().stream().map(Projection::columnType).toList();
         String sql = QueryBuildContext.of(context).build(() -> select).render().sql();
-        ExecutionContext execution = ExecutionContext.current().createChild(
-                ExecutionMetadata.of("StarMemberSource.levelMembers", "while reading the members of a level",
-                        org.eclipse.daanse.olap.api.execution.Execution.Purpose.TUPLES, 0),
-                Optional.empty());
+        ExecutionMetadata metadata = ExecutionMetadata.of("StarMemberSource.levelMembers",
+                "while reading the members of a level", org.eclipse.daanse.olap.api.execution.Execution.Purpose.TUPLES,
+                0);
+        // a level is read inside a query, or by a reader asked outside one (a catalog's reader, a client's
+        // metadata request): then under an execution of its own
+        ExecutionContext current = ExecutionContext.currentOrNull();
+        if (current == null) {
+            // under an execution of the catalog's internal statement, as a ROLAP reader takes its locus
+            // (Util.executionCatalogReader)
+            org.eclipse.daanse.olap.api.connection.Connection internal = catalog.get().getInternalConnection();
+            current = new org.eclipse.daanse.olap.execution.ExecutionImpl(internal.getInternalStatement(),
+                    org.eclipse.daanse.olap.common.ExecuteDurationUtil.executeDurationValue(internal.getContext()))
+                    .asContext();
+        }
+        ExecutionContext execution = current.createChild(metadata, Optional.empty());
         SqlStatement statement = RolapUtil.executeQuery(context, sql, types, 0, 0, execution, -1, -1, null);
         try {
             List<SqlStatement.Accessor> accessors = statement.getAccessors();
@@ -331,11 +439,24 @@ public final class StarMemberSource implements MemberSource {
                     props.put(p.getKey(), accessors.get(p.getValue()).get());
                 }
                 Object ordinal = order >= 0 ? accessors.get(order).get() : null;
+                // under compareSiblingsByOrderKey a level without an ordinal column orders by its key, a NULL key as
+                // the null value every NULL key shares (SqlMemberSource: setOrderKey(member, value)); without, the
+                // order fell back to the place in the hierarchy (SteelWheels MONDRIAN-1197 under the bound tree)
+                if (ordinal == null && orderByKey) {
+                    Object rawKey = accessors.get(keyColumn).get();
+                    ordinal = rawKey == null ? Util.sqlNullValue : rawKey;
+                }
                 MemberSpec spec = new MemberSpec(key,
-                        name >= 0 ? (rawName == null ? null : rawName.toString()) : nameOfKey(binding, key),
+                        // a name column holding NULL names the member by the null literal ("#null"), as
+                        // RolapMemberBase.setProperty(NAME, null) does; a level hiding blank names hides it
+                        name >= 0 ? (rawName == null ? RolapUtil.mdxNullLiteral() : rawName.toString())
+                                : nameOfKey(binding, key),
                         caption >= 0 ? text(accessors.get(caption).get()) : null,
                         null, ordinal instanceof Comparable<?> c ? c : null, null, props);
                 result.add(new PlacedMember(keyPath, spec));
+                if (parentColumn >= 0) {
+                    parentOf.put(spec, key(accessors.get(parentColumn).get()));
+                }
             }
             return List.copyOf(bumpNullMember(result));
         } catch (SQLException e) {
@@ -404,16 +525,26 @@ public final class StarMemberSource implements MemberSource {
     }
 
     private Hierarchy hierarchy(HierarchyRef ref) {
-        Cube cube = catalog.getCubes().stream().filter(c -> c.getName().equals(ref.cube())).findFirst()
+        Cube cube = catalog.get().getCubes().stream().filter(c -> c.getName().equals(ref.cube())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("no cube " + ref.cube()));
         return cube.getHierarchies().stream()
-                .filter(h -> h.getDimension().getName().equals(ref.dimension()) && h.getName().equals(ref.hierarchy()))
+                .filter(h -> h.getDimension().getName().equals(ref.dimension()) && describedName(h).equals(ref.hierarchy()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("no hierarchy " + ref));
     }
 
+    /**
+     * The name a reference gives a hierarchy: the description's (RuntimeBinder makes the reference of
+     * HierarchyDef.name()); an unnamed hierarchy under a renamed usage carries the usage's name at runtime.
+     */
+    private static String describedName(Hierarchy hierarchy) {
+        return hierarchy instanceof org.eclipse.daanse.olap.runtime.RuntimeHierarchy bound
+                && bound.binding() instanceof org.eclipse.daanse.olap.metadata.model.HierarchyDef def ? def.name()
+                        : hierarchy.getName();
+    }
+
     private Level level(LevelRef ref) {
-        return hierarchy(ref.hierarchy()).getLevels().stream().filter(l -> l.getName().equals(ref.level())).findFirst()
+        return Star.modelLevels(hierarchy(ref.hierarchy())).stream().filter(l -> l.getName().equals(ref.level())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("no level " + ref));
     }
 }

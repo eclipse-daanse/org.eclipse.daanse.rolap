@@ -1,0 +1,126 @@
+/*
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation.
+ *
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Stefan Bischof (bipolis.org) - initial
+ */
+package org.eclipse.daanse.rolap.common.catalog;
+
+import java.util.List;
+
+import org.eclipse.daanse.olap.api.Context;
+import org.eclipse.daanse.olap.api.access.Role;
+import org.eclipse.daanse.olap.api.calc.Calc;
+import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.evaluator.Evaluator;
+import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
+import org.eclipse.daanse.olap.api.function.FunctionDefinition;
+import org.eclipse.daanse.olap.api.query.component.Expression;
+import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.runtime.RuntimeCatalog;
+import org.eclipse.daanse.olap.runtime.RuntimeCatalogReader;
+import org.eclipse.daanse.olap.runtime.RuntimeCube;
+import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.rolap.common.sql.SqlConstraintFactory;
+import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
+import org.eclipse.daanse.olap.calc.base.compiler.EvaluatorSimplifier;
+
+/**
+ * The SQL family's reader of a catalog the binder bound: the runtime's reader, with what the family can do
+ * beyond it -- native set evaluation through the family's registry, and children read under a context over
+ * the family's SQL.
+ *
+ * <p>Context-constrained reads are a capability of this reader, not of the member source: the constraint is
+ * made of the evaluator ({@link SqlConstraintFactory}); where it carries no restriction, the loader's members
+ * answer. Children are filtered to the keys the constraint lets through, read over the ROLAP reader's route
+ * ({@code MemberChildrenRouter}); the level members of a constrained read come from the loader, which is
+ * right for the result (NON EMPTY is decided by the cell front) and only reads more than needed.
+ */
+public class SqlCatalogReader extends RuntimeCatalogReader {
+
+    private final SqlCatalogBinding family;
+    private final SqlConstraintFactory sqlConstraintFactory = SqlConstraintFactory.instance();
+
+    public SqlCatalogReader(SqlCatalogBinding family, RuntimeCatalog catalog, Role role, Context<?> context,
+            RuntimeCube cube) {
+        super(catalog, role, context, cube);
+        this.family = family;
+    }
+
+    /** The family this reader reads through. */
+    public SqlCatalogBinding family() {
+        return family;
+    }
+
+    @Override
+    public List<Member> getLevelMembers(Level level, Evaluator evaluator) {
+        TupleConstraint constraint = sqlConstraintFactory.getLevelMembersConstraint(evaluator, new Level[] {level});
+        if (constraint.getEvaluator() == null) {
+            return super.getLevelMembers(level, evaluator);
+        }
+        // the rows TupleSqlMapper.levelMembersSql(level, constraint) names would be read and placed here
+        return super.getLevelMembers(level, evaluator);
+    }
+
+    @Override
+    public List<Member> getMemberChildren(Member member, Evaluator evaluator) {
+        List<Member> children = super.getMemberChildren(member, evaluator);
+        if (children.isEmpty() || evaluator == null || member.isCalculated()
+                || !(member instanceof org.eclipse.daanse.olap.runtime.RuntimeMember parent)
+                || member.getLevel().isParentChild() || member.getHierarchy().isRagged()
+                || member.getLevel().getChildLevel() == null) {
+            return children;
+        }
+        // the children under a slicer or NON EMPTY are the rows the context constraint lets through, read as ROLAP's
+        // member reader reads them: the cells then ask for those members only, and a segment holds them
+        // instead of the whole level (CacheControlTest#testMondrian1094)
+        org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint constraint =
+                sqlConstraintFactory.getMemberChildrenConstraint(evaluator);
+        if (!(constraint instanceof org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint)) {
+            return children;
+        }
+        java.util.Optional<java.util.Set<Object>> keys =
+                family.memberSource().childKeys(member, constraint, parent.keyPath());
+        if (keys.isEmpty()) {
+            return children;
+        }
+        List<Member> through = new java.util.ArrayList<>(children.size());
+        for (Member child : children) {
+            if (!(child instanceof org.eclipse.daanse.olap.runtime.RuntimeMember stored) || child.isCalculated()
+                    || keys.get().contains(stored.keyPath().get(stored.keyPath().size() - 1))) {
+                through.add(child);
+            }
+        }
+        return through;
+    }
+
+    @Override
+    public NativeEvaluator getNativeSetEvaluator(FunctionDefinition fun, Expression[] args, Evaluator evaluator,
+            Calc calc) {
+        if (!(evaluator instanceof RolapEvaluator)) {
+            return null;
+        }
+        // the native path places its members through PlacingTarget (the role's stand-ins substituted); measured
+        // module by module it is never worse than the interpreter over the loader, and without it a NON EMPTY
+        // CrossJoin of two large levels runs cell by cell (SortTest#testMultiLevelBrkSort: over 30 min)
+        RolapEvaluator revaluator = (RolapEvaluator) EvaluatorSimplifier.simplifyEvaluator(calc, evaluator);
+        if (evaluator.nativeEnabled()) {
+            return family.nativeRegistry().createEvaluator(revaluator, fun, args,
+                    getContext().getConfig().enableNativeFilter());
+        }
+        return null;
+    }
+
+    @Override
+    public CatalogReader withLocus() {
+        return Util.executionCatalogReader(family.getInternalConnection(), this);
+    }
+}

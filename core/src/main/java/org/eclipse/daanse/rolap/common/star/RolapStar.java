@@ -103,7 +103,7 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 public class RolapStar {
     private static final Logger LOGGER = LoggerFactory.getLogger(RolapStar.class);
 
-    private final RolapCatalog catalog;
+    private final org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog;
 
     private final RelationalContext<?> context;
 
@@ -158,14 +158,27 @@ public class RolapStar {
      * RolapStar.
  */
     protected RolapStar(
-        final RolapCatalog catalog,
+        final org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog,
         final Context context,
         final RelationalSource fact)
     {
+        this(catalog, context, fact, catalog.describe(fact));
+    }
+
+    /**
+     * A star over a described fact: the registry key is the mapping relation the fact was made of, or
+     * {@code null} for a star the binder builds from the description alone.
+     */
+    protected RolapStar(
+        final org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog,
+        final Context context,
+        final RelationalSource factSource,
+        final org.eclipse.daanse.olap.metadata.relational.RelationalSource fact)
+    {
         this.catalog = catalog;
         this.context = RelationalContext.of(context);
-        this.factSource = fact;
-        this.factTable = new RolapStar.Table(this, catalog.describe(fact), null, null);
+        this.factSource = factSource;
+        this.factTable = new RolapStar.Table(this, fact, null, null);
 
         // phase out and replace with Table, Column network
         this.factNode =
@@ -656,7 +669,7 @@ public class RolapStar {
         return columnList.get(bitPos);
     }
 
-    public RolapCatalog getCatalog() {
+    public org.eclipse.daanse.rolap.common.catalog.SqlCatalog getCatalog() {
         return catalog;
     }
 
@@ -1215,6 +1228,17 @@ public class RolapStar {
 
         // makeMeasure, makeColumns and addJoin build the star from the element tree, on the ROLAP element types
         public void makeMeasure(RolapBaseCubeMeasure measure) {
+            measure.setStarMeasure(makeMeasure(measure.getName(), measure.getCube().getName(), measure.getAggregator(),
+                    measure.getDaanseDefExpression(), measure.getDatatype())); // reverse mapping
+        }
+
+        /**
+         * The measure of this table for a stored measure of a cube: the one made before for the same name, cube,
+         * expression, type and aggregator, else a new column. The StarBinder makes the measures of the
+         * tree the binder builds through this; the ROLAP tree through {@link #makeMeasure(RolapBaseCubeMeasure)}.
+         */
+        public Measure makeMeasure(String name, String cubeName, Aggregator aggregator, RolapSqlExpression expression,
+                Datatype datatype) {
           // the lock lives on the STAR: this mutates star-wide state (the
           // bit-position counter and the column list), and two tables of one
           // star would otherwise be different monitors
@@ -1225,24 +1249,41 @@ public class RolapStar {
             for (Column column : getColumns()) {
                 if (column instanceof Measure existing
                         && existing.getTable() == this
-                        && Objects.equals(existing.getExpression(), measure.getDaanseDefExpression())
-                        && existing.getDatatype() == measure.getDatatype()
-                        && existing.getName().equals(measure.getName())
-                        && existing.getCubeName().equals(measure.getCube().getName())
-                        && existing.getAggregator() == measure.getAggregator()) {
-                    measure.setStarMeasure(existing); // reverse mapping
-                    return;
+                        && Objects.equals(existing.getExpression(), expression)
+                        && existing.getDatatype() == datatype
+                        && existing.getName().equals(name)
+                        && existing.getCubeName().equals(cubeName)
+                        && existing.getAggregator() == aggregator) {
+                    return existing;
                 }
             }
             RolapStar.Measure starMeasure = new RolapStar.Measure(
-                measure.getName(),
-                measure.getCube().getName(),
-                measure.getAggregator(),
+                name,
+                cubeName,
+                aggregator,
                 this,
-                measure.getDaanseDefExpression(),
-                measure.getDatatype());
-            measure.setStarMeasure(starMeasure); // reverse mapping
+                expression,
+                datatype);
             addColumn(starMeasure);
+            return starMeasure;
+          }
+        }
+
+        /**
+         * What a level puts into the star: the names and expressions its columns are made of. The ROLAP
+         * tree reads it off its level, the StarBinder off the level's description.
+         *
+         * @param properties the level's properties; each gets its column set
+         */
+        public record LevelShape(String name, String uniqueName, SqlExpression keyExp, SqlExpression nameExp,
+                Datatype keyDatatype, Datatype physicalKeyDatatype, BestFitColumnType internalType, int approxRowCount,
+                RolapProperty[] properties) {
+        }
+
+        /** The key column of a level, its name and property columns made alongside; see {@link LevelShape}. */
+        public Column makeColumns(LevelShape shape, Column parentColumn, String usagePrefix) {
+          synchronized (star) {
+            return makeColumnsLocked(shape, parentColumn, usagePrefix);
           }
         }
 
@@ -1264,23 +1305,29 @@ public class RolapStar {
         {
           // star-wide state, same lock as makeMeasure
           synchronized (star) {
-            return makeColumnsLocked(cube, level, parentColumn, usagePrefix);
+            Column column = makeColumnsLocked(new LevelShape(level.getName(), level.getUniqueName(), level.getKeyExp(),
+                    level.getNameExp(), level.getDatatype(), level.getKeyColumnPhysicalDatatype(), level.getInternalType(),
+                    level.getApproxRowCount(), level.getProperties()), parentColumn, usagePrefix);
+            if (column != null) {
+                level.setStarKeyColumn(column);
+            }
+            return column;
           }
         }
 
         private Column makeColumnsLocked(
-            RolapCube cube,
-            RolapCubeLevel level,
+            LevelShape level,
             Column parentColumn,
             String usagePrefix)
         {
             Column nameColumn = null;
-            if (level.getNameExp() != null) {
+            if (level.nameExp() != null) {
                 // make a column for the name expression
                 nameColumn = makeColumnForLevelExpr(
-                    level,
-                    level.getName(),
-                    level.getNameExp(),
+                    level.uniqueName(),
+                    level.approxRowCount(),
+                    level.name(),
+                    level.nameExp(),
                     Datatype.VARCHAR,
                     null,
                     null,
@@ -1290,9 +1337,9 @@ public class RolapStar {
 
             // select the column's name depending upon whether or not a
             // "named" column, above, has been created.
-            String name = (level.getNameExp() == null)
-                ? level.getName()
-                : new StringBuilder(level.getName()).append(" (Key)").toString();
+            String name = (level.nameExp() == null)
+                ? level.name()
+                : new StringBuilder(level.name()).append(" (Key)").toString();
 
             // The star column renders key-value literals with this datatype. A level may
             // declare a logical String type over a physically numeric key column (e.g.
@@ -1300,8 +1347,8 @@ public class RolapStar {
             // ('3') is invalid against the numeric column on strictly-typed dialects
             // (Derby: "Comparisons between INTEGER and CHAR not supported"), so prefer
             // the physical datatype for SQL generation when it is known and numeric.
-            Datatype keyDatatype = level.getDatatype();
-            Datatype physicalKeyDatatype = level.getKeyColumnPhysicalDatatype();
+            Datatype keyDatatype = level.keyDatatype();
+            Datatype physicalKeyDatatype = level.physicalKeyDatatype();
             if (keyDatatype == Datatype.VARCHAR
                     && physicalKeyDatatype != null && physicalKeyDatatype.isNumeric()) {
                 keyDatatype = physicalKeyDatatype;
@@ -1310,28 +1357,27 @@ public class RolapStar {
             // If the nameColumn is not null, then it is associated with this
             // column.
             Column column = makeColumnForLevelExpr(
-                level,
+                level.uniqueName(),
+                level.approxRowCount(),
                 name,
-                level.getKeyExp(),
+                level.keyExp(),
                 keyDatatype,
-                level.getInternalType(),
+                level.internalType(),
                 nameColumn,
                 parentColumn,
                 usagePrefix);
 
-            if (column != null) {
-                level.setStarKeyColumn(column);
-            }
-            RolapProperty[] properties = level.getProperties();
+            RolapProperty[] properties = level.properties();
             if (properties != null) {
                 for (RolapProperty property : properties) {
                     Column propertyColumn = makeColumnForPropertyExpr(
-                        property,
-                        level,
+                        property.getName(),
+                        level.uniqueName(),
+                        level.approxRowCount(),
                         property.getName(),
                         property.getExp(),
                         convertPropertyType(property.getType()),
-                        level.getInternalType(),
+                        level.internalType(),
                         nameColumn,
                         parentColumn,
                         usagePrefix);
@@ -1368,7 +1414,8 @@ public class RolapStar {
         }
 
         private Column makeColumnForLevelExpr(
-            RolapLevel level,
+            String levelUniqueName,
+            int approxRowCount,
             String name,
             SqlExpression expr,
             Datatype datatype,
@@ -1383,7 +1430,7 @@ public class RolapStar {
                 table = findAncestor(tableName);
                 if (table == null) {
                     throw Util.newError(
-                        new StringBuilder("Level '").append(level.getUniqueName())
+                        new StringBuilder("Level '").append(levelUniqueName)
                             .append("' of cube '")
                             .append(this)
                             .append("' is invalid: table '").append(tableName)
@@ -1427,7 +1474,7 @@ public class RolapStar {
                     nameColumn,
                     parentColumn,
                     usagePrefix,
-                    level.getApproxRowCount(),
+                    approxRowCount,
                     star.nextColumnCount());
                 addColumn(column);
             }
@@ -1435,8 +1482,9 @@ public class RolapStar {
         }
 
         private Column makeColumnForPropertyExpr(
-            RolapProperty property,
-            RolapLevel level,
+            String propertyName,
+            String levelUniqueName,
+            int approxRowCount,
             String name,
             SqlExpression expr,
             Datatype datatype,
@@ -1451,8 +1499,8 @@ public class RolapStar {
                 table = findAncestor(tableName);
                 if (table == null) {
                     throw Util.newError(
-                        new StringBuilder("Level '").append(level.getUniqueName())
-                            .append("' Property '").append(property.getName())
+                        new StringBuilder("Level '").append(levelUniqueName)
+                            .append("' Property '").append(propertyName)
                             .append("' of cube '")
                             .append(this)
                             .append("' is invalid: table '").append(tableName)
@@ -1496,7 +1544,7 @@ public class RolapStar {
                     nameColumn,
                     parentColumn,
                     usagePrefix,
-                    level.getApproxRowCount(),
+                    approxRowCount,
                     star.nextColumnCount());
                 addColumn(column);
             }
@@ -1510,7 +1558,7 @@ public class RolapStar {
          * input cube.
  */
         public synchronized Table addJoin(
-            RolapCube cube,
+            org.eclipse.daanse.olap.api.element.Cube cube,
             org.eclipse.daanse.olap.metadata.relational.RelationalSource relationOrJoin,
             RolapStar.Condition joinCondition)
         {

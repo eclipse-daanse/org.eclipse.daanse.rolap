@@ -248,9 +248,10 @@ public final class MemberSqlMapper {
         // star key; a plain (shared) level derives it from a contributed join table that is part of
         // the dimension relation.
         RolapStar.Table factAdjacent = null;
-        if (level instanceof org.eclipse.daanse.rolap.element.RolapCubeLevel cl
-                && cl.getStarKeyColumn() != null) {
-            factAdjacent = TupleSqlMapper.factAdjacentTable(cl.getStarKeyColumn().getTable(), fact);
+        // through the binding seam, which both trees answer (the bound tree's level is no RolapCubeLevel)
+        RolapStar.Column levelStarKey = Star.of(level).starKeyColumn();
+        if (levelStarKey != null) {
+            factAdjacent = TupleSqlMapper.factAdjacentTable(levelStarKey.getTable(), fact);
         }
         if (factAdjacent == null) {
             for (RolapStar.Table t : joinTables) {
@@ -398,9 +399,9 @@ public final class MemberSqlMapper {
             wheres.add(cp.predicate());
         }
         memberKeyGroup.ifPresent(wheres::add);
-        if (level instanceof org.eclipse.daanse.rolap.element.RolapCubeLevel cubeLevel
-                && cubeLevel.getStarKeyColumn() != null) {
-            addChainSelfFirst(pendingJoins, cubeLevel.getStarKeyColumn().getTable(), fact);
+        RolapStar.Column orderedStarKey = Star.of(level).starKeyColumn();
+        if (orderedStarKey != null) {
+            addChainSelfFirst(pendingJoins, orderedStarKey.getTable(), fact);
         }
         // The rendered join order is the reference assembler's fold: breadth-attach from the fact —
         // repeatedly scan the registered tables in order, joining each whose parent is already in the
@@ -849,9 +850,10 @@ public final class MemberSqlMapper {
         if (!joinTables.isEmpty()) {
             return joinTables.get(0).getStar().getFactTable();
         }
-        if (level instanceof org.eclipse.daanse.rolap.element.RolapCubeLevel cl
-                && cl.getStarKeyColumn() != null) {
-            return cl.getStarKeyColumn().getTable().getStar().getFactTable();
+        // through the binding seam: the ROLAP tree's cube level and the bound tree's level both answer
+        RolapStar.Column starKey = org.eclipse.daanse.rolap.common.binding.Star.of(level).starKeyColumn();
+        if (starKey != null) {
+            return starKey.getTable().getStar().getFactTable();
         }
         throw new IllegalArgumentException("no fact table derivable for " + level.getUniqueName());
     }

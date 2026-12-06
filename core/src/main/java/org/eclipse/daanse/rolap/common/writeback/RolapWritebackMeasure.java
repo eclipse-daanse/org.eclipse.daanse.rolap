@@ -43,6 +43,14 @@ public class RolapWritebackMeasure  extends RolapWritebackColumn {
         this.datatype = datatype;
     }
 
+    /** A measure as the description has it (WritebackTableDef.Measure). */
+    public RolapWritebackMeasure(Member measure, org.eclipse.daanse.olap.metadata.relational.ColumnDef column,
+            Datatype datatype) {
+        super(column);
+        this.measure = measure;
+        this.datatype = datatype;
+    }
+
     public Member getMeasure() { return this.measure; }
 
     /**

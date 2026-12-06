@@ -32,14 +32,26 @@ public interface StarCubeBinding {
     /** The star of the cube's facts; a virtual cube has none ({@code null}). */
     RolapStar star();
 
+    /**
+     * The measure that counts the cube's atomic cells (its fact count), which writeback spreads a written value by
+     * (ScenarioImpl.computeAtomicCellCount); nothing for a cube without one.
+     */
+    java.util.Optional<org.eclipse.daanse.olap.api.element.Member> atomicCellCountMeasure();
+
     /** Whether the cube draws its measures from other cubes rather than from facts of its own. */
     boolean isVirtual();
+
+    /** The cubes a virtual cube draws its measures from; empty for a cube with facts of its own. */
+    java.util.List<? extends org.eclipse.daanse.olap.api.element.Cube> baseCubes();
 
     /** The star columns of closure tables (parent-child): a cell request on them is not cached as a plain segment. */
     BitKey closureColumnBitKey();
 
     /** Drops the cube's cached aggregations when caching is off (only then has it an effect). */
     void clearCachedAggregations();
+
+    /** Empties the calling thread's working stores of this cube's stars, always (per-query hygiene). */
+    void clearWorkingStores();
 
     /** The matching hierarchy of this (base) cube for a hierarchy of a virtual cube: same dimension and name. */
     Hierarchy baseHierarchy(Hierarchy hierarchy);

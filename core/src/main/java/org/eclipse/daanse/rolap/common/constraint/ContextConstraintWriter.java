@@ -28,6 +28,7 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
@@ -43,6 +44,7 @@ import org.eclipse.daanse.olap.api.access.Role;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.LimitedMember;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.rolap.common.constraint.TupleConstraintStruct;
@@ -53,7 +55,6 @@ import org.eclipse.daanse.rolap.common.agg.OrPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
 import org.eclipse.daanse.rolap.element.MultiCardinalityDefaultMember;
-import org.eclipse.daanse.rolap.element.RolapHierarchy.LimitedRollupMember;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -111,7 +112,7 @@ public class ContextConstraintWriter {
     Map<Level, List<Member>> roleConstraints = new LinkedHashMap<>( mm.length );
     for ( Member member : mm ) {
       boolean isRolesMember =
-          ( member instanceof LimitedRollupMember ) || ( member instanceof MultiCardinalityDefaultMember );
+          ( member instanceof LimitedMember ) || ( member instanceof MultiCardinalityDefaultMember );
       if ( isRolesMember ) {
         List<Level> hierarchyLevels = schemaReader.getHierarchyLevels( member.getHierarchy() );
         for ( Level affectedLevel : hierarchyLevels ) {
@@ -195,7 +196,9 @@ public class ContextConstraintWriter {
     Map<Level, List<Member>> roleMembers = new LinkedHashMap<>();
     Role role = schemaReader.getRole();
     for ( Member member : members ) {
-      if ( member instanceof LimitedRollupMember || member instanceof MultiCardinalityDefaultMember ) {
+      // a role's stand-in in either tree: ROLAP's LimitedRollupMember or the bound tree's RuntimeLimitedMember,
+      // both LimitedMember; missed, a native read under the role lost the role's IN constraints
+      if ( member instanceof LimitedMember || member instanceof MultiCardinalityDefaultMember ) {
         // iterate relevant levels to get accessible members
         List<Level> hierarchyLevels = schemaReader.getHierarchyLevels( member.getHierarchy() );
         for ( Level affectedLevel : hierarchyLevels ) {

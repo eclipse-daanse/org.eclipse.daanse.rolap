@@ -43,6 +43,8 @@ import org.junit.jupiter.api.Test;
  * {@link StarMemberSource#levelMembers} against {@code RolapHierarchy.getMemberReader().getMembersInLevel}.
  * Levels the source declines (parent-child, ragged) are counted, not compared.
  */
+@org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+    disabledReason = "compares the SQL family's member source with the ROLAP member reader, which the bound tree has not")
 @RolapContextTest(FoodmartTestInstance.class)
 class MemberSourceParityTest {
 

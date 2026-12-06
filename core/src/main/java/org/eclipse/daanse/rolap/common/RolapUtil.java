@@ -522,7 +522,7 @@ public class RolapUtil {
     public static void constraintBitkeyForLimitedMembers(
         Evaluator evaluator,
         Member[] members,
-        RolapCube cube,
+        org.eclipse.daanse.olap.api.element.Cube cube,
         BitKey levelBitKey)
     {
         // Limited Rollup Members have to be included in the bitkey
@@ -552,8 +552,7 @@ public class RolapUtil {
 
                     while (true) {
                         RolapStar.Column curColumn =
-                            ((RolapCubeLevel)lowMember.getLevel())
-                                .getBaseStarKeyColumn(cube);
+                            Star.of(lowMember.getLevel()).starKeyColumn(cube);
 
                         if (curColumn != null) {
                             levelBitKey.set(curColumn.getBitPosition());
@@ -586,6 +585,20 @@ public class RolapUtil {
      * @param fact the fact based on which is generated the rolap star key
      * @return the rolap star key
      */
+    /** The star key of a described fact: its SQL alias, then the dialects and text of its where clause. */
+    public static List<String> makeRolapStarKey(
+        final org.eclipse.daanse.olap.metadata.relational.RelationalSource fact)
+    {
+      List<String> rlStarKey = new ArrayList<>();
+      rlStarKey.add(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(fact));
+      if (fact instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table
+          && table.where() != null && table.where().sql() != null && !table.where().sql().isBlank()) {
+        rlStarKey.addAll(table.where().dialects());
+        rlStarKey.add(table.where().sql());
+      }
+      return Collections.unmodifiableList(rlStarKey);
+    }
+
     public static List<String> makeRolapStarKey(
         final RelationalSource fact)
     {

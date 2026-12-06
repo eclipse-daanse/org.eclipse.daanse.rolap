@@ -46,10 +46,10 @@ import org.eclipse.daanse.rolap.element.RolapCatalog;
  */
 public class RolapStarRegistry {
 	private final Map<List<String>, RolapStar> stars = new HashMap<>();
-	private RolapCatalog schema;
+	private org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema;
 	private Context<?> context;
 
-	public RolapStarRegistry(RolapCatalog schema, Context context) {
+	public RolapStarRegistry(org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema, Context context) {
 		this.schema = schema;
 		this.context = context;
 	}
@@ -96,6 +96,43 @@ public class RolapStarRegistry {
 	 */
 	public RolapStar makeRolapStar(final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource fact) {
 		return new RolapStar(schema, context, fact);
+	}
+
+	/**
+	 * A star over a described fact that is no star of the registry: the writeback view of a write in effect, which
+	 * has the fact's alias and so the fact's key (RolapCube.getStar builds its view star the same way).
+	 */
+	public RolapStar makeRolapStar(final org.eclipse.daanse.olap.metadata.relational.RelationalSource fact) {
+		return new RolapStar(schema, context, null, fact);
+	}
+
+	/**
+	 * The star over a described fact (the tree the binder builds): keyed by the fact's SQL alias and its
+	 * where clause, as {@code RolapUtil.makeRolapStarKey} keys a mapping fact.
+	 */
+	public RolapStar getOrCreateStar(final org.eclipse.daanse.olap.metadata.relational.RelationalSource fact) {
+		final List<String> rolapStarKey = RolapUtil.makeRolapStarKey(fact);
+		RolapStar star;
+		boolean created = false;
+		synchronized (this) {
+			star = stars.get(rolapStarKey);
+			if (star == null) {
+				star = new RolapStar(schema, context, null, fact);
+				stars.put(rolapStarKey, star);
+				created = true;
+			}
+		}
+		if (created) {
+			primeIfPending(star);
+		}
+		return star;
+	}
+
+	private void primeIfPending(RolapStar star) {
+		Connection internalConnection = schema.getInternalConnection();
+		AbstractBasicContext abc = (AbstractBasicContext) internalConnection.getContext();
+		OlapSegmentCacheManager segmentCacheManager = abc.getAggregationManager().getSegmentCacheManager();
+		((SegmentCacheManager) segmentCacheManager).schedulePrimingIfPending(star);
 	}
 
 	public synchronized RolapStar getStar(List<String> starKey) {

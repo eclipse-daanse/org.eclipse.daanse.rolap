@@ -51,6 +51,7 @@ import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
@@ -101,8 +102,7 @@ import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapBaseCubeMeasure;
-import org.eclipse.daanse.rolap.element.RolapCube;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
@@ -111,7 +111,6 @@ import org.eclipse.daanse.rolap.element.RolapMemberBase;
 import org.eclipse.daanse.rolap.element.RolapParentChildMember;
 import org.eclipse.daanse.rolap.element.RolapPhysicalCube;
 import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
-import org.eclipse.daanse.rolap.element.RolapVirtualCube;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -195,20 +194,24 @@ public class SqlTupleReader implements TupleReader {
     // current member within the current result set row
     // for this target
 
+    /** The ROLAP level this target reads; the base keeps the api level. */
+    private final RolapLevel rolapLevel;
+
     public Target(
       RolapLevel level,
       MemberBuilder memberBuilder,
       List<RolapMember> srcMembers ) {
-      super( srcMembers, level, memberBuilder );
+      super( Util.cast( srcMembers ), level, memberBuilder );
+      this.rolapLevel = level;
       this.cache = memberBuilder.getMemberCache();
     }
 
     @Override
 	public void open() {
-      levels = (List<RolapLevel>) level.getHierarchy().getLevels();
+      levels = (List<RolapLevel>) rolapLevel.getHierarchy().getLevels();
       setList( new ArrayList<>() );
-      levelDepth = level.getDepth();
-      parentChild = level.isParentChild();
+      levelDepth = rolapLevel.getDepth();
+      parentChild = rolapLevel.isParentChild();
       // members[i] is the current member of level#i, and siblings[i]
       // is the current member of level#i plus its siblings
       members =
@@ -437,8 +440,10 @@ public void addLevelMembers(
     Level level,
     MemberBuilder memberBuilder,
     List<? extends Member> srcMembers ) {
-    // the reader builds ROLAP members on ROLAP levels
-    targets.add( new Target( (RolapLevel) level, memberBuilder, Util.<RolapMember>cast( srcMembers ) ) );
+    // a level of the bound tree is placed through its hierarchy's loader; a ROLAP level is built by its reader
+    targets.add( PlacingTarget.places( level )
+        ? new PlacingTarget( level, srcMembers == null ? null : Util.cast( srcMembers ), roleSubstitute() )
+        : new Target( (RolapLevel) level, memberBuilder, Util.<RolapMember>cast( srcMembers ) ) );
   }
 
   @Override
@@ -471,11 +476,11 @@ public Object getCacheKey() {
     }
   }
 
-  private List<List<RolapLevel>> targetsToLevels(
+  private List<List<Level>> targetsToLevels(
     List<List<TargetBase>> targetGroups ) {
-    List<List<RolapLevel>> groupedLevelList = new ArrayList<>();
+    List<List<Level>> groupedLevelList = new ArrayList<>();
     for ( List<TargetBase> targetsInner : targetGroups ) {
-      List<RolapLevel> levels = new ArrayList<>();
+      List<Level> levels = new ArrayList<>();
       for ( TargetBase target : targetsInner ) {
         levels.add( target.getLevel() );
       }
@@ -538,6 +543,9 @@ public Object getCacheKey() {
       }
 
       for ( TargetBase target : targetGroup ) {
+        if ( target instanceof PlacingTarget placing ) {
+          placing.orderKeys( ( (Context<?>) context ).getConfig().compareSiblingsByOrderKey() );
+        }
         target.open();
       }
 
@@ -688,8 +696,7 @@ public TupleList readMembers(
 
   protected List<Member> bumpNullMember( List<Member> members ) {
     if ( !members.isEmpty()
-      && ( (RolapMemberBase) members.get( members.size() - 1 ) ).getKey()
-      == Util.sqlNullValue ) {
+      && Star.keyOf( members.get( members.size() - 1 ) ).key() == Util.sqlNullValue ) {
       Member removed = members.remove( members.size() - 1 );
       members.add( 0, removed );
     }
@@ -811,7 +818,7 @@ public TupleList readTuples(
   /**
    * Find the index of level in the tuple, throwing if not found.
    */
-  private int getIndexOfLevel( RolapLevel level, List<Member> tuple ) {
+  private int getIndexOfLevel( Level level, List<Member> tuple ) {
     for ( int i = 0; i < tuple.size(); i++ ) {
       if ( tuple.get( i ).getLevel().equals( level ) ) {
         return i;
@@ -834,7 +841,7 @@ public TupleList readTuples(
     List<TargetBase> targets, Query query ) {
     List<List<TargetBase>> targetGroupList = new ArrayList<>();
 
-    if ( ( (RolapCube) query.getCube() ) instanceof RolapPhysicalCube ) {
+    if ( !Star.isVirtual( query.getCube() ) ) {
       targetGroupList.add( targets );
       return targetGroupList;
     }
@@ -842,7 +849,7 @@ public TupleList readTuples(
       return Collections.emptyList();
     }
 
-    Map<TargetBase, List<RolapCube>> targetToCubeMap =
+    Map<TargetBase, List<Cube>> targetToCubeMap =
       getTargetToCubeMap( targets, query );
 
     List<TargetBase> addedTargets = new ArrayList<>();
@@ -881,15 +888,15 @@ public TupleList readTuples(
    *
    * This method is only expected to be called when the cube associated with the current cube is virtual.
    */
-  private Map<TargetBase, List<RolapCube>> getTargetToCubeMap(
+  private Map<TargetBase, List<Cube>> getTargetToCubeMap(
     List<TargetBase> targets, Query query ) {
-    assert ( (RolapCube) query.getCube() ) instanceof RolapVirtualCube;
-    Collection<RolapCube> cubesFromQuery = query.getBaseCubes().stream().map( RolapCube.class::cast ).toList();
+    assert Star.isVirtual( query.getCube() );
+    Collection<Cube> cubesFromQuery = List.copyOf( query.getBaseCubes() );
     assert cubesFromQuery != null;
-    Collection<RolapCube> baseCubesAssociatedWithVirtual =
+    Collection<Cube> baseCubesAssociatedWithVirtual =
       getBaseCubeCollection( query );
 
-    Map<TargetBase, List<RolapCube>> targetMap = new HashMap<>();
+    Map<TargetBase, List<Cube>> targetMap = new HashMap<>();
 
     for ( TargetBase target : targets ) {
       targetMap.put( target, new ArrayList<>() );
@@ -910,9 +917,9 @@ public TupleList readTuples(
   }
 
   private void mapTargetToCubes(
-    Collection<RolapCube> cubes, Map<TargetBase, List<RolapCube>> targetMap,
+    Collection<Cube> cubes, Map<TargetBase, List<Cube>> targetMap,
     TargetBase target ) {
-    for ( RolapCube cube : cubes ) {
+    for ( Cube cube : cubes ) {
       if ( targetIsOnBaseCube( target, cube ) ) {
         targetMap.get( target ).add( cube );
       }
@@ -990,7 +997,7 @@ public TupleList readTuples(
               throw Util.newError( e, message );
             }
           } else {
-            RolapMember member =
+            Member member =
               target.srcMembers.get(
                 srcMemberIdxes[ enumTargetIdx++ ] );
             target.getList().add( member );
@@ -1027,13 +1034,13 @@ public TupleList readTuples(
     // through the list of measures referenced in the query.  And then
     // we generate one sub-select per fact table, joining against each
     // underlying fact table, unioning the sub-selects.
-    RolapCube cube = null;
+    Cube cube = null;
     boolean virtualCube = false;
     if ( constraint instanceof SqlContextConstraint sqlConstraint ) {
       Query query = constraint.getEvaluator().getQuery();
-      cube = (RolapCube) query.getCube();
+      cube = query.getCube();
       if ( sqlConstraint.isJoinRequired() ) {
-        virtualCube = cube instanceof RolapVirtualCube;
+        virtualCube = Star.isVirtual( cube );
       }
     }
 
@@ -1042,9 +1049,9 @@ public TupleList readTuples(
 
       // Make fact table appear in fixed sequence
 
-      final Collection<RolapCube> baseCubes =
+      final Collection<Cube> baseCubes =
         getBaseCubeCollection( query );
-      Collection<RolapCube> fullyJoiningBaseCubes =
+      Collection<Cube> fullyJoiningBaseCubes =
         getFullyJoiningBaseCubes( baseCubes, targetGroup );
       if ( fullyJoiningBaseCubes.isEmpty() ) {
         return sqlForEmptyTuple( context, baseCubes );
@@ -1060,7 +1067,7 @@ public TupleList readTuples(
         getEvaluator( constraint ).savepoint();
 
       try {
-        for ( RolapCube baseCube : fullyJoiningBaseCubes ) {
+        for ( Cube baseCube : fullyJoiningBaseCubes ) {
           // Use the measure from the corresponding base cube in the
           // context to find the correct join path to the base fact
           // table.
@@ -1170,7 +1177,7 @@ public TupleList readTuples(
    * ValidMeasure then we the presence of the target won't necessarily result in an empty tuple.)
    */
   private boolean inapplicableTargetsPresent(
-    Collection<RolapCube> baseCubes, List<TargetBase> targetGroup ) {
+    Collection<Cube> baseCubes, List<TargetBase> targetGroup ) {
     List<TargetBase> targetListCopy = new ArrayList<>(targetGroup);
     for ( TargetBase target : targetGroup ) {
       if ( targetHasShiftedContext( target ) ) {
@@ -1180,12 +1187,12 @@ public TupleList readTuples(
     return getFullyJoiningBaseCubes( baseCubes, targetListCopy ).isEmpty();
   }
 
-  private Collection<RolapCube> getFullyJoiningBaseCubes(
-    Collection<RolapCube> baseCubes, List<TargetBase> targetGroup ) {
-    final Collection<RolapCube> fullyJoiningCubes =
+  private Collection<Cube> getFullyJoiningBaseCubes(
+    Collection<Cube> baseCubes, List<TargetBase> targetGroup ) {
+    final Collection<Cube> fullyJoiningCubes =
       new ArrayList<>();
 
-    for ( RolapCube baseCube : baseCubes ) {
+    for ( Cube baseCube : baseCubes ) {
       boolean allTargetsJoin = true;
       for ( TargetBase target : targetGroup ) {
         if ( !targetIsOnBaseCube( target, baseCube ) ) {
@@ -1218,16 +1225,19 @@ public TupleList readTuples(
    * Retrieves all base cubes associated with the cube specified by query. (not just those applicable to the current
    * query)
    */
-  Collection<RolapCube> getBaseCubeCollection( final Query query ) {
-    if ( ( (RolapCube) query.getCube() ) instanceof RolapPhysicalCube ) {
-      return Collections.singletonList( (RolapCube) query.getCube() );
+  Collection<Cube> getBaseCubeCollection( final Query query ) {
+    if ( !Star.isVirtual( query.getCube() ) ) {
+      return Collections.singletonList( query.getCube() );
     }
-    Set<RolapCube> cubes = new TreeSet<>( new RolapCubeComparator() );
+    Set<Cube> cubes = new TreeSet<>( java.util.Comparator.comparing( Cube::getName ) );
     for ( Member member : getMeasures( query ) ) {
-      if ( member instanceof RolapStoredMeasure rolapStoredMeasure) {
-        cubes.add( rolapStoredMeasure.getCube() );
+      // a calculated measure of the bound tree is a StoredMeasure that names no cube: it adds none, the cubes
+      // of the stored measures stand
+      if ( member instanceof org.eclipse.daanse.olap.api.element.StoredMeasure storedMeasure
+          && storedMeasure.getCube() != null ) {
+        cubes.add( storedMeasure.getCube() );
       } else if ( member instanceof RolapHierarchy.RolapCalculatedMeasure rolapCalculatedMeasure ) {
-        RolapCube baseCube = ( rolapCalculatedMeasure ).getBaseCube();
+        Cube baseCube = ( rolapCalculatedMeasure ).getBaseCube();
         if ( baseCube != null ) {
           cubes.add( baseCube );
         }
@@ -1237,16 +1247,16 @@ public TupleList readTuples(
   }
 
   private List<Member> getMeasures( Query query ) {
-    return ( (RolapCube) query.getCube() ).getMeasures();
+    return ( query.getCube() ).getMeasures();
   }
 
   BuiltSql sqlForEmptyTuple(
     final Context context,
-    final Collection<RolapCube> baseCubes ) {
+    final Collection<Cube> baseCubes ) {
     // "select 0 from <fact> where 1 = 0" — a never-matching query used when no base cube fully joins.
     var b = org.eclipse.daanse.sql.statement.api.SelectStatementBuilder.create();
     b.project( org.eclipse.daanse.sql.statement.api.Expressions.literal( 0, org.eclipse.daanse.sql.model.type.Datatype.INTEGER ), null );
-    b.from( org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(baseCubes.iterator().next().getDescribedFact() ) );
+    b.from( org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(Star.of( baseCubes.iterator().next() ).star().getFactTable().getDescribedRelation() ) );
     b.where( org.eclipse.daanse.sql.statement.api.Predicates.alwaysFalse() );
     org.eclipse.daanse.sql.statement.api.model.SelectStatement statement = b.build();
     return new BuiltSql( statement, SqlRender.render( statement, RelationalContext.of(context).getDialect() ) );
@@ -1263,7 +1273,7 @@ public TupleList readTuples(
    */
   BuiltSql generateSelectForLevels(
     Context<?> context,
-    RolapCube baseCube,
+    Cube baseCube,
     WhichSelect whichSelect, List<TargetBase> targetGroup ) {
     String s =
       "while generating query to retrieve members of level(s) " + targets;
@@ -1291,7 +1301,7 @@ public TupleList readTuples(
     // the reason assignment + the single logT4SubCensus call before the recorder construction
     // are the ONLY SqlTupleReader touch points of the sub-census (classifier lives in
     // TupleSqlMapper).
-    List<RolapLevel> t4CensusLevels = null;
+    List<Level> t4CensusLevels = null;
     org.eclipse.daanse.rolap.common.sql.ConstraintContribution t4CensusContribution = null;
     boolean t4CensusUnionArm = false;
     // The multi-target and single-target "recorder path" census lines are
@@ -1405,13 +1415,13 @@ public TupleList readTuples(
    * deferred census (and the T4 capture) instead of logging inline, so a later rescue route does
    * not produce a phantom recorder-path line.
    */
-  private TupleRouteOutcome multiTargetRoute( Context<?> context, RolapCube baseCube,
+  private TupleRouteOutcome multiTargetRoute( Context<?> context, Cube baseCube,
     AggStar aggStar, WhichSelect whichSelect, List<TargetBase> sqlTargetGroup ) {
-    List<RolapLevel> t4CensusLevels = null;
+    List<Level> t4CensusLevels = null;
     org.eclipse.daanse.rolap.common.sql.ConstraintContribution t4CensusContribution = null;
     boolean t4CensusUnionArm = false;
       final boolean unionArm = whichSelect != WhichSelect.ONLY;
-      final List<RolapLevel> targetLevels = sqlTargetGroup.stream()
+      final List<Level> targetLevels = sqlTargetGroup.stream()
         .map( TargetBase::getLevel ).toList();
       final org.eclipse.daanse.rolap.common.sql.ContributionResult
         contribution = constraint.toContribution( baseCube, aggStar );
@@ -1449,7 +1459,7 @@ public TupleList readTuples(
         // illegal-but-emitted SQL inside the union, reproduced by the builder:
         // emitOrderBy=false suppresses only the LEVEL ordering, the native order is always
         // carried). A native HAVING alone is also fine.
-      } else if ( targetLevels.stream().anyMatch( RolapLevel::isParentChild )
+      } else if ( targetLevels.stream().anyMatch( Level::isParentChild )
           && TupleSqlMapper.supportsTupleReadAllowingParentChild( targetLevels, baseCube ) ) {
         // Parent-child is the ONLY strict-gate
         // blocker here — the PC-relaxed gate routes the read through the SAME tupleLevelMembersSql call
@@ -1474,9 +1484,12 @@ public TupleList readTuples(
         // mapped levels (whose chains/subsets now resolve; quiet gate — the loud gate above
         // already attributed the shape). Routing parity: the SetConstraint family reads through
         // the chain-contiguous variant, everything else through the standard fold.
-        final List<RolapLevel> mapped = targetLevels.stream().allMatch( TupleSqlMapper::supports )
+        final List<Level> mapped = targetLevels.stream().allMatch( TupleSqlMapper::supports )
           ? baseMappedTargetLevels( baseCube, targetLevels ) : null;
-        if ( mapped != null && !mapped.equals( targetLevels )
+        // compared by identity: the base cube's level and the virtual cube's are other objects of the same unique
+        // name, which the bound tree's levels count as equal -- the route never ran there (SharedDimensionTest
+        // testVirtualCube)
+        if ( mapped != null && !sameObjects( mapped, targetLevels )
             && TupleSqlMapper.supportsTupleReadQuiet( mapped, baseCube ) ) {
           final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
           final boolean setFamily =
@@ -1544,7 +1557,7 @@ public TupleList readTuples(
    * later rescue route (noFactAdjacentTupleSql / computedTupleSql) does not produce a phantom
    * recorder-path line.
    */
-  private TupleRouteOutcome singleTargetRoute( Context<?> context, RolapCube baseCube,
+  private TupleRouteOutcome singleTargetRoute( Context<?> context, Cube baseCube,
     AggStar aggStar, List<TargetBase> sqlTargetGroup ) {
     Runnable recorderPathCensus = null;
     TargetBase only = sqlTargetGroup.get( 0 );
@@ -1636,7 +1649,7 @@ public TupleList readTuples(
    * (plus the T4 sub-census capture on the multi-target ladder) for the caller's decline tail.
    */
   private record TupleRouteOutcome( BuiltSql built, Runnable recorderPathCensus,
-    List<RolapLevel> t4Levels,
+    List<Level> t4Levels,
     org.eclipse.daanse.rolap.common.sql.ConstraintContribution t4Contribution,
     boolean t4UnionArm ) {
     static TupleRouteOutcome built( BuiltSql b ) {
@@ -1652,20 +1665,32 @@ public TupleList readTuples(
    * is outside the projection-scope family then (the base-mapping route in
    * {@code generateSelectForLevels}'s T4 branch keeps the recorder).
    */
-  private List<RolapLevel> baseMappedTargetLevels( RolapCube baseCube,
-    List<RolapLevel> targetLevels ) {
-    final List<RolapLevel> mapped = new ArrayList<>();
-    for ( RolapLevel target : targetLevels ) {
-      RolapHierarchy hierarchy = target.getHierarchy();
-      if ( !target.isAll() && hierarchy instanceof RolapCubeHierarchy cubeHierarchy
+  private static boolean sameObjects( List<Level> one, List<Level> other ) {
+    if ( one.size() != other.size() ) {
+      return false;
+    }
+    for ( int i = 0; i < one.size(); i++ ) {
+      if ( one.get( i ) != other.get( i ) ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private List<Level> baseMappedTargetLevels( Cube baseCube,
+    List<Level> targetLevels ) {
+    final List<Level> mapped = new ArrayList<>();
+    for ( Level target : targetLevels ) {
+      Hierarchy hierarchy = target.getHierarchy();
+      if ( !target.isAll() && Star.isCubeHierarchy( hierarchy )
           && baseCube != null
-          && !cubeHierarchy.getCube().equalsOlapElement( baseCube ) ) {
-        hierarchy = baseCube.findBaseCubeHierarchy( hierarchy );
+          && !Star.sameElement( Star.of( hierarchy ).cube(), baseCube ) ) {
+        hierarchy = Star.of( baseCube ).baseHierarchy( hierarchy );
       }
       if ( hierarchy == null ) {
         return null;
       }
-      final List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+      final List<Level> levels = (List<Level>) hierarchy.getLevels();
       if ( target.getDepth() >= levels.size() ) {
         return null;
       }
@@ -1701,7 +1726,7 @@ public TupleList readTuples(
    * {@code supportsTupleRead} (no resolvable fact join) keeps the recorder as a documented decline.
    */
   private Optional<BuiltSql> firstTargetNoStarKeySql(
-    Context<?> context, RolapCube baseCube, List<RolapLevel> targetLevels,
+    Context<?> context, Cube baseCube, List<Level> targetLevels,
     org.eclipse.daanse.rolap.common.sql.ContributionResult contribution,
     boolean unionArm ) {
     if ( !contribution.isSupported()
@@ -1710,11 +1735,12 @@ public TupleList readTuples(
     }
     // Precisely the first-target-no-star-key sub-reason: a first target that resolves its star
     // key (or is no cube level at all) belongs to another decline family.
-    if ( !( targetLevels.get( 0 ) instanceof RolapCubeLevel firstCube )
-        || firstCube.getBaseStarKeyColumn( baseCube ) != null ) {
+    final Level firstCube = targetLevels.get( 0 );
+    if ( !Star.isCubeLevel( firstCube )
+        || Star.of( firstCube ).starKeyColumn( baseCube ) != null ) {
       return Optional.empty();
     }
-    final List<RolapLevel> nonAll = targetLevels.stream().filter( l -> !l.isAll() ).toList();
+    final List<Level> nonAll = targetLevels.stream().filter( l -> !l.isAll() ).toList();
     if ( nonAll.isEmpty() ) {
       return Optional.empty();
     }
@@ -1741,8 +1767,8 @@ public TupleList readTuples(
    * are resolved through the base cube hierarchy exactly as {@code addLevelMemberSql} resolves
    * them, so every build projects the same levels the recorder projects.
    */
-  private record AggReadPlan( String label, List<RolapLevel> targetLevels,
-    List<List<RolapCubeLevel>> collapsedTargets,
+  private record AggReadPlan( String label, List<Level> targetLevels,
+    List<List<Level>> collapsedTargets,
     org.eclipse.daanse.rolap.common.sql.ConstraintContribution contribution,
     org.eclipse.daanse.rolap.common.sql.AggPlan aggPlan,
     Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> having,
@@ -1786,8 +1812,8 @@ public TupleList readTuples(
    * agg-substituted too, so the two channels coincide where both exist — the SCC twins are
    * preferred to keep parity with the collapsed route).
    */
-  private AggReadPlan planAggRead( RolapCube baseCube, AggStar aggStar, WhichSelect whichSelect,
-    List<RolapLevel> targetLevels ) {
+  private AggReadPlan planAggRead( Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
+    List<Level> targetLevels ) {
     if ( whichSelect != WhichSelect.ONLY ) {
       return AggReadPlan.harvest( "agg-arm" );
     }
@@ -1807,8 +1833,8 @@ public TupleList readTuples(
    * lifted semantics run in {@code toContribution} itself, so {@link #planAggRead} is the only
    * caller.
    */
-  private AggReadPlan planAggReadFrom( RolapCube baseCube, AggStar aggStar,
-    List<RolapLevel> targetLevels, org.eclipse.daanse.rolap.common.sql.ConstraintContribution c ) {
+  private AggReadPlan planAggReadFrom( Cube baseCube, AggStar aggStar,
+    List<Level> targetLevels, org.eclipse.daanse.rolap.common.sql.ConstraintContribution c ) {
     if ( c.aggPlan().isEmpty() ) {
       return AggReadPlan.harvest( "agg-unavailable:no-plan" );
     }
@@ -1822,30 +1848,30 @@ public TupleList readTuples(
     // (findBaseCubeHierarchy + same level depth), scan and build on the mapped levels.
     String label;
     boolean virtualMapped = false;
-    final List<RolapLevel> mappedTargets = new ArrayList<>();
-    final List<List<RolapCubeLevel>> collapsedTargets = new ArrayList<>();
+    final List<Level> mappedTargets = new ArrayList<>();
+    final List<List<Level>> collapsedTargets = new ArrayList<>();
     try {
       boolean allCollapsedSingle = true;
       boolean anyDimJoin = false;
       boolean anyCollapsed = false;
-      for ( RolapLevel target : targetLevels ) {
-        RolapHierarchy hierarchy = target.getHierarchy();
-        if ( !target.isAll() && hierarchy instanceof RolapCubeHierarchy cubeHierarchy
+      for ( Level target : targetLevels ) {
+        Hierarchy hierarchy = target.getHierarchy();
+        if ( !target.isAll() && Star.isCubeHierarchy( hierarchy )
             && baseCube != null
-            && !cubeHierarchy.getCube().equalsOlapElement( baseCube ) ) {
+            && !Star.sameElement( Star.of( hierarchy ).cube(), baseCube ) ) {
           // Virtual-cube target: the recorder (addLevelMemberSql) walks the BASE cube hierarchy.
-          hierarchy = baseCube.findBaseCubeHierarchy( hierarchy );
+          hierarchy = Star.of( baseCube ).baseHierarchy( hierarchy );
           virtualMapped = true;
         }
-        List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+        List<Level> levels = (List<Level>) hierarchy.getLevels();
         mappedTargets.add( levels.get( target.getDepth() ) );
-        List<RolapCubeLevel> collapsed = new ArrayList<>();
+        List<Level> collapsed = new ArrayList<>();
         for ( int i = 0; i <= target.getDepth(); i++ ) {
-          RolapLevel lvl = levels.get( i );
+          Level lvl = levels.get( i );
           if ( lvl.isAll() ) {
             continue;
           }
-          RolapCubeLevel cubeLevel = (RolapCubeLevel) lvl;
+          Level cubeLevel = lvl;
           boolean isCollapsed = SqlMemberSource.isLevelCollapsed( aggStar, cubeLevel );
           boolean multipleCols = SqlMemberSource.levelContainsMultipleColumns( lvl );
           anyCollapsed |= isCollapsed;
@@ -1921,14 +1947,14 @@ public TupleList readTuples(
    * mixed-collapsed multi-target and virtual-cube-mapped reads route authoritatively.
    */
   private Optional<BuiltSql> aggAuthoritativeLevelMembersSql(
-    Context<?> context, RolapCube baseCube, AggStar aggStar, WhichSelect whichSelect,
+    Context<?> context, Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
     List<TargetBase> targetGroup, List<TargetBase> sqlTargetGroup ) {
     final Optional<BuiltSql> collapsedAuthoritative =
       aggCollapsedLevelMembersSql( context, baseCube, aggStar, whichSelect, targetGroup );
     if ( collapsedAuthoritative.isPresent() ) {
       return collapsedAuthoritative;
     }
-    final List<RolapLevel> targetLevels = sqlTargetGroup.stream()
+    final List<Level> targetLevels = sqlTargetGroup.stream()
       .map( TargetBase::getLevel ).toList();
     final AggReadPlan plan = planAggRead( baseCube, aggStar, whichSelect, targetLevels );
     if ( !plan.classified() ) {
@@ -2023,7 +2049,7 @@ public TupleList readTuples(
    * the family, or an inexpressible constraint) keeps the recorder as a documented decline.
    */
   private Optional<BuiltSql> computedTupleSql(
-    Context<?> context, RolapCube baseCube, AggStar aggStar, WhichSelect whichSelect,
+    Context<?> context, Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
     List<TargetBase> targetGroup ) {
     if ( aggStar != null ) {
       return Optional.empty();
@@ -2031,7 +2057,7 @@ public TupleList readTuples(
     if ( targetGroup.stream().anyMatch( t -> t.getSrcMembers() != null ) ) {
       return Optional.empty();
     }
-    final List<RolapLevel> targetLevels = targetGroup.stream()
+    final List<Level> targetLevels = targetGroup.stream()
       .map( TargetBase::getLevel ).toList();
     if ( !isComputedExpressionTupleFamily( targetLevels ) ) {
       return Optional.empty();
@@ -2063,7 +2089,7 @@ public TupleList readTuples(
    * i.e. the read was declined by {@code supportsTupleRead} EXACTLY because of a computed
    * expression, not any other topology reason.
    */
-  private boolean isComputedExpressionTupleFamily( List<RolapLevel> targetLevels ) {
+  private boolean isComputedExpressionTupleFamily( List<Level> targetLevels ) {
     if ( targetLevels.stream().anyMatch( l -> l.isParentChild()
         || !TupleSqlMapper.supportsAllowingExpressions( l ) ) ) {
       return false;
@@ -2095,7 +2121,7 @@ public TupleList readTuples(
    * recorder as a documented decline.
    */
   private Optional<BuiltSql> noFactAdjacentTupleSql(
-    Context<?> context, RolapCube baseCube, AggStar aggStar, WhichSelect whichSelect,
+    Context<?> context, Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
     List<TargetBase> targetGroup ) {
     if ( aggStar != null || whichSelect != WhichSelect.ONLY ) {
       return Optional.empty();
@@ -2103,7 +2129,7 @@ public TupleList readTuples(
     if ( targetGroup.stream().anyMatch( t -> t.getSrcMembers() != null ) ) {
       return Optional.empty();
     }
-    final List<RolapLevel> targetLevels = targetGroup.stream()
+    final List<Level> targetLevels = targetGroup.stream()
       .map( TargetBase::getLevel ).toList();
     if ( targetLevels.stream().anyMatch( l -> !TupleSqlMapper.supports( l ) ) ) {
       return Optional.empty(); // level-unsupported family = computedTupleSql / rump, not this route
@@ -2121,7 +2147,7 @@ public TupleList readTuples(
     }
     final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
     final QueryBuildContext buildCtx = QueryBuildContext.of( context );
-    final List<RolapLevel> nonAll = targetLevels.stream().filter( l -> !l.isAll() ).toList();
+    final List<Level> nonAll = targetLevels.stream().filter( l -> !l.isAll() ).toList();
     if ( nonAll.size() == 1 ) {
       RolapUtil.SQL_GEN_LOGGER.debug(
         "level members {}: no-fact-adjacent (all-dropped) -> builder authoritative",
@@ -2178,7 +2204,7 @@ public TupleList readTuples(
    * classifies it next.
    */
   private Optional<BuiltSql> aggCollapsedLevelMembersSql(
-    Context<?> context, RolapCube baseCube, AggStar aggStar, WhichSelect whichSelect,
+    Context<?> context, Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
     List<TargetBase> targetGroup ) {
     // Only the aggStar (recorder-taken) single-target standalone read — the shape addLevelMemberSql
     // reduces to pure addAggColumnToSql projection. A null aggStar is the ordinary non-agg recorder
@@ -2207,34 +2233,34 @@ public TupleList readTuples(
         only.getLevel().getUniqueName(), constraint.getClass().getSimpleName() );
       return Optional.empty();
     }
-    final RolapLevel targetLevel = only.getLevel();
+    final Level targetLevel = only.getLevel();
     // Resolve the level's hierarchy exactly as addLevelMemberSql does (a virtual-cube read maps to the
     // base cube hierarchy) so the projected-level enumeration matches the recorder.
-    RolapHierarchy hierarchy = targetLevel.getHierarchy();
-    if ( !targetLevel.isAll() && hierarchy instanceof RolapCubeHierarchy cubeHierarchy
+    Hierarchy hierarchy = targetLevel.getHierarchy();
+    if ( !targetLevel.isAll() && Star.isCubeHierarchy( hierarchy )
         && baseCube != null
-        && !cubeHierarchy.getCube().equalsOlapElement( baseCube ) ) {
-      hierarchy = baseCube.findBaseCubeHierarchy( hierarchy );
+        && !Star.sameElement( Star.of( hierarchy ).cube(), baseCube ) ) {
+      hierarchy = Star.of( baseCube ).baseHierarchy( hierarchy );
     }
-    final List<RolapLevel> levels = (List<RolapLevel>) hierarchy.getLevels();
+    final List<Level> levels = (List<Level>) hierarchy.getLevels();
     final int levelDepth = targetLevel.getDepth();
     // Every non-all level root..target must be single-column collapsed; otherwise the recorder query
     // carries a dimension join / non-agg projection this route does not model.
-    final List<RolapCubeLevel> collapsedLevels = new ArrayList<>();
+    final List<Level> collapsedLevels = new ArrayList<>();
     for ( int i = 0; i <= levelDepth; i++ ) {
-      RolapLevel lvl = levels.get( i );
+      Level lvl = levels.get( i );
       if ( lvl.isAll() ) {
         continue;
       }
-      if ( !( lvl instanceof RolapCubeLevel cubeLevel )
-          || !SqlMemberSource.isLevelCollapsed( aggStar, cubeLevel )
+      if ( !Star.isCubeLevel( lvl )
+          || !SqlMemberSource.isLevelCollapsed( aggStar, lvl )
           || SqlMemberSource.levelContainsMultipleColumns( lvl ) ) {
         RolapUtil.SQL_GEN_LOGGER.debug(
           "agg-collapsed decline reason=level-not-collapsed-single-column level={} target={}",
           lvl.getUniqueName(), targetLevel.getUniqueName() );
         return Optional.empty();
       }
-      collapsedLevels.add( cubeLevel );
+      collapsedLevels.add( lvl );
     }
     if ( collapsedLevels.isEmpty() ) {
       RolapUtil.SQL_GEN_LOGGER.debug(
@@ -2314,11 +2340,10 @@ public TupleList readTuples(
     return !( constraint instanceof DescendantsConstraint dc ) || dc.contributionReproducesRecorder();
   }
 
-  private boolean targetIsOnBaseCube( TargetBase target, RolapCube baseCube ) {
+  private boolean targetIsOnBaseCube( TargetBase target, Cube baseCube ) {
     return target.getLevel().isAll()
       || baseCube == null
-      || baseCube.findBaseCubeHierarchy(
-      target.getLevel().getHierarchy() ) != null;
+      || Star.of( baseCube ).baseHierarchy( target.getLevel().getHierarchy() ) != null;
   }
 
 
@@ -2342,9 +2367,9 @@ public TupleList readTuples(
 
   private void addAggColumnToSql(
     QueryRecorder sqlQuery, WhichSelect whichSelect, AggStar aggStar,
-    RolapCubeLevel level, Dialect dialect ) {
+    Level level, Dialect dialect ) {
     RolapStar.Column starColumn =
-      level.getStarKeyColumn();
+      Star.of( level ).starKeyColumn();
     AggStar.Table.Column aggColumn = getAggColumn( aggStar, level );
     String aggColExp = aggColumn.generateExprString( dialect );
     final String colAlias =
@@ -2359,9 +2384,9 @@ public TupleList readTuples(
 
 
   private AggStar.Table.Column getAggColumn(
-    AggStar aggStar, RolapCubeLevel level ) {
+    AggStar aggStar, Level level ) {
     RolapStar.Column starColumn =
-      level.getStarKeyColumn();
+      Star.of( level ).starKeyColumn();
     int bitPos = starColumn.getBitPosition();
     return aggStar.lookupColumn( bitPos );
   }
@@ -2372,6 +2397,20 @@ public TupleList readTuples(
    * @param constraint Constraint
    * @return evaluator for constraint
    */
+  /**
+   * What a placed member becomes under the evaluation's role: ROLAP's restricted reader builds every member through
+   * SubstitutingMemberReader (makeMember and allMember substitute), so a native read under a role yields the role's
+   * stand-ins; the bound tree's catalog reader substitutes the same way (RuntimeCatalogReader.substitute).
+   */
+  private java.util.function.UnaryOperator<Member> roleSubstitute() {
+    Evaluator evaluator = getEvaluator( constraint );
+    if ( evaluator == null ) {
+      return java.util.function.UnaryOperator.identity();
+    }
+    org.eclipse.daanse.olap.api.catalog.CatalogReader reader = evaluator.getCatalogReader();
+    return reader::substitute;
+  }
+
   protected Evaluator getEvaluator( TupleConstraint constraint ) {
     if ( constraint instanceof SqlContextConstraint ) {
       return constraint.getEvaluator();
@@ -2399,7 +2438,7 @@ public TupleList readTuples(
   public AggStar chooseAggStar(
     TupleConstraint constraint,
     Evaluator evaluator,
-    RolapCube baseCube,
+    Cube baseCube,
     boolean useAggregates) {
     if ( !useAggregates ) {
       return null;
@@ -2410,15 +2449,15 @@ public TupleList readTuples(
     }
 
     if ( baseCube == null ) {
-      baseCube = (RolapCube) evaluator.getCube();
+      baseCube = evaluator.getCube();
     }
 
     // Current cannot support aggregate tables for virtual cubes
-    if ( baseCube instanceof RolapVirtualCube ) {
+    if ( Star.isVirtual( baseCube ) ) {
       return null;
     }
 
-    RolapStar star = baseCube.getStar();
+    RolapStar star = Star.of( baseCube ).star();
     final int starColumnCount = star.getColumnCount();
     BitKey measureBitKey = BitKey.Factory.makeBitKey( starColumnCount );
     BitKey levelBitKey = BitKey.Factory.makeBitKey( starColumnCount );
@@ -2439,12 +2478,13 @@ public TupleList readTuples(
         .getMembersArray();
 
     // if measure is calculated, we can't continue
-    if ( !( members[ 0 ] instanceof RolapBaseCubeMeasure measure ) ) {
+    // a stored measure of a cube with facts of its own, in either tree (a ROLAP RolapBaseCubeMeasure or a bound
+    // measure with a star binding); asked for the ROLAP class only, the bound tree never chose an aggregate table
+    if ( !Star.isBaseMeasure( members[ 0 ] ) || Star.of( members[ 0 ] ).starMeasure() == null ) {
       return null;
     }
 
-    int bitPosition =
-      ( (RolapStar.Measure) measure.getStarMeasure() ).getBitPosition();
+    int bitPosition = Star.of( members[ 0 ] ).starMeasure().getBitPosition();
 
     // set a bit for each level which is constrained in the context
     final CellRequest request =
@@ -2463,10 +2503,10 @@ public TupleList readTuples(
 
     // set the masks
     for ( TargetBase target : targets ) {
-      RolapLevel level = target.level;
+      Level level = target.level;
       if ( !level.isAll() ) {
         RolapStar.Column column =
-          ( (RolapCubeLevel) level ).getBaseStarKeyColumn( baseCube );
+          Star.of( level ).starKeyColumn( baseCube );
         if ( column != null ) {
           levelBitKey.set( column.getBitPosition() );
         }
@@ -2501,8 +2541,7 @@ public TupleList readTuples(
       for ( Member slicer : ( (RolapEvaluator) evaluator ).getSlicerMembers() ) {
         final Level level = slicer.getLevel();
         if ( level != null && !level.isAll() ) {
-          final RolapStar.Column column = ( (RolapCubeLevel) level )
-            .getBaseStarKeyColumn( baseCube );
+          final RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
           levelBitKey.set( column.getBitPosition() );
         }
       }

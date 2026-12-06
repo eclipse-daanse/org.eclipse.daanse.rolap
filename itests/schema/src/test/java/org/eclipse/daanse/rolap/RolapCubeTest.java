@@ -67,6 +67,9 @@ import org.eclipse.daanse.test.FoodmartData;
  * @author mkambol
  * @since 25 January, 2007
  */
+@org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+        disabledReason = "tests the ROLAP element class RolapCube itself, which the bound tree has not; it falls with"
+            + " the ROLAP tree")
 @RolapContextTest(FoodmartTestInstance.class)
 class RolapCubeTest {
 

@@ -39,6 +39,8 @@ import org.junit.jupiter.api.Test;
  * refused only while a cube USING the affected hierarchy caches members —
  * unrelated cubes with members=on do not block them.
  */
+@org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+        disabledReason = "ROLAP member reader internals (RolapCubeMember and its member cache); they go with the reader")
 class SharedMemberCachePolicyTest {
 
     @Test

@@ -13,7 +13,6 @@
  */
 package org.eclipse.daanse.rolap.common.writeback;
 
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.olap.api.element.StoredMeasure;
 import org.eclipse.daanse.olap.api.element.Level;
@@ -426,12 +425,16 @@ public class ScenarioImpl implements Scenario {
      * [Scenario].[{id}] for each cube that has writeback enabled. (Currently
      * a cube has writeback enabled iff it has a dimension called "Scenario".)
      *
-     * @param schema Schema
+     * @param catalog the catalog, of either tree
  */
-    public void register(RolapCatalog schema) {
+    public void register(org.eclipse.daanse.olap.api.element.Catalog catalog) {
         // Add a value to the [Scenario] dimension of every cube that has
         // writeback enabled.
-        // publishing the scenario member creates an element (RolapCube.createCalculatedMember with a compiled Calc)
+        // publishing the scenario member creates an element (RolapCube.createCalculatedMember with a compiled Calc);
+        // a catalog of the bound tree has no ROLAP cube to publish it in
+        if (!(catalog instanceof org.eclipse.daanse.rolap.element.RolapCatalog schema)) {
+            return;
+        }
         for (RolapCube cube : schema.getCubeList()) {
             for (Hierarchy hierarchy : cube.getHierarchies()) {
                 if (isScenario(hierarchy)) {
@@ -473,7 +476,7 @@ public class ScenarioImpl implements Scenario {
         final int savepoint = evaluator.savepoint();
         try {
             evaluator.setContext(
-                evaluator.getCube().getAtomicCellCountMeasure());
+                evaluator.getCube().atomicCellCountMeasure().orElse(null));
             final Object o = evaluator.evaluateCurrent();
             if (o == NotLoaded.INSTANCE) {
                 // dirty batching pass whose results are discarded - the
@@ -515,7 +518,8 @@ public class ScenarioImpl implements Scenario {
         int k = 0;
         for (Member member : memberList) {
             if (member.isMeasure()) {
-                member = cube.atomicCellCountMeasure().orElse(null);
+                // the SQL family knows which measure counts the atomic cells, in either tree
+                member = Star.of(cube).atomicCellCountMeasure().orElse(null);
                 assert member != null
                     : "fact count measure is required for writeback cubes";
             }

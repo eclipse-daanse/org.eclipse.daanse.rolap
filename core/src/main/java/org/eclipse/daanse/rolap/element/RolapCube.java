@@ -498,6 +498,11 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
     }
 
     @Override
+    public List<RolapCube> baseCubes() {
+        return getBaseCubes();
+    }
+
+    @Override
     public BitKey closureColumnBitKey() {
         return getClosureColumnBitKey();
     }
@@ -595,7 +600,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
     }
 
     void loadAggGroup(org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube mappingCube) {
-        aggGroup = ExplicitRules.Group.make(this, mappingCube);
+        aggGroup = ExplicitRules.Group.make(this, getCatalog().describeFacts(mappingCube));
     }
 
     /**
@@ -1152,6 +1157,11 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         if (getContext().getConfig().disableCaching()) {
             clearCachedAggregations(true);
         }
+    }
+
+    @Override
+    public void clearWorkingStores() {
+        clearCachedAggregations(true);
     }
 
     /** Empties the calling thread's working stores of this cube's stars —
@@ -2056,7 +2066,8 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
      *
      * @see org.eclipse.daanse.olap.util.type.TypeWrapperExp
      */
-    static Expression createDummyExp(final Calc<?> calc) {
+    /** An expression whose compiled form is the given Calc -- for a member that carries a computed value. */
+    public static Expression createDummyExp(final Calc<?> calc) {
         OperationAtom functionAtom = new FunctionOperationAtom("dummy");
 
         FunctionMetaData functionMetaData = new FunctionMetaDataR(functionAtom, null,
@@ -2396,17 +2407,12 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                         // (quoting and literal spelling live in the renderer). Stored per the
                         // mapping-model contract as a pre-rendered string, tagged with the live
                         // dialect only (the body is dialect-rendered, not generic).
-                        List<org.eclipse.daanse.sql.statement.api.model.Statement> arms =
-                            new ArrayList<>();
                         String factSchema = mappingTable.getTable()
                             .getNamespace() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema s
                                     ? s.getName()
                                     : null;
-                        arms.add(writebackColumnsArm(writebackTable, factSchema, mappingTable.getTable().getName()));
-                        arms.addAll(writebackUnionArms(writebackTable, rolapSessionValues));
-                        String sql = org.eclipse.daanse.rolap.common.SqlRender.render(
-                            org.eclipse.daanse.sql.statement.api.model.SetOperation.unionAll(arms),
-                            dialect).sql();
+                        String sql = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.over(writebackTable,
+                            factSchema, mappingTable.getTable().getName(), rolapSessionValues, dialect);
                         org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
                         sqlStatement.setBody(sql);
                         sqlStatement.getDialects().add(dialect.name());
@@ -2435,7 +2441,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         if (mappingView.getSql() != null && mappingView.getSql().getDialectStatements() != null) {
             // The appended arms rendered once on the statement model; the existing per-dialect
             // view body stays the mapping-model string it always was.
-            final String appended = renderWritebackUnionArms(dialect, writebackTable, sessionValues);
+            final String appended = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.unionTail(dialect, writebackTable, sessionValues);
             List<? extends org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement> statements = mappingView.getSql().getDialectStatements().stream()
                 .map(sql -> {
                     SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
@@ -2457,58 +2463,6 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         setFact(sqls);
         register();
     }
-
-    /** One {@code select <writeback columns> from <table>} arm of the writeback fact view —
-     *  schema-qualified when the table carries one; the alias stays the bare table name. */
-    static org.eclipse.daanse.sql.statement.api.model.Statement writebackColumnsArm(
-            RolapWritebackTable writebackTable, String schema, String table) {
-        org.eclipse.daanse.sql.statement.api.SelectStatementBuilder q =
-            org.eclipse.daanse.sql.statement.api.SelectStatementBuilder.create();
-        for (org.eclipse.daanse.rolap.common.writeback.RolapWritebackColumn c : writebackTable.getColumns()) {
-            q.project(org.eclipse.daanse.sql.statement.api.Expressions.column(c.getColumn().getName()), null);
-        }
-        q.from(org.eclipse.daanse.sql.statement.api.From.table(
-            org.eclipse.daanse.sql.statement.api.From.tableRef(schema, table),
-            org.eclipse.daanse.sql.statement.api.model.TableAlias.of(table)));
-        return q.build();
-    }
-
-    /**
-     * The writeback-table arm plus one FROM-less literal SELECT per session-value row (the
-     * legacy {@code generateUnionAllSql} shape) — the {@code union all} tail of the writeback
-     * fact view, dialect-free until the renderer spells literals and quoting.
-     */
-    static List<org.eclipse.daanse.sql.statement.api.model.Statement> writebackUnionArms(
-            RolapWritebackTable writebackTable, List<Map<String, Map.Entry<Datatype, Object>>> sessionValues) {
-        List<org.eclipse.daanse.sql.statement.api.model.Statement> arms = new ArrayList<>();
-        arms.add(writebackColumnsArm(writebackTable, writebackTable.getSchema(), writebackTable.getName()));
-        if (sessionValues != null) {
-            for (Map<String, Map.Entry<Datatype, Object>> row : sessionValues) {
-                org.eclipse.daanse.sql.statement.api.SelectStatementBuilder q =
-                    org.eclipse.daanse.sql.statement.api.SelectStatementBuilder.create();
-                for (Map.Entry<String, Map.Entry<Datatype, Object>> en : row.entrySet()) {
-                    q.project(org.eclipse.daanse.sql.statement.api.Expressions.literal(
-                            en.getValue().getValue(), en.getValue().getKey()), null,
-                        org.eclipse.daanse.sql.statement.api.model.ColumnAlias.of(en.getKey()));
-                }
-                arms.add(q.build());
-            }
-        }
-        return arms;
-    }
-
-    /** The rendered {@code " union all ..."} tail appended to an existing view-fact body. */
-    static String renderWritebackUnionArms(Dialect dialect, RolapWritebackTable writebackTable,
-            List<Map<String, Map.Entry<Datatype, Object>>> sessionValues) {
-        List<org.eclipse.daanse.sql.statement.api.model.Statement> arms =
-            writebackUnionArms(writebackTable, sessionValues);
-        String rendered = arms.size() == 1
-            ? org.eclipse.daanse.rolap.common.SqlRender.render(arms.get(0), dialect).sql()
-            : org.eclipse.daanse.rolap.common.SqlRender.render(
-                org.eclipse.daanse.sql.statement.api.model.SetOperation.unionAll(arms), dialect).sql();
-        return " union all " + rendered;
-    }
-
 
     @Override
     public void restoreFact() {

@@ -25,7 +25,6 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
@@ -341,7 +340,7 @@ public final class TupleSqlMapper {
             JoinOrder joinOrder) {
         Level targetLevel = targetLevels.get(0);
         Level cubeLevel0 =
-                (targetLevel instanceof RolapCubeLevel cl) ? cl : null;
+                Star.isCubeLevel(targetLevel) ? targetLevel : null;
         // The fact comes from the first join table's star; or — when there are no join tables but the target
         // level still needs its OWN non-empty existence join (factJoinRequired: a NonEmptyCrossJoin with an
         // all-member co-arg — the addLevelConstraint→joinLevelTableToFactTable case) — from the target
@@ -407,11 +406,10 @@ public final class TupleSqlMapper {
             List<? extends Level> tLevels = target.getHierarchy().getLevels();
             for (int i = 0; i <= target.getDepth(); i++) {
                 Level lvl = tLevels.get(i);
-                if (lvl.isAll()
-                        || !(lvl instanceof RolapCubeLevel tcl)) {
+                if (lvl.isAll() || !Star.isCubeLevel(lvl)) {
                     continue;
                 }
-                RolapStar.Column key = Star.of(tcl).starKeyColumn(baseCube);
+                RolapStar.Column key = Star.of(lvl).starKeyColumn(baseCube);
                 if (key != null && !dimAliases.contains(key.getTable().getAlias())
                         && !key.getTable().getAlias().equals(fact.getAlias())) {
                     targetChainTables.add(key.getTable());
@@ -693,8 +691,8 @@ public final class TupleSqlMapper {
         // This builder serves ONLY the topology supportsTupleRead declines with
         // no-fact-adjacent-table: a first target whose star chain has a fact-adjacent table belongs
         // to the authoritative fact-joined read, not here.
-        if (first instanceof RolapCubeLevel firstCube) {
-            RolapStar.Column firstKey = Star.of(firstCube).starKeyColumn(baseCube);
+        if (Star.isCubeLevel(first)) {
+            RolapStar.Column firstKey = Star.of(first).starKeyColumn(baseCube);
             if (firstKey != null && factAdjacentTable(firstKey.getTable(),
                     firstKey.getTable().getStar().getFactTable()) != null) {
                 return "fact-adjacent-first-target (authoritative shape)";
@@ -1015,7 +1013,8 @@ public final class TupleSqlMapper {
                 return false;
             }
         }
-        if (!(targetLevels.get(0) instanceof RolapCubeLevel firstCube)) {
+        Level firstCube = targetLevels.get(0);
+        if (!Star.isCubeLevel(firstCube)) {
             if (!allowParentChild && !quiet) {
                 org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
                         "supportsTupleRead decline reason=first-target-not-cube-level");
@@ -1049,7 +1048,8 @@ public final class TupleSqlMapper {
                 if (lvl.isAll()) {
                     continue;
                 }
-                if (!(lvl instanceof RolapCubeLevel cl)) {
+                Level cl = lvl;
+                if (!Star.isCubeLevel(cl)) {
                     if (!allowParentChild && !quiet) {
                         org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
                                 "supportsTupleRead decline reason=further-target-not-cube-level");
@@ -1182,7 +1182,8 @@ public final class TupleSqlMapper {
                 return "t4-other:level-unsupported";
             }
         }
-        if (!(targetLevels.get(0) instanceof RolapCubeLevel firstCube)) {
+        Level firstCube = targetLevels.get(0);
+        if (!Star.isCubeLevel(firstCube)) {
             return "t4-no-star-key-survivor:first-not-cube-level";
         }
         RolapStar.Column firstKey = Star.of(firstCube).starKeyColumn(baseCube);
@@ -1209,7 +1210,8 @@ public final class TupleSqlMapper {
                 if (lvl.isAll()) {
                     continue;
                 }
-                if (!(lvl instanceof RolapCubeLevel cl)) {
+                Level cl = lvl;
+                if (!Star.isCubeLevel(cl)) {
                     return "t4-no-star-key-survivor:further-not-cube-level";
                 }
                 RolapStar.Column key = Star.of(cl).starKeyColumn(baseCube);

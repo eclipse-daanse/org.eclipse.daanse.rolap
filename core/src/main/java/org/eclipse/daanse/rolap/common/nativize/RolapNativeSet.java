@@ -312,7 +312,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // table: a fact-rooted ColumnPredicate adds no join steps of its own (the fact join is the
           // cross join's existence join, forced anyway) — only the WHERE conjunct, in arg order.
           RolapStar star =
-              baseCube != null ? Star.of( baseCube ).star() : getEvaluator().getCube().getStar();
+              Star.of( baseCube != null ? baseCube : getEvaluator().getCube() ).star();
           if ( star == null ) {
             // No star to hang the conjunct on (virtual cube without a fact) — cannot express it.
             throw dead( "set-arg-empty-members-no-star" );
@@ -872,7 +872,8 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
       final List<MemberLoadRegistry> registries = new ArrayList<>();
       for ( CrossJoinArg arg : args ) {
         Level level = arg.getLevel();
-        if ( level == null ) {
+        if ( level == null || isBound( level ) ) {
+          // the bound tree's loader guards its own loads; it publishes into no ROLAP member cache
           continue;
         }
         MemberReader reader = schemaReader.getMemberReader( level.getHierarchy() );
@@ -907,9 +908,13 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
       }
 
       Hierarchy hierarchy = level.getHierarchy();
-      MemberReader mr = schemaReader.getMemberReader( hierarchy );
-      MemberBuilder mb = mr.getMemberBuilder();
-      Util.assertTrue( mb != null, "MemberBuilder not found" );
+      // a level of the bound tree is placed through its hierarchy's loader (PlacingTarget), no builder needed
+      MemberBuilder mb = null;
+      if ( !isBound( level ) ) {
+        MemberReader mr = schemaReader.getMemberReader( hierarchy );
+        mb = mr.getMemberBuilder();
+        Util.assertTrue( mb != null, "MemberBuilder not found" );
+      }
 
       if ( arg instanceof MemberListCrossJoinArg memberListCrossJoinArg
         && memberListCrossJoinArg.hasCalcMembers() ) {
@@ -939,6 +944,11 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
     }
   }
 
+  /** Whether a level belongs to the bound tree (its members are placed through the hierarchy's loader). */
+  private static boolean isBound( Level level ) {
+    return level.getHierarchy() instanceof org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
+  }
+
   /**
    * Tests whether non-native evaluation is preferred for the given arguments.
    *
@@ -948,6 +958,13 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
   protected boolean isPreferInterpreter(
     CrossJoinArg[] args,
     boolean joinArg ) {
+    // a level a bound parent-child hierarchy derived for one depth has no column of its own: the
+    // members of one depth are the interpreter's to pick
+    for ( CrossJoinArg arg : args ) {
+      if ( Star.isDepthLevel( arg.getLevel() ) ) {
+        return true;
+      }
+    }
     for ( CrossJoinArg arg : args ) {
       if ( !arg.isPreferInterpreter( joinArg ) ) {
         return false;
@@ -992,6 +1009,12 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // appropriate LimitedRollupMember.
           contextMember =
             schemaReader.substitute( hierarchy.getAllMember() );
+        } else if ( !( hierarchy instanceof org.eclipse.daanse.rolap.element.RolapHierarchy ) ) {
+          // the bound tree has no member reader to wrap a root of: its hidden All member stands there and
+          // constrains nothing; the role reaches the read through the arguments, which its catalog reader already
+          // cuts to the members the role sees (AccessControlTest testRollupPolicyWithNative*NoAll). A stand-in over
+          // the visible roots, as Mondrian's MultiCardinalityDefaultMember, read nothing here at all.
+          contextMember = hierarchy.getAllMember();
         } else {
           // If there is no All member on a role restricted hierarchy,
           // use a restricted member based on the set of accessible

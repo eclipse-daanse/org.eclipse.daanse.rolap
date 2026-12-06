@@ -51,11 +51,20 @@ class RolapStarTest {
 
     static class RolapStarForTests extends RolapStar {
         public RolapStarForTests(
-            final RolapCatalog schema,
+            final org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema,
             final Context<?> context,
             final RelationalSource fact)
         {
             super(schema, context, fact);
+        }
+
+        /** Over the described fact, as the binder builds a star of the bound tree (no mapping key). */
+        public RolapStarForTests(
+            final org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema,
+            final Context<?> context,
+            final org.eclipse.daanse.olap.metadata.relational.RelationalSource described)
+        {
+            super(schema, context, null, described);
         }
 
         public org.eclipse.daanse.olap.metadata.relational.RelationalSource cloneRelationForTests(
@@ -66,19 +75,20 @@ class RolapStarTest {
         }
     }
 
+    /** The star of a cube of either tree, read through the SQL family's binding. */
     RolapStar getRolapStar(Connection con, String starName) {
-        RolapCube cube =
-            (RolapCube) con.getCatalog().lookupCube(starName).orElseThrow();
-        return cube.getStar();
+        return org.eclipse.daanse.rolap.common.binding.Star.of(
+            con.getCatalog().lookupCube(starName).orElseThrow()).star();
     }
 
     RolapStarForTests getStar(Connection connection, String starName) {
         RolapStar rs =  getRolapStar(connection, starName);
 
+        // the star's own described fact: a star of the bound tree has no mapping key (getFactSource() is null)
         return new RolapStarForTests(
             rs.getCatalog(),
             rs.getContext(),
-            rs.getFactSource());
+            rs.getFactTable().getDescribedRelation());
     }
 
     /**

@@ -3287,6 +3287,8 @@ class TestAggregationManager extends BatchTestCase {
     @RolapConfig(key = ConfigConstants.USE_AGGREGATES, value = "true", type = Boolean.class)
     @RolapContextTest(catalog = { CatalogSupplier.class, SchemaModifiersEmf.TestAggregationManagerModifier7.class },
         database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
+    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+        disabledReason = "reads the ROLAP catalog's aggregate stars (a cast to RolapCatalog), which the bound tree has not")
     void testAggStarWithIgnoredColumnsRequiresRollup(Context<?> context) {
         prepareContext(context);
         boolean chooseAggregateByVolume = context.getConfigValue(ConfigConstants.CHOOSE_AGGREGATE_BY_VOLUME, ConfigConstants.CHOOSE_AGGREGATE_BY_VOLUME_DEFAULT_VALUE ,Boolean.class);
@@ -3466,6 +3468,8 @@ class TestAggregationManager extends BatchTestCase {
     @RolapConfig(key = ConfigConstants.GENERATE_FORMATTED_SQL, value = "true", type = Boolean.class)
     @RolapContextTest(catalog = { CatalogSupplier.class, SchemaModifiersEmf.TestAggregationManagerModifier4.class },
         database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
+    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+        disabledReason = "reads the ROLAP catalog's aggregate stars (a cast to RolapCatalog), which the bound tree has not")
     void testAggStarWithIgnoredColumnsAndCountDistinct(Context<?> context) {
         prepareContext(context);
         /*

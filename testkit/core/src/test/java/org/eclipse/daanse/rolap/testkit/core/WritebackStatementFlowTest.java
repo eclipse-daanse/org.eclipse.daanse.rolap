@@ -117,13 +117,14 @@ class WritebackStatementFlowTest {
      */
     @Test
     void pendingRowsAreBracketedAndTheFactComesBack() {
-        Object before = ((org.eclipse.daanse.rolap.element.RolapCube) cube).getFact();
+        // the star the cube reads its cells from: the ROLAP cube's star over its rewritten fact, the bound tree's star
+        // rebound over the writeback view; either way another one inside, the same one again afterwards
+        Object before = Star.of(cube).star();
 
-        Object during = cube.withPendingRows(List.of(),
-                () -> ((org.eclipse.daanse.rolap.element.RolapCube) cube).getFact());
+        Object during = cube.withPendingRows(List.of(), () -> Star.of(cube).star());
 
         assertThat(during).isNotSameAs(before);
-        assertThat(((org.eclipse.daanse.rolap.element.RolapCube) cube).getFact()).isSameAs(before);
+        assertThat(Star.of(cube).star()).isSameAs(before);
     }
 
     /**

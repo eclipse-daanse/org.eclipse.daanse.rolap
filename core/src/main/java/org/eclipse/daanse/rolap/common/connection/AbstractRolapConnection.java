@@ -43,6 +43,7 @@ import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.access.Role;
 import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
 import org.eclipse.daanse.olap.api.execution.Execution;
@@ -92,7 +93,7 @@ public abstract class AbstractRolapConnection extends ConnectionBase {
   protected final ConnectionProps connectionProps;
 
   private RolapContext context = null;
-  protected final RolapCatalog catalog;
+  protected final org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog;
   private CatalogReader schemaReader;
   private Role role;
   private Locale locale = Locale.getDefault();   private Scenario scenario;
@@ -114,7 +115,7 @@ public abstract class AbstractRolapConnection extends ConnectionBase {
    * @param connectionProps  ConnectionProps
    *
    */
-    protected AbstractRolapConnection(RolapContext context, RolapCatalog catalog, ConnectionProps connectionProps) {
+    protected AbstractRolapConnection(RolapContext context, org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog, ConnectionProps connectionProps) {
         this.context = context;
         this.id = ID_GENERATOR.getAndIncrement();
 
@@ -173,7 +174,12 @@ public void close() {
   }
 
   @Override
-public RolapCatalog getCatalog() {
+public Catalog getCatalog() {
+    return catalog.catalog();
+  }
+
+  /** The pool entry this connection reads: the element tree and the family's bindings. */
+  public org.eclipse.daanse.rolap.common.catalog.SqlCatalog sqlCatalog() {
     return catalog;
   }
 
@@ -284,7 +290,7 @@ public Result execute( Query query ) {
 
       Result result = ExecutionContext.where(execution.asContext(), () -> {
         statement.start( execution );
-        ( (RolapCube) query.getCube() ).clearCachedAggregations( true );
+        org.eclipse.daanse.rolap.common.binding.Star.of( query.getCube() ).clearWorkingStores();
         RolapResult  rolapResult = new RolapResult( execution, true );
         Result res = rolapResult;
         int i = 0;
@@ -294,7 +300,7 @@ public Result execute( Query query ) {
           }
           ++i;
         }
-        ( (RolapCube) query.getCube() ).clearCachedAggregations( true );
+        org.eclipse.daanse.rolap.common.binding.Star.of( query.getCube() ).clearWorkingStores();
         return res;
       });
       statement.end( execution );
@@ -338,7 +344,7 @@ public void setRole( Role role ) {
     assert role != null;
 
     this.role = role;
-    this.schemaReader = new RolapCatalogReader( context,role, catalog );
+    this.schemaReader = catalog.reader( context, role );
   }
 
   @Override

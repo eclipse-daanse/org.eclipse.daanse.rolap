@@ -917,10 +917,10 @@ public class SegmentBuilder {
             SegmentBuilder.toConstrainedColumns(segment.predicates);
         final List<SegmentPredicate> cp =
             SegmentPredicates.toWire(segment.compoundPredicateList);
-        final Catalog schema = segment.star.getCatalog();
+        final org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema = segment.star.getCatalog();
         return new SegmentHeader(
             schema.getName(),
-            Star.of(schema).checksum(),
+            schema.checksum(),
             segment.measure.getCubeName(),
             segment.measure.getName(),
             cc,
