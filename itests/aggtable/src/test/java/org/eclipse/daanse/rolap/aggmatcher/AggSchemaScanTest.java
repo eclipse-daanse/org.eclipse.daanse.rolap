@@ -36,7 +36,6 @@ import java.util.List;
 
 import javax.sql.DataSource;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.aggmatcher.JdbcSchema;
@@ -46,7 +45,6 @@ import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
-import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 /**
   * Test if AggSchemaScan and AggCatalogScan properties are used in JdbcSchema loadTablesOfType
@@ -65,8 +63,9 @@ class AggSchemaScanTest {
       sqlConnection = dataSource.getConnection();
 
       Catalog catalogMapping = ((RolapContext) context).getCatalogMapping();
-      List<? extends Schema> schemas = Packages.available(catalogMapping, Schema.class);
-      Schema databaseSchema = schemas.getFirst();
+      // the database schema as the catalog describes it
+      org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef databaseSchema =
+          new org.eclipse.daanse.rolap.connector.mapping.MappingConnector(catalogMapping).catalog().schemas().getFirst();
 
       //RolapConnectionPropsR rc = new ConnectionProps(List.of(), false, Locale.getDefault(), 0l, TimeUnit.SECONDS, Optional.of("bogus"),Optional.of("bogus"));
       JdbcSchema jdbcSchema = new JdbcSchema(databaseSchema);
@@ -154,8 +153,9 @@ class AggSchemaScanTest {
         return;
       }
       Catalog catalogMapping = ((RolapContext) context).getCatalogMapping();
-      List<? extends Schema> schemas = Packages.available(catalogMapping, Schema.class);
-      Schema databaseSchema = schemas.getFirst();
+      // the database schema as the catalog describes it
+      org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef databaseSchema =
+          new org.eclipse.daanse.rolap.connector.mapping.MappingConnector(catalogMapping).catalog().schemas().getFirst();
       JdbcSchema jdbcSchema = new JdbcSchema(databaseSchema);
       //The foodmart schema has 37 tables.
       assertEquals( 37, jdbcSchema.getTablesMap().size() );

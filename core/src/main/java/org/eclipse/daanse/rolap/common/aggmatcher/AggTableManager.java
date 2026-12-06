@@ -42,7 +42,6 @@ import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationMatchRulesSupplier;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.common.util.PojoUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.ListRecorder;
 import org.eclipse.daanse.rolap.common.aggmatcher.MessageRecorder;
 import org.eclipse.daanse.rolap.common.aggmatcher.RecorderException;
@@ -50,7 +49,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 
-import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 /**
  * Manages aggregate tables.
  *
@@ -71,6 +69,7 @@ public class AggTableManager {
 
     private final Catalog schema;
     private final Context<?> context;
+    private final java.util.function.Supplier<List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef>> describedSchemas;
     private final static String aggLoadingError = "Error while loading/reloading aggregates.";
     private final static String aggLoadingExceededErrorCount =
         "Too many errors, ''{0,number}'', while loading/reloading aggregates.";
@@ -79,9 +78,15 @@ public class AggTableManager {
         "Context ''{0}'': For Fact table ''{1}'', the column ''{2}'' is neither a measure or foreign key\".";
 
 
-    public AggTableManager(final Catalog schema, Context context) {
+    /**
+     * @param describedSchemas the database schemas of the catalog as its description has them, asked when the
+     *                         aggregates are loaded
+     */
+    public AggTableManager(final Catalog schema, Context context,
+            java.util.function.Supplier<List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef>> describedSchemas) {
         this.schema = schema;
 		this.context = context;
+        this.describedSchemas = describedSchemas;
     }
 
     /**
@@ -158,21 +163,20 @@ public class AggTableManager {
 //            connectionProps.aggregateScanCatalog();
             Optional<String> oAaggregateScanSchema=    connectionProps.aggregateScanSchema();
 
-			List<? extends org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema> schemas = org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages
-					.available(((RolapContext) context).getCatalogMapping(),
-							org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema.class);
-
-			org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema databaseSchema = schemas.getFirst();
-			if (oAaggregateScanSchema.isPresent()) {
-				String aaggregateScanSchema = oAaggregateScanSchema.get();
-
-				for (org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema dbs : schemas) {
-					if (dbs.getName().equals(aaggregateScanSchema)) {
-						databaseSchema = dbs;
-						break;
-					}
-				}
-			}
+            // the database schemas as the catalog describes them; the scan schema of the connection picks one
+            List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef> schemas = describedSchemas.get();
+            if (schemas.isEmpty()) {
+                return;
+            }
+            org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef databaseSchema = schemas.getFirst();
+            if (oAaggregateScanSchema.isPresent()) {
+                for (org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef dbs : schemas) {
+                    if (dbs.name().equals(oAaggregateScanSchema.get())) {
+                        databaseSchema = dbs;
+                        break;
+                    }
+                }
+            }
             JdbcSchema db = new JdbcSchema(databaseSchema);
 
             for (RolapStar star : getStars()) {
@@ -207,7 +211,6 @@ public class AggTableManager {
 
                 for (JdbcSchema.Table dbTable : db.getTables()) {
                     String name = dbTable.getName();
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet t = dbTable.getModelTable();
                     // Do the catalog schema aggregate excludes, exclude
                     // this table name.
                     if (ExplicitRules.excludeTable(name, aggGroups)) {
@@ -249,9 +252,8 @@ public class AggTableManager {
                     if (makeAggStar) {
                         dbTable.setTableUsageType(
                             JdbcSchema.TableUsageType.AGG);
-                        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource q = SourceFactory.eINSTANCE.createTableSource();
-                        q.setTable(t);
-                        dbTable.table = q;
+                        dbTable.table = new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table(
+                            null, dbTable.getModelTable(), null, List.of());
                         AggStar aggStar = AggStar.makeAggStar(
                             star,
                             dbTable,
@@ -321,24 +323,14 @@ public class AggTableManager {
 
             dbFactTable.setTableUsageType(JdbcSchema.TableUsageType.FACT);
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation =
-                star.getFactSource();
-            
-            // never null: a non-table fact relation (view, inline, join)
-            // simply carries no hints - addAll(null) below was an NPE
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.source.TableQueryOptimizationHint> tableHints = List.of();
-            if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table) {
-                tableHints = PojoUtil.getOptimizationHints(table.getOptimizationHints());
-            }
-            
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet t = dbFactTable.getModelTable();
-
-            String alias = null;
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource q = SourceFactory.eINSTANCE.createTableSource();
-            q.setAlias(alias);
-            q.setTable(t);
-            q.getOptimizationHints().addAll(tableHints);
-            dbFactTable.table = q;
+            // the fact table carries the hints its relation in the star gives (a view, an inline table or a join gives
+            // none)
+            List<org.eclipse.daanse.olap.metadata.relational.RelationalSource.OptimizationHint> tableHints =
+                star.getFactTable().getDescribedRelation()
+                    instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table
+                    ? table.hints() : List.of();
+            dbFactTable.table = new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table(
+                null, dbFactTable.getModelTable(), null, tableHints);
 
             for (JdbcSchema.Table.Column factColumn
                 : dbFactTable.getColumns())

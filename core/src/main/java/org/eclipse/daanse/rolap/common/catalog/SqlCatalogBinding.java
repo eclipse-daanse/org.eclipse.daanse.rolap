@@ -76,7 +76,10 @@ public final class SqlCatalogBinding implements SqlCatalog {
     private StarBinder starBinder;
     private final AtomicBoolean finalCleanUpDone = new AtomicBoolean();
 
-    /** The catalog of a context's mapping, bound and its stars built; what the pool makes under its key. */
+    /**
+     * The catalog of a context, bound and its stars built; what the pool makes under its key. The context serves a
+     * mapping, which the mapping connector translates here, or a description.
+     */
     public static SqlCatalogBinding bind(RolapContext context, ConnectionProps connectionProps, RolapCatalogKey key) {
         return new SqlCatalogBinding(context, connectionProps, key);
     }
@@ -88,9 +91,14 @@ public final class SqlCatalogBinding implements SqlCatalog {
         // a description the model refuses is the engine's runtime error, as ROLAP raises a bad catalog (the findings
         // depend on nothing, so they know no engine exception)
         try {
-            MappingConnector connector = new MappingConnector(mapping);
-            org.eclipse.daanse.olap.metadata.model.CatalogDef described = connector.catalog();
-            this.translation = new Translation(described, connector.relational());
+            if (mapping != null) {
+                MappingConnector connector = new MappingConnector(mapping);
+                org.eclipse.daanse.olap.metadata.model.CatalogDef described = connector.catalog();
+                this.translation = new Translation(described, connector.relational());
+            } else {
+                // a description written without a mapping: there is no mapping relation to translate
+                this.translation = new Translation(context.getCatalogDescriptionSupplier().orElseThrow().get(), null);
+            }
         } catch (org.eclipse.daanse.olap.findings.FindingException e) {
             throw new org.eclipse.daanse.olap.api.exception.OlapRuntimeException(e.getMessage(), e);
         }
@@ -152,7 +160,7 @@ public final class SqlCatalogBinding implements SqlCatalog {
         context.removeConnection(internalConnection);
         context.removeStatement(internalConnection.getInternalStatement());
         catalog.internalConnection(internalConnection);
-        this.aggTableManager = new AggTableManager(catalog, context);
+        this.aggTableManager = new AggTableManager(catalog, context, this::describedSchemas);
         this.nativeRegistry = new RolapNativeRegistry(context.getConfig(),
                 context.getConfig().nativeTupleCacheMaxTuples());
         // the database under the catalog, for DBSCHEMA: from the description's schemas (point 9); before the
@@ -160,7 +168,7 @@ public final class SqlCatalogBinding implements SqlCatalog {
         List<org.eclipse.daanse.olap.api.element.db.DatabaseSchema> databaseSchemas = databaseSchemas(
                 translation.catalog().schemas());
         catalog.databaseSchemas(() -> databaseSchemas);
-        this.starBinder = new StarBinder(this, catalog, mapping);
+        this.starBinder = new StarBinder(this, catalog);
         starBinder.bind();
         binder.compile(catalog, internalConnection);
         // a grant naming a missing member passes over it as the load switch says (OlapProvider, RolapCatalog)
@@ -251,7 +259,10 @@ public final class SqlCatalogBinding implements SqlCatalog {
         return translation;
     }
 
-    /** A catalog description and the relational half its connector met, which share their objects. */
+    /**
+     * A catalog description and the relational half its connector met, which share their objects; {@code null} for a
+     * description written without a mapping.
+     */
     public record Translation(org.eclipse.daanse.olap.metadata.model.CatalogDef catalog,
             org.eclipse.daanse.rolap.connector.mapping.RelationalHalf relational) {
     }
@@ -337,17 +348,30 @@ public final class SqlCatalogBinding implements SqlCatalog {
         if (relation == null) {
             return null;
         }
-        synchronized (translation.relational()) {
-            return translation.relational().source(relation);
+        synchronized (relational()) {
+            return relational().source(relation);
         }
     }
 
     @Override
     public org.eclipse.daanse.olap.metadata.relational.ColumnDef describeColumn(
             org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
-        synchronized (translation.relational()) {
-            return translation.relational().column(column);
+        synchronized (relational()) {
+            return relational().column(column);
         }
+    }
+
+    /** The relational half the mapping connector met; a catalog described without a mapping has none to translate. */
+    private org.eclipse.daanse.rolap.connector.mapping.RelationalHalf relational() {
+        if (translation.relational() == null) {
+            throw new IllegalStateException("the catalog " + catalog.getName() + " is described without a mapping");
+        }
+        return translation.relational();
+    }
+
+    @Override
+    public List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef> describedSchemas() {
+        return translation.catalog().schemas();
     }
 
     @Override

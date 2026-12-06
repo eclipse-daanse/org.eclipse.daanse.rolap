@@ -208,15 +208,20 @@ public class RolapCatalogCache implements CatalogCache {
      * pooling is disabled, a new catalog is created for each request without caching.
      * </p>
      *
-     * @param catalogMapping  the catalog mapping definition
+     * @param catalogMapping  the catalog mapping definition; {@code null} when the context serves a catalog
+     *                        description ({@link RolapContext#getCatalogDescriptionSupplier()})
      * @param connectionProps connection properties containing cache and timeout settings
      * @return the cached or newly created catalog
      */
     public SqlCatalog getOrCreateCatalog(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping, final ConnectionProps connectionProps) {
 
         final boolean useCatalogCache = connectionProps.useCatalogCache();
-        final CatalogContentKey catalogContentKey =
-                CatalogContentKey.of(catalogMapping.getName(), context.getContentIdentitySha256());
+        final org.eclipse.daanse.olap.metadata.model.CatalogDef description = catalogMapping != null ? null
+                : context.getCatalogDescriptionSupplier().map(java.util.function.Supplier::get).orElseThrow(
+                        () -> new IllegalStateException("the context serves neither a mapping nor a description"));
+        final CatalogContentKey catalogContentKey = CatalogContentKey.of(
+                catalogMapping != null ? catalogMapping.getName() : description.name(),
+                context.getContentIdentitySha256());
         final ConnectionKey connectionKey = ConnectionKey.of(context.getDataSource(),
                 connectionProps.sessionId().orElse(null),
                 connectionProps.aggregateScanSchema().orElse(null),
@@ -227,7 +232,8 @@ public class RolapCatalogCache implements CatalogCache {
 
         // Use the schema pool unless "UseSchemaPool" is explicitly false.
         if (useCatalogCache) {
-            return getCatalogFromCache(context, connectionProps, key, timeout(catalogMapping, connectionProps));
+            return getCatalogFromCache(context, connectionProps, key, catalogMapping != null
+                    ? timeout(catalogMapping, connectionProps) : timeout(description, connectionProps));
         }
 
         LOGGER.debug("Creating catalog without pooling for key: {}", key);
@@ -256,9 +262,12 @@ public class RolapCatalogCache implements CatalogCache {
     }
 
     private SqlCatalog createCatalog(RolapContext context, ConnectionProps connectionProps, RolapCatalogKey key) {
-        LOGGER.debug("Creating new catalog for key: {} ({} tree)", key, providerTree() ? "provider" : "rolap");
+        // a catalog described without a mapping has only the tree the common binder builds: the ROLAP element tree
+        // is built from the mapping
+        boolean bound = providerTree() || context.getCatalogMapping() == null;
+        LOGGER.debug("Creating new catalog for key: {} ({} tree)", key, bound ? "provider" : "rolap");
         long start = System.nanoTime();
-        SqlCatalog catalog = providerTree() ? SqlCatalogBinding.bind(context, connectionProps, key)
+        SqlCatalog catalog = bound ? SqlCatalogBinding.bind(context, connectionProps, key)
                 : new RolapCatalog(key, connectionProps, context);
         loadCount.increment();
         loadNanos.add(System.nanoTime() - start);
@@ -346,6 +355,22 @@ public class RolapCatalogCache implements CatalogCache {
                 } catch (RuntimeException e) {
                     LOGGER.warn("tag daanse:cache.timeout carries '{}' (expected ISO-8601); using the connection default",
                             taggedValue.getValue());
+                }
+            }
+        }
+        return connectionProps.pinCatalogTimeout();
+    }
+
+    /** daanse:cache.timeout among the meta items of a catalog description, as {@link #timeout(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog, ConnectionProps)}. */
+    static Duration timeout(org.eclipse.daanse.olap.metadata.model.CatalogDef description,
+            ConnectionProps connectionProps) {
+        for (var item : description.info().meta()) {
+            if ("daanse:cache.timeout".equals(item.key())) {
+                try {
+                    return Duration.parse(item.value());
+                } catch (RuntimeException e) {
+                    LOGGER.warn("tag daanse:cache.timeout carries '{}' (expected ISO-8601); using the connection default",
+                            item.value());
                 }
             }
         }

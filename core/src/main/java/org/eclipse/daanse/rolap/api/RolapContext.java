@@ -23,7 +23,16 @@ import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 
 public interface RolapContext extends RelationalContext<Connection> {
 
+	/** The mapping the context serves; {@code null} when it serves a catalog description instead. */
 	Catalog getCatalogMapping();
+
+	/**
+	 * The description of the catalog when the context serves one without a mapping: written with the builders or
+	 * made by any connector. Empty when the context serves a mapping, which the catalog binding translates itself.
+	 */
+	default Optional<org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier> getCatalogDescriptionSupplier() {
+		return Optional.empty();
+	}
 
 	/**
 	 * SHA-256 content identity of this context (mapping hash + database

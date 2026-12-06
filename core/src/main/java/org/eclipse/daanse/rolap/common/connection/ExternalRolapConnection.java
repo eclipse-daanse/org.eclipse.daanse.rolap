@@ -24,12 +24,20 @@ import org.eclipse.daanse.rolap.core.internal.BasicContext;
 
 public class ExternalRolapConnection extends AbstractRolapConnection {
 
+    /** Whether the catalog the context serves names a default role, in its mapping or its description. */
+    private static boolean hasDefaultRole(BasicContext context) {
+        if (context.getCatalogMapping() != null) {
+            return context.getCatalogMapping().getDefaultAccessRole() != null;
+        }
+        return context.getCatalogDescriptionSupplier().map(s -> s.get().defaultRole() != null).orElse(false);
+    }
+
     public ExternalRolapConnection(BasicContext context, ConnectionProps props) {
         super(context, null, props);
         List<String> roleNameList =connectionProps.roles();
         Role roleInner = null;
         if ( roleNameList.isEmpty() ) {
-            if (context.getCatalogMapping().getDefaultAccessRole() == null && !catalog.roleNames().isEmpty()) {
+            if (!hasDefaultRole(context) && !catalog.roleNames().isEmpty()) {
                throw new RuntimeException("User doesn't have any roles assigned and no default role is configured");
             }
         } else {

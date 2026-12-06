@@ -27,7 +27,6 @@ package org.eclipse.daanse.rolap.common.aggmatcher;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.text.MessageFormat;
@@ -657,44 +656,44 @@ public class JdbcSchema {
          */
         private final String tableType;
 
-        private final org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet modelTable; 
-        
-                public org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table;
+        /** The table as the description has it. */
+        private final org.eclipse.daanse.olap.metadata.relational.TableDef modelTable;
 
-        private Table(final String name, String tableType, List<? extends org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> list, org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet modelTable) {
+        /** The table as a relation of the star reads it, once it is the fact or an aggregate of a star. */
+        public org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table;
+
+        private Table(final String name, String tableType,
+                List<org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef> list,
+                org.eclipse.daanse.olap.metadata.relational.TableDef modelTable) {
             this.name = name;
             this.tableUsageType = TableUsageType.UNKNOWN;
             this.tableType = tableType;
             this.modelTable = modelTable;
 
-			for (org.eclipse.daanse.cwm.model.cwm.resource.relational.Column rdbColumn : list) {
+            for (org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef described : list) {
+                String typeName = described.sqlType().orElse(null);
+                int type = described.jdbcType().orElse(0);
+                Integer columnSize = described.size().orElse(0);
+                Integer decimalDigits = described.scale().orElse(0);
+                // the description keeps neither the radix nor the octet length JDBC reports; only the generator of
+                // aggregate-table scripts prints them (AggGen): the radix of every SQL number is 10, and an octet
+                // per character
+                boolean numeric = type == java.sql.Types.NUMERIC || type == java.sql.Types.DECIMAL;
+                int numPrecRadix = numeric ? 10 : 0;
+                int charOctetLength = columnSize;
 
-				String nameInner = rdbColumn.getName();
-				org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType rdbType =
-					rdbColumn.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType st ? st : null;
-				String typeName = rdbType != null ? rdbType.getName() : null;
-				// Read the JDBC type code straight from the SQLSimpleType.typeNumber
-				// field; avoids JDBCType.valueOf(name) failing on SQL-99 spec names
-				// such as "CHARACTER VARYING" or "DOUBLE PRECISION".
-				int type = rdbType != null ? SQLSimpleTypes.jdbcType(rdbType) : 0;
-				Integer columnSize = rdbType == null ? 0 : (int) rdbType.getCharacterMaximumLength();
-				Integer decimalDigits = rdbType == null ? 0 : (int) rdbType.getNumericScale();
-				int numPrecRadix = rdbType == null ? 0 : (int) rdbType.getNumericPrecisionRadix();
-				int charOctetLength = rdbType == null ? 0 : (int) rdbType.getCharacterOctetLength();
-				boolean isNullable = rdbColumn.getIsNullable() == null || rdbColumn.getIsNullable().getValue() == 1;
+                Column column = new Column(described.name());
+                column.setType(type);
+                column.setTypeName(typeName);
+                column.setColumnSize(columnSize);
+                column.setDecimalDigits(decimalDigits);
+                column.setNumPrecRadix(numPrecRadix);
+                column.setCharOctetLength(charOctetLength);
+                column.setIsNullable(described.nullable());
 
-				Column column = new Column(nameInner);
-				column.setType(type);
-				column.setTypeName(typeName);
-				column.setColumnSize(columnSize);
-				column.setDecimalDigits(decimalDigits);
-				column.setNumPrecRadix(numPrecRadix);
-				column.setCharOctetLength(charOctetLength);
-				column.setIsNullable(isNullable);
-
-				getColumnMap().put(column.getName(), column);
-				totalColumnSize += (columnSize != null ? columnSize : 0);
-			}
+                getColumnMap().put(column.getName(), column);
+                totalColumnSize += (columnSize != null ? columnSize : 0);
+            }
         }
 
         /**
@@ -815,7 +814,7 @@ public class JdbcSchema {
             return tableType;
         }
 
-        public org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet getModelTable() {
+        public org.eclipse.daanse.olap.metadata.relational.TableDef getModelTable() {
             return modelTable;
         }
 
@@ -865,7 +864,7 @@ public class JdbcSchema {
         }
     }
 
-    private org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema databaseSchema;
+    private final org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef databaseSchema;
 
     /**
      * Tables by name. We use a sorted map so {@link #getTables()}'s output
@@ -874,7 +873,8 @@ public class JdbcSchema {
     private final SortedMap<String, Table> tables =
         new TreeMap<>();
 
-	public JdbcSchema(final org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema databaseSchema) {
+	/** The tables and views of a database schema as the catalog describes them. */
+	public JdbcSchema(final org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef databaseSchema) {
 		this.databaseSchema = databaseSchema;
 		loadTables();
 	}
@@ -923,26 +923,12 @@ public class JdbcSchema {
      * Gets all of the tables (and views) in the database.
      */
 	protected void loadTables() {
-
-		for (org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement me : databaseSchema.getOwnedElement()) {
-			if (!(me instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet rdbTable)) continue;
-			if (rdbTable instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Table
-					|| rdbTable instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.View) {
-
-			java.util.List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> tblCols =
-				rdbTable.getFeature().stream()
-					.filter(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class::isInstance)
-					.map(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class::cast)
-					.toList();
-			Table table = new Table(rdbTable.getName(), rdbTable.getClass().getSimpleName(), tblCols, rdbTable);
-				getLogger().debug("Adding table {}", rdbTable.getName());
-				tables.put(table.getName(), table);
-			}
+		for (org.eclipse.daanse.olap.metadata.relational.TableDef described : databaseSchema.tables()) {
+			Table table = new Table(described.name(), described.kind().name(), described.columns(), described);
+			getLogger().debug("Adding table {}", described.name());
+			tables.put(table.getName(), table);
 		}
 	}
-
-
-
 
     public SortedMap<String, Table> getTablesMap() {
         return tables;

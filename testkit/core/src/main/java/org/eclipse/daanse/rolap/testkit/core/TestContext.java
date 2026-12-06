@@ -58,7 +58,7 @@ public class TestContext extends BasicContext {
 
     public TestContext(DataSource dataSource, Dialect dialect, CatalogMappingSupplier catalogMappingSupplier,
             List<CustomAggregatorFactory> customAggregators) {
-        this(HikariConnectionPools.create(dataSource), true, dialect, catalogMappingSupplier, customAggregators);
+        this(HikariConnectionPools.create(dataSource), true, dialect, catalogMappingSupplier, null, customAggregators);
     }
 
     /**
@@ -68,15 +68,30 @@ public class TestContext extends BasicContext {
      */
     public TestContext(ConnectionPool connectionPool, Dialect dialect,
             CatalogMappingSupplier catalogMappingSupplier) {
-        this(connectionPool, false, dialect, catalogMappingSupplier, List.of());
+        this(connectionPool, false, dialect, catalogMappingSupplier, null, List.of());
+    }
+
+    /**
+     * A context over a pool the caller already has that serves a catalog description instead of a mapping: written
+     * with the builders, its relational half naming the tables. The pool is not closed with this context.
+     */
+    public TestContext(ConnectionPool connectionPool, Dialect dialect,
+            org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier description) {
+        this(connectionPool, false, dialect, null, description, List.of());
     }
 
     private TestContext(ConnectionPool connectionPool, boolean owned, Dialect dialect,
-            CatalogMappingSupplier catalogMappingSupplier, List<CustomAggregatorFactory> customAggregators) {
+            CatalogMappingSupplier catalogMappingSupplier,
+            org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier description,
+            List<CustomAggregatorFactory> customAggregators) {
         this.ownedPool = owned ? connectionPool : null;
         setConnectionPool(connectionPool);
         setDialectFactory(new FixedDialectFactory(dialect));
-        setCatalogMappingSupplier(catalogMappingSupplier);
+        if (catalogMappingSupplier != null) {
+            setCatalogMappingSupplier(catalogMappingSupplier);
+        } else {
+            setCatalogDescriptionSupplier(description);
+        }
         setExpressionCompilerFactory(new BaseExpressionCompilerFactory());
         setMdxParserProvider(new CCCMdxParserProvider());
         setFunctionService(FunctionServices.standard());
