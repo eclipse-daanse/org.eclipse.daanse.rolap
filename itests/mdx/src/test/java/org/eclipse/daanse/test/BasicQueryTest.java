@@ -5850,13 +5850,22 @@ public class BasicQueryTest {
         "" + "with\n" + "member [Measures].[Gender Current Member] " + "as '[Gender].CurrentMember.Name'\n"
             + "select [Measures].[Gender Current Member] on 0\n" + "from [Sales]\n"
             + "where { [Gender].[M], [Gender].[F] }";
-    try {
-      executeQuery(context.getConnectionWithDefaultRole(), mdx );
-      fail( "MondrianException is expected" );
-    } catch ( OlapRuntimeException e ) {
-      assertEquals( "The " + "MDX function CURRENTMEMBER failed "
-          + "because the coordinate for the '[Gender].[Gender]'" + " hierarchy contains a set", e.getCause().getMessage() );
+    Result result = executeQuery(context.getConnectionWithDefaultRole(), mdx );
+    assertFailsForTheSet( result.getCell( new int[] { 0 } ) );
+  }
+
+  /**
+   * CurrentMember of a hierarchy the WHERE clause holds a set of fails the cell that asks, not the query, as in
+   * Analysis Services.
+   */
+  private static void assertFailsForTheSet( Cell cell ) {
+    org.junit.jupiter.api.Assertions.assertTrue( cell.isError(), "the cell that asks for the CurrentMember fails" );
+    boolean forTheSet = false;
+    for ( Object failure = cell.getValue(); failure instanceof Throwable thrown;
+        failure = thrown.getCause() == thrown ? null : thrown.getCause() ) {
+      forTheSet |= failure instanceof org.eclipse.daanse.olap.exceptions.CurrentMemberWithCompoundSlicerException;
     }
+    org.junit.jupiter.api.Assertions.assertTrue( forTheSet, "the cell fails because the coordinate is a set" );
   }
 
     @Test
@@ -5887,13 +5896,9 @@ public class BasicQueryTest {
             + "'( Time.Time.CurrentMember, [Product].[Product].[All Products].[Drink]," + " [Measures].[Unit Sales] )'\n" + "select\n"
             + "{ [Measures].[Drink Sales Current Period]," + " [Measures].[Drink Sales Current Period] } on 0\n"
             + "from [Sales]\n" + "where { [Time].[Time].[1997].[Q4],[Time].[Time].[1997].[Q3] }\n";
-    try {
-      executeQuery(context.getConnectionWithDefaultRole(), mdx);
-      fail( "MondrianException is expected" );
-    } catch ( OlapRuntimeException e ) {
-      assertEquals( "The " + "MDX function CURRENTMEMBER failed "
-          + "because the coordinate for the '[Time].[Time]' " + "hierarchy contains a set", e.getCause().getMessage() );
-    }
+    Result result = executeQuery(context.getConnectionWithDefaultRole(), mdx);
+    assertFailsForTheSet( result.getCell( new int[] { 0 } ) );
+    assertFailsForTheSet( result.getCell( new int[] { 1 } ) );
   }
 
     @Test
