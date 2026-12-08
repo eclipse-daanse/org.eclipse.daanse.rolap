@@ -78,6 +78,12 @@ public class RolapVirtualCubeMeasure
         return cubeMeasure.getCube();
     }
 
+    /** The group of the measure of the cube this one is taken from. */
+    @Override
+    public java.util.Optional<String> measureGroup() {
+        return cubeMeasure.measureGroup();
+    }
+
     @Override
     public boolean isVirtualView() {
         return true;

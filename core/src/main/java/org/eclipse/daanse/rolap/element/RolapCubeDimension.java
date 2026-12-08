@@ -120,6 +120,30 @@ public class RolapCubeDimension extends RolapDimension {
       return null;
     }
 
+    /**
+     * Whether this dimension is the facts themselves: every hierarchy reads its members from the fact table of its
+     * cube, having no table of its own. In a joined cube it is what it is in the cubes it is taken from.
+     */
+    @Override
+    public boolean isFactDimension() {
+        if (isMeasures() || getHierarchies().isEmpty()) {
+            return false;
+        }
+        if (cube instanceof RolapVirtualCube) {
+            List<RolapCubeDimension> uses = new java.util.ArrayList<>();
+            for (RolapCube base : cube.getBaseCubes()) {
+                for (org.eclipse.daanse.olap.api.element.Dimension own : base.getDimensions()) {
+                    if (own.getUniqueName().equals(getUniqueName()) && own instanceof RolapCubeDimension use) {
+                        uses.add(use);
+                    }
+                }
+            }
+            return !uses.isEmpty() && uses.stream().allMatch(RolapCubeDimension::isFactDimension);
+        }
+        return getHierarchies().stream()
+                .allMatch(hierarchy -> hierarchy instanceof RolapCubeHierarchy own && own.isUsingCubeFact());
+    }
+
     public RolapCube getCube() {
         return cube;
     }
