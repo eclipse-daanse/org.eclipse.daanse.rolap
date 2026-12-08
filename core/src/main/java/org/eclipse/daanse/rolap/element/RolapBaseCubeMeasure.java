@@ -89,6 +89,9 @@ public class RolapBaseCubeMeasure
 
     private FormatStringCellFormatter formatter;
 
+    /** The name of the measure group the catalog declares this measure in, or null where it names none. */
+    private String measureGroup;
+
     /**
      * Creates a RolapBaseCubeMeasure.
      *
@@ -178,6 +181,16 @@ public class RolapBaseCubeMeasure
     @Override
 	public RolapCube getCube() {
         return cube;
+    }
+
+    /** The measure group the catalog declares this measure in, else the cube's name. */
+    @Override
+    public java.util.Optional<String> measureGroup() {
+        return java.util.Optional.of(measureGroup != null ? measureGroup : cube.getName());
+    }
+
+    void setMeasureGroup(String measureGroup) {
+        this.measureGroup = measureGroup == null || measureGroup.isBlank() ? null : measureGroup;
     }
 
     @Override

@@ -384,6 +384,9 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
                 measureMapping.getName(), measureMapping.getName(), Descriptions.localizedBody(measureMapping, CwmHelper.TYPE_DOCUMENTATION, null).orElse(null),
                 measureMapping.getFormatString(), measureExp, aggregator, measureMapping.getDataType(),
                 RolapMetaData.createMetaData(measureMapping));
+        if (measureMapping.getMeasureGroup() != null) {
+            measure.setMeasureGroup(measureMapping.getMeasureGroup().getName());
+        }
 
         FormatterCreateContext formatterContext = new FormatterCreateContext.Builder(measure.getUniqueName())
                 .formatterDef(measureMapping.getCellFormatter() != null ? measureMapping.getCellFormatter().getRef() : null ).formatterAttr(measureMapping.getFormatter()).build();
