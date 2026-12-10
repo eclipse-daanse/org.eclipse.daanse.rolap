@@ -1483,7 +1483,7 @@ class CompoundSlicerTest {
     @Test
     void testCompoundAggCalcMemberInSlicer2(Context<?> context) {
         String query = "WITH member store.agg as "
-                + "'Aggregate({ ([Product].[Product Family].[Drink], Time.[1997].[Q1]), ([Product].[Product Family].[Food], Time.[1997].[Q2]) }))' "
+                + "'Aggregate({ ([Product].[Product Family].[Drink], Time.[1997].[Q1]), ([Product].[Product Family].[Food], Time.[1997].[Q2]) })' "
                 + "SELECT filter(customers.[name].members, measures.[unit sales] > 100) on 0 "
                 + "FROM sales where store.agg";
 
