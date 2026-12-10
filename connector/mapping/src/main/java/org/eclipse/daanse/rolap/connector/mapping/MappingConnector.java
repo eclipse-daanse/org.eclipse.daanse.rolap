@@ -116,6 +116,8 @@ public final class MappingConnector {
     public CatalogDef catalog() {
         CatalogBuilder builder = Olap.catalog(mapping.getName());
         describe(builder, mapping);
+        // what the catalog's model writes about it: glossaries, taxonomies, terms, concepts and descriptions
+        builder.knowledge(knowledge -> MappingKnowledge.read(mapping, knowledge));
         // every database schema of the catalog, in the mapping's order, as RolapCatalog lists them for DBSCHEMA; the
         // rest of the description meets the same ones again
         for (org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema schema : Packages.available(mapping,

@@ -467,6 +467,33 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	public List<RolapCatalogParameter> getParameterList() {
 		return parameterList;
 	}
+
+	/** What the catalog's model writes about it, read from the mapping when first asked for. */
+	private volatile org.eclipse.daanse.olap.knowledge.CatalogKnowledge knowledge;
+
+	/** The knowledge as each role sees it, worked out once per role and kept with this catalog. */
+	private final Map<Role, org.eclipse.daanse.olap.knowledge.CatalogKnowledge> knowledgeSeen =
+			Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+	@Override
+	public org.eclipse.daanse.olap.knowledge.CatalogKnowledge getKnowledge() {
+		org.eclipse.daanse.olap.knowledge.CatalogKnowledge read = knowledge;
+		if (read == null) {
+			read = mappingCatalog == null ? org.eclipse.daanse.olap.knowledge.CatalogKnowledge.EMPTY
+					: org.eclipse.daanse.rolap.connector.mapping.MappingKnowledge.of(mappingCatalog);
+			knowledge = read;
+		}
+		return read;
+	}
+
+	/** The knowledge as a reader of {@code role} sees it, {@code sees} telling which elements it sees. */
+	public org.eclipse.daanse.olap.knowledge.CatalogKnowledge knowledgeSeenBy(Role role,
+			java.util.function.Predicate<org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target> sees) {
+		if (role == null) {
+			return getKnowledge().seenBy(sees);
+		}
+		return knowledgeSeen.computeIfAbsent(role, r -> getKnowledge().seenBy(sees));
+	}
 	
 	private void load(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mappingCatalog2) {
 		this.name = mappingCatalog2.getName();
