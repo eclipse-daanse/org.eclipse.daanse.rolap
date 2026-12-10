@@ -5799,7 +5799,7 @@ class NonEmptyTest extends BatchTestCase {
     assertThatQuery(context.getConnectionWithDefaultRole(),
       "WITH\n"
         + "SET [*NATIVE_CJ_SET] AS 'NONEMPTYCROSSJOIN([*BASE_MEMBERS__Time_],NONEMPTYCROSSJOIN"
-        + "([*BASE_MEMBERS__Education Level_],[*BASE_MEMBERS__Customers_])))'\n"
+        + "([*BASE_MEMBERS__Education Level_],[*BASE_MEMBERS__Customers_]))'\n"
         + "SET [*BASE_MEMBERS__Measures_] AS '{[Measures].[*FORMATTED_MEASURE_1],[Measures].[*SUMMARY_MEASURE_0]}'\n"
         + "SET [*BASE_MEMBERS__Time_] AS 'FILTER([Time].[Time].[Month].MEMBERS,ANCESTOR([Time].[Time].CURRENTMEMBER, [Time].[Time].[Year])"
         + " IN {[Time].[Time].[1997]})'\n"

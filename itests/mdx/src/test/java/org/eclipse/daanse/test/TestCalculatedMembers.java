@@ -556,11 +556,12 @@ import org.eclipse.daanse.test.FoodmartData;
             + "1 + 2");
 
         // single-quote inside double-quoted string literal
-        // MSAS does not allow this: the single quote ends the formula
+        // MSAS does not allow this: the single quote ends the formula; where the
+        // parse fails, and so the rest of the message, differs between the parsers
         assertThatQuery(context.getConnectionWithDefaultRole(), "with member [Measures].[Foo] as ' \"quoted string with 'apostrophe' in it\" ' "
             + "select {[Measures].[Foo]} on columns "
             + "from [Sales]")
-            .throwsMessage("Found string \"apostrophe\" of type ID");
+            .throwsMessage("Failed to parse query");
 
         // Escaped single quote in double-quoted string literal inside
         // single-quoted member declaration.
