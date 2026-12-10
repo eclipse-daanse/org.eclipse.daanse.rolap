@@ -133,6 +133,13 @@ public class RolapCatalogReader
         return role;
     }
 
+    /** The knowledge of the catalog as this reader's role sees it. */
+    @Override
+    public org.eclipse.daanse.olap.knowledge.CatalogKnowledge getKnowledge() {
+        return catalog.knowledgeSeenBy(role,
+                target -> org.eclipse.daanse.olap.access.KnowledgeSight.sees(this, target));
+    }
+
     @Override
 	public List<Member> getHierarchyRootMembers(Hierarchy hierarchy) {
         final HierarchyAccess hierarchyAccess =

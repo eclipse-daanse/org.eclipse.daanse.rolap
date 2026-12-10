@@ -116,7 +116,7 @@ final class DefaultAccessRoleCatalog {
         }
     }
 
-    private static Catalog catalog() {
+    static Catalog catalog() {
         Column storeId = column("store_id", false);
         Column city = column("city", true);
         Table store = RelationalFactory.eINSTANCE.createTable();
