@@ -490,6 +490,16 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
     }
 
     @Override
+    public Optional<String> getDescription(java.util.Locale language) {
+        org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping = getCatalogMapping();
+        if (mapping == null) {
+            org.eclipse.daanse.olap.metadata.model.LocalizedText text = catalogDescription().info().description();
+            return Optional.ofNullable(text == null ? null : text.resolve(language));
+        }
+        return Descriptions.localizedBody(mapping, CwmHelper.TYPE_DOCUMENTATION, language);
+    }
+
+    @Override
     public org.eclipse.daanse.rolap.mapping.model.catalog.Catalog getCatalogMapping() {
         if (cachedCatalogMapping == null && catalogMappingSupplier != null) {
             cachedCatalogMapping = catalogMappingSupplier.get();
