@@ -21,8 +21,7 @@ import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.result.Position;
 import org.eclipse.daanse.olap.api.result.Result;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapLevel;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.junit.jupiter.api.Test;
@@ -45,10 +44,10 @@ class UntypedKeyColumnTest {
 
     @Test
     void untypedKeyColumnIsAStringKey(Connection connection) {
-        RolapLevel group = (RolapLevel) level(connection, UntypedKeyColumnInstance.GROUP_LEVEL);
+        Level group = level(connection, UntypedKeyColumnInstance.GROUP_LEVEL);
 
-        assertThat(group.getKeyColumnPhysicalDatatype()).as("the mapping declares no type").isNull();
-        assertThat(group.getDatatype()).isEqualTo(Datatype.VARCHAR);
+        assertThat(Star.of(group).physicalKeyDatatype()).as("the mapping declares no type").isNull();
+        assertThat(Star.of(group).keyDatatype()).isEqualTo(Datatype.VARCHAR);
     }
 
     @Test
@@ -84,7 +83,7 @@ class UntypedKeyColumnTest {
     }
 
     private static Level level(Connection connection, String name) {
-        RolapCube cube = (RolapCube) connection.getCatalog()
+        org.eclipse.daanse.olap.api.element.Cube cube = connection.getCatalog()
                 .lookupCube(UntypedKeyColumnInstance.CUBE_NAME)
                 .orElseThrow();
         Hierarchy hierarchy = cube.getHierarchies().stream()
