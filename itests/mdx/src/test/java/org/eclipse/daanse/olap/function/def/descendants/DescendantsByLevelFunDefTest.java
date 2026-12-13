@@ -238,10 +238,11 @@ class DescendantsByLevelFunDefTest {
     }
 
     @Test
-    void testDescendantsMEmptyLeavesFail2(Context<?> context) {
+    void testDescendantsMEmptyAfter(Context<?> context) {
+        // without a level, Descendants cuts at the member's own level: AFTER gives everything below it
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales",
             "Descendants([Time].[1997], , AFTER)")
-            .throwsMessage( "depth must be specified unless DESC_FLAG is LEAVES" );
+            .returns( hierarchized1997.substring( hierarchized1997.indexOf( '\n' ) + 1 ) );
     }
 
     @Test
