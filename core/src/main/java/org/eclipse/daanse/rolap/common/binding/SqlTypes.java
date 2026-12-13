@@ -74,15 +74,25 @@ public final class SqlTypes {
     }
 
     /**
-     * The type of a level's key (RolapLevel.getType): the kind the catalog declares, else the key column's own type,
-     * else numeric.
+     * The type of a level's key (RolapLevel.getType): the kind the catalog declares, else the key column's own type --
+     * as the database reported it, else as the description gives it --, else text, as Mondrian's String level type.
      */
     public static Datatype keyDatatype(ValueKind declared, ColumnDef key) {
         if (declared != null) {
             return ofKind(declared);
         }
         Datatype physical = physical(key);
-        return physical != null ? physical : Datatype.NUMERIC;
+        if (physical != null) {
+            return physical;
+        }
+        // a catalog built in code types its columns itself and no database reported a JDBC type: a text key read as
+        // numeric was compared unquoted (store_country = USA), SQL the database refused
+        if (key instanceof PhysicalColumnDef described && described.type() != null) {
+            return ofKind(described.type());
+        }
+        // a key column of no type holds string keys: read as numeric, a key such as G100 went into the member SQL
+        // unquoted and the database took it for a column
+        return Datatype.VARCHAR;
     }
 
     /** The type of a member property, as RolapLevel.convertPropertyTypeNameToCode reads the mapping's. */
