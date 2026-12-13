@@ -36,5 +36,6 @@
     <module>schema</module>
     <module>sql</module>
     <module>steelwheels</module>
+    <module>worlds</module>
   </modules>
 </project>
