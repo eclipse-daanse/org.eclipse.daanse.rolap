@@ -309,7 +309,19 @@ public class RolapMemberBase
                 }
             }
         } else {
-            this.uniqueName = Util.makeFqName(parentMember, name);
+            // the unique name holds the visible ancestors only, in both trees: a member below a hidden
+            // one of a ragged hierarchy is named [Store].[Israel].[Haifa], not [Store].[Israel].[Israel].[Haifa]
+            Member visible = parentMember;
+            while (visible != null && !visible.isAll() && visible.isHidden()) {
+                visible = visible.getParentMember();
+            }
+            if (visible == parentMember) {
+                this.uniqueName = Util.makeFqName(parentMember, name);
+            } else if (visible == null || visible.isAll()) {
+                this.uniqueName = Util.makeFqName(getHierarchy(), name);
+            } else {
+                this.uniqueName = Util.makeFqName(visible, name);
+            }
         }
     }
 
