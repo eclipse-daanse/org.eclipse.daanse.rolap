@@ -12010,10 +12010,16 @@ class SchemaTest {
                 "Sales",
             xml.replace("TimeUndefined", "TimeUnspecified"), false));
          */
-        assertThatQuery(context, "select from [Sales]")
-            .throwsMessage(
-       		"level-type must be  'Regular', 'TimeYears', 'TimeHalfYears', 'TimeHalfYear', 'TimeQuarters', 'TimeMonths', 'TimeWeeks', 'TimeDays', 'TimeHours', 'TimeMinutes', 'TimeSeconds', 'TimeUndefined'.");
-            //"Mondrian Error:Level '[Time2].[Quarter hours]' belongs to a time hierarchy, so its level-type must be  'Regular', 'TimeYears', 'TimeHalfYears', 'TimeHalfYear', 'TimeQuarters', 'TimeMonths', 'TimeWeeks', 'TimeDays', 'TimeHours', 'TimeMinutes', 'TimeSeconds', 'TimeUndefined'.");
+        // a regular level in a time dimension is allowed: Mondrian refused the catalog, Daanse loads it and
+        // the level is regular
+        assertEquals("266,773", org.eclipse.daanse.rolap.testkit.assertions.Mdx.executeQuery(
+            context.getConnectionWithDefaultRole(), "select from [Sales]").getCell(new int[0]).getFormattedValue());
+        Level quarterHours = context.getConnectionWithDefaultRole().getCatalogReader().getCubes().stream()
+            .filter(c -> c.getName().equals("Sales")).findFirst().orElseThrow()
+            .getDimensions().stream().filter(d -> d.getName().equals("Time2")).findFirst().orElseThrow()
+            .getHierarchies().getFirst().getLevels().stream().filter(l -> l.getName().equals("Quarter hours"))
+            .findFirst().orElseThrow();
+        assertEquals(org.eclipse.daanse.olap.api.element.LevelType.REGULAR, quarterHours.getLevelType());
     }
 
     public static class CheckBugMondrian355Modifier1Emf implements CatalogMappingSupplier {

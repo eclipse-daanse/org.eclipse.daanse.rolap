@@ -62,7 +62,6 @@ import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.element.LevelBase;
 import org.eclipse.daanse.olap.element.PropertyBase;
-import org.eclipse.daanse.olap.exceptions.NonTimeLevelInTimeHierarchyException;
 import org.eclipse.daanse.olap.exceptions.TimeLevelInNonTimeHierarchyException;
 import org.eclipse.daanse.olap.format.FormatterCreateContext;
 import org.eclipse.daanse.olap.format.FormatterFactory;
@@ -323,9 +322,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
 
         Dimension dim = hierarchy.getDimension();
         if (dim.getDimensionType() == DimensionType.TIME_DIMENSION) {
-            if (!levelType.isTime() && !isAll()) {
-                throw new NonTimeLevelInTimeHierarchyException(getUniqueName());
-            }
+            // a regular level in a time dimension is allowed, in both trees; Mondrian refused the catalog
         } else if (dim.getDimensionType() == null) {
             // there was no dimension type assigned to the dimension
             // - check later
