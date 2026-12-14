@@ -1261,8 +1261,8 @@ class SteelWheelsSchemaTest {
             + "Axis #1:\n"
             + "{[Measures].[*FORMATTED_MEASURE_0]}\n"
             + "Axis #2:\n"
-            + "{[MyProduct].[MyProduct].[Classic Cars].[*TOTAL_MEMBER_SEL~AGG]}\n"
-            + "{[MyProduct].[MyProduct].[Classic Cars].[Autoart Studio Design]}\n"
+            + "{[MyProduct].[Product].[Classic Cars].[*TOTAL_MEMBER_SEL~AGG]}\n"
+            + "{[MyProduct].[Product].[Classic Cars].[Autoart Studio Design]}\n"
             + "Row #0: 153,268\n"
             + "Row #1: 153,268\n");
     }

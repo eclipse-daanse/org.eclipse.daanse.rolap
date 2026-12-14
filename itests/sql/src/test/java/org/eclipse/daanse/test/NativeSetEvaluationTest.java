@@ -2091,8 +2091,8 @@ class NativeSetEvaluationTest extends BatchTestCase {
         "<DimensionUsage name=\"PurchaseDate\" source=\"Time\" foreignKey=\"time_id\"/>" ));
      */
       String mdx = ""
-      + "with member Measures.q1Sales as '([PurchaseDate].[PurchaseDate].[1997].[Q1], Measures.[Unit Sales])'\n"
-      + "select NonEmptyCrossjoin([PurchaseDate].[PurchaseDate].[1997].[Q1], Gender.Gender.Gender.members) on 0 \n"
+      + "with member Measures.q1Sales as '([PurchaseDate].[Time].[1997].[Q1], Measures.[Unit Sales])'\n"
+      + "select NonEmptyCrossjoin([PurchaseDate].[Time].[1997].[Q1], Gender.Gender.Gender.members) on 0 \n"
       + "from Sales where Measures.q1Sales";
     Result result = executeQuery(mdx, context.getConnectionWithDefaultRole());
 

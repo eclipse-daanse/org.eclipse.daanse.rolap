@@ -289,8 +289,12 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
     {
         this(
             dimension,
-            xmlHierarchy.getName(),
-            xmlHierarchy.getName(),
+            // an unnamed hierarchy is named after the mapping's dimension, not after the first usage that loads it
+            // (as Mondrian and Analysis Services); Mondrian's all-member rename (RolapAllCubeMember) then finds
+            // the same name in the cube hierarchy and keeps "All Employees"
+            sharedSubName(xmlHierarchy, cubeDimensionMapping),
+            // an unnamed hierarchy carries its dimension's caption, as it did when it had no sub-name
+            Util.isEmpty(xmlHierarchy.getName()) ? dimension.getCaption() : xmlHierarchy.getName(),
             xmlHierarchy.isVisible(),
             Descriptions.localizedBody(xmlHierarchy, CwmHelper.TYPE_DOCUMENTATION, null).orElse(null),
             xmlHierarchy.getDisplayFolder(),
@@ -498,6 +502,20 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
             setCaption(xmlHierarchy.getName());
         }
         defaultMemberName = xmlHierarchy.getDefaultMember();
+    }
+
+    private static String sharedSubName(
+        org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy xmlHierarchy,
+        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDimensionMapping)
+    {
+        if (!Util.isEmpty(xmlHierarchy.getName())) {
+            return xmlHierarchy.getName();
+        }
+        if (cubeDimensionMapping != null && cubeDimensionMapping.getDimension() != null
+            && !Util.isEmpty(cubeDimensionMapping.getDimension().getName())) {
+            return cubeDimensionMapping.getDimension().getName();
+        }
+        return null;
     }
 
     private Map<Integer, Set<RolapMember>> getChildMap(RolapLevel l) {

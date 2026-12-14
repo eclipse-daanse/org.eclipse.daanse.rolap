@@ -60,7 +60,7 @@ class IndexedValuesTest {
             + "{[Measures].[Org Salary]}\n"
             + "{[Measures].[Count]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer]}\n"
             + "Row #0: " + currency(39431.67) + "\n"
             + "Row #0: 7,392\n";
         Connection connection = context.getConnectionWithDefaultRole();
@@ -68,7 +68,7 @@ class IndexedValuesTest {
         assertThatQuery(connection,
             "SELECT {[Measures].[Org Salary], [Measures].[Count]} "
             + "ON COLUMNS, "
-            + "{[Employees].[Employees].[Sheri Nowmer]} "
+            + "{[Employees].[Employee].[Sheri Nowmer]} "
             + "ON ROWS FROM [HR]").returnsGrid(
             desiredResult);
 

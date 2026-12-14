@@ -622,8 +622,11 @@ public final class MappingConnector {
         for (DimensionConnector connector : connectors) {
             if (connector.getDimension().getHierarchies().contains(hierarchy)) {
                 String usage = usageName(connector);
-                // unnamed: the usage's name, as the binder shows a hierarchy named after its usage
-                String name = unnamed(hierarchy) ? usage : hierarchy.getName();
+                // unnamed: the dimension's name, in every usage alike
+                String name = unnamed(hierarchy)
+                        ? (connector.getDimension().getName() != null ? connector.getDimension().getName()
+                                : sharedNames.get(connector.getDimension()))
+                        : hierarchy.getName();
                 return "[" + usage + "].[" + name + "]";
             }
         }
@@ -695,11 +698,8 @@ public final class MappingConnector {
                         h.membersWithDataVisible(parentChild.getParentAsLeafNameFormat());
                     }
                 }
-                // a hierarchy without a name of its own shows under the name of each usage, as ROLAP and Mondrian
-                // name it; in the description it keeps the dimension's name
-                if (unnamed(hierarchy)) {
-                    h.namedAfterUsage();
-                }
+                // a hierarchy without a name of its own keeps the dimension's name in every usage, as Analysis
+                // Services and Mondrian name it
                 // a member reader of its own is code of the relational art; the description has no place for it
                 if (hierarchy.getMemberReaderClass() != null && !hierarchy.getMemberReaderClass().isBlank()
                         || !hierarchy.getMemberReaderParameters().isEmpty()) {

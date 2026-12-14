@@ -30,7 +30,7 @@ class DistinctFunDefTest {
             "Distinct({[Employees].[All Employees].[Sheri Nowmer].[Donna Arnold],"
                 + "[Employees].[Sheri Nowmer].[Donna Arnold]})")
             .returns(
-            "[Employees].[Employees].[Sheri Nowmer].[Donna Arnold]" );
+            "[Employees].[Employee].[Sheri Nowmer].[Donna Arnold]" );
     }
 
     @Test
@@ -41,8 +41,8 @@ class DistinctFunDefTest {
                 + "[Employees].[All Employees].[Sheri Nowmer].[Darren Stanz],"
                 + "[Employees].[All Employees].[Sheri Nowmer].[Donna Arnold]})")
             .returns(
-            "[Employees].[Employees].[Sheri Nowmer].[Donna Arnold]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Darren Stanz]" );
+            "[Employees].[Employee].[Sheri Nowmer].[Donna Arnold]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Darren Stanz]" );
     }
 
     @Test
@@ -54,8 +54,8 @@ class DistinctFunDefTest {
                 + "[Employees].[All Employees].[Sheri Nowmer].[Donna Arnold],"
                 + "[Employees].[All Employees].[Sheri Nowmer].[Darren Stanz]})")
             .returns(
-            "[Employees].[Employees].[Sheri Nowmer].[Donna Arnold]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Darren Stanz]" );
+            "[Employees].[Employee].[Sheri Nowmer].[Donna Arnold]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Darren Stanz]" );
     }
 
     @Test
