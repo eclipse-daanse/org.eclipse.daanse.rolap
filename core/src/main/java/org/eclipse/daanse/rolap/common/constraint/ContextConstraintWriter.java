@@ -124,7 +124,10 @@ public class ContextConstraintWriter {
             }
           }
           if ( !slicerMembers.isEmpty() ) {
-            roleConstraints.put( affectedLevel, slicerMembers );
+            // the levels a bound parent-child hierarchy shows per depth read one column, the model's
+            // level's: their members make one constraint there, not one per depth (which would AND them to nothing)
+            roleConstraints.computeIfAbsent( Star.modelLevel( affectedLevel ), l -> new ArrayList<>() )
+                .addAll( slicerMembers );
           }
         }
       }
@@ -212,7 +215,10 @@ public class ContextConstraintWriter {
             hasCustom |= role.getAccess( availableMember ) == AccessMember.CUSTOM;
           }
           if ( !slicerMembers.isEmpty() ) {
-            roleMembers.put( affectedLevel, slicerMembers );
+            // the depths of a bound parent-child hierarchy read one column: one IN list over all of them,
+            // as ROLAP writes it for its one level
+            roleMembers.computeIfAbsent( Star.modelLevel( affectedLevel ), l -> new ArrayList<>() )
+                .addAll( slicerMembers );
           }
           if ( !hasCustom ) {
             // we don't have partial access, no need to go deeper

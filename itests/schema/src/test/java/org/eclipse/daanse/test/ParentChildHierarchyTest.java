@@ -100,7 +100,7 @@ class ParentChildHierarchyTest {
         MdxAssert.assertThatQuery(context.getConnectionWithDefaultRole(),
             "WITH\n"
             + "SET [*NATIVE_CJ_SET] AS 'Head(FILTER([*BASE_MEMBERS__EmployeesNoClosure_], NOT ISEMPTY ([Measures].[Count])), 5)'\n"
-            + "SET [*BASE_MEMBERS__EmployeesNoClosure_] AS '[EmployeesNoClosure].[Employee Id1].MEMBERS'\n"
+            + "SET [*BASE_MEMBERS__EmployeesNoClosure_] AS '[EmployeesNoClosure].[Employee Id].MEMBERS'\n"
             + "SET [*BASE_MEMBERS__Measures_] AS '{[Measures].[*FORMATTED_MEASURE_0]}'\n"
             + "SET [*CJ_ROW_AXIS] AS 'GENERATE([*NATIVE_CJ_SET], {([EmployeesNoClosure].CURRENTMEMBER)})'\n"
             + "SET [*SORTED_ROW_AXIS] AS 'ORDER([*CJ_ROW_AXIS],[EmployeesNoClosure].CURRENTMEMBER.ORDERKEY,ASC)'\n"
@@ -2912,7 +2912,7 @@ expected);
 "with member [Measures].[Parent] as '[Employees].CurrentMember.Parent.Name'\n"
             + "select {[Measures].[Parent]}\n"
             + "ON COLUMNS,\n"
-            + "{[Employees], Head([Employees].[Employee Id1].Members, 14)}\n"
+            + "{[Employees], Head([Employees].[Employee Id].Members, 14)}\n"
             + "ON ROWS from [HR]").returnsGrid(
 expected);
     }
@@ -3074,7 +3074,7 @@ expected);
             "[Employees].[Employee].[Sheri Nowmer]",
             "" + currency(39431.67) + "",
             "select `time_by_day`.`the_year` as `Year`,"
-            + " `employee`.`employee_id` as `Employee Id1 (Key)`,"
+            + " `employee`.`employee_id` as `Employee Id (Key)`,"
             + " `salary`.`salary_paid` as `Org Salary` "
             + "from `salary` =as= `salary`"
             + " join `time_by_day` =as= `time_by_day`"
@@ -3084,7 +3084,7 @@ expected);
             + "where `time_by_day`.`the_year` = 1997"
             + " and `employee`.`employee_id` = 1 "
             + (getDialect(context.getConnectionWithDefaultRole()).requiresOrderByAlias()
-                ? "order by `Year` ASC, `Employee Id1 (Key) ASC"
+                ? "order by `Year` ASC, `Employee Id (Key) ASC"
                 : "order by `time_by_day`.`the_year` ASC, `employee`.`employee_id` ASC"),
             12);
 
@@ -3097,7 +3097,7 @@ expected);
             "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]",
             "" + currency(36494.07) + "",
             "select `time_by_day`.`the_year` as `Year`,"
-            + " `employee`.`employee_id` as `Employee Id1 (Key)`,"
+            + " `employee`.`employee_id` as `Employee Id (Key)`,"
             + " `salary`.`salary_paid` as `Org Salary` "
             + "from `salary` =as= `salary`"
             + " join `time_by_day` =as= `time_by_day`"
@@ -3107,7 +3107,7 @@ expected);
             + "where `time_by_day`.`the_year` = 1997"
             + " and `employee`.`employee_id` = 2 "
                 + (getDialect(context.getConnectionWithDefaultRole()).requiresOrderByAlias()
-                ? "order by `Year` ASC, `Employee Id1 (Key) ASC"
+                ? "order by `Year` ASC, `Employee Id (Key) ASC"
                 : "order by `time_by_day`.`the_year` ASC, `employee`.`employee_id` ASC"),
             12);
     }
@@ -3141,8 +3141,8 @@ expected);
             + " `employee`.`management_role` as `Management Role`,"
             + " `employee`.`position_title` as `Position Title`,"
             + " `department`.`department_id` as `Department Description`,"
-            + " `employee`.`full_name` as `Employee Id1`,"
-            + " `employee`.`employee_id` as `Employee Id1 (Key)`,"
+            + " `employee`.`full_name` as `Employee Id`,"
+            + " `employee`.`employee_id` as `Employee Id (Key)`,"
             + " `salary`.`salary_paid` as `Org Salary` "
             + "from"
             + " `salary` =as= `salary`"
@@ -3174,8 +3174,8 @@ expected);
                 + " `Management Role` ASC,"
                 + " `Position Title` ASC,"
                 + " `Department Description` ASC,"
-                + " `Employee Id1` ASC,"
-                + " `Employee Id1 (Key)` ASC"
+                + " `Employee Id` ASC,"
+                + " `Employee Id (Key)` ASC"
                 : " `time_by_day`.`the_year` ASC,"
                 + " `time_by_day`.`quarter` ASC,"
                 + " `time_by_day`.`the_month` ASC,"
@@ -3302,7 +3302,7 @@ expected);
         MdxAssert.assertThatExpr(connection, "HR", "[Employees].Members.Count").returns("1,156");
         // <Level>.MEMBERS
         MdxAssert.assertThatExpr(connection, "HR",
-            "[Employees].[Employee Id1].Members.Count").returns("1,155");
+            "[Employees].[Employee Id].Members.Count").returns("1,155");
         // <Member>.CHILDREN
         MdxAssert.assertThatExpr(connection, "HR",
             "[Employees].[Sheri Nowmer].Children.Count").returns("7");
@@ -3473,8 +3473,12 @@ expected);
                         continue;
                     }
                     ++found;
-                    final Level level = hierarchy.getLevels().get(1);
-                    assertEquals("Employee Id1", level.getName());
+                    // the mapping's one level, by its name, holds every employee, as Mondrian names it; the
+                    // hierarchy itself lists a level per depth
+                    final Level level = (Level) schemaReader.getElementChild(hierarchy,
+                        new org.eclipse.daanse.olap.query.component.IdImpl.NameSegmentImpl("Employee Id",
+                            org.eclipse.daanse.olap.api.query.Quoting.QUOTED));
+                    assertEquals("Employee Id Level 02", hierarchy.getLevels().get(1).getName());
                     final List<Member> memberList =
                         schemaReader.getLevelMembers(level, true);
                     assertEquals(1155, memberList.size());
@@ -3600,7 +3604,7 @@ expected);
             + "Set [*SORTED_ROW_AXIS] as 'Order([*CJ_ROW_AXIS],[Employees].[Employee].CurrentMember.OrderKey,ASC,[Store].[Store].CurrentMember.OrderKey,BASC,[Measures].[*FORMATTED_MEASURE_0],BDESC)'\n"
             + "Set [*NATIVE_MEMBERS_Store] as 'Generate([*NATIVE_CJ_SET], {[Store].[Store].CurrentMember})'\n"
             + "Set [*NATIVE_MEMBERS_Pay Type] as 'Generate([*NATIVE_CJ_SET], {[Pay Type].[Pay Type].CurrentMember})'\n"
-            + "Set [*BASE_MEMBERS_Employees] as '[Employees].[Employee].[Employee Id1].Members'\n"
+            + "Set [*BASE_MEMBERS_Employees] as '[Employees].[Employee].[Employee Id].Members'\n"
             + "Set [*BASE_MEMBERS_Measures] as '{[Measures].[*FORMATTED_MEASURE_0]}'\n"
             + "Set [*BASE_MEMBERS_Store] as '[Store].[Store].[Store Country].Members'\n"
             + "Set [*CJ_COL_AXIS] as '[*METRIC_CJ_SET]'\n"
