@@ -138,13 +138,11 @@ class DescendantsByLevelFunDefTest {
                 + "[Time].[Time].[1997].[Q2].[5]\n"
                 + "[Time].[Time].[1997].[Q2].[6]" );
 
-        // leaves at depth 0 returns the member itself
+        // leaves at depth 0 returns the member itself, also with children: the edge of the tree down to depth n, as
+        // Analysis Services answers it; Mondrian answered the months 4, 5, 6
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales",
             "Descendants([Time].[1997].[Q2], 0, Leaves)")
-            .returns(
-            "[Time].[Time].[1997].[Q2].[4]\n"
-                + "[Time].[Time].[1997].[Q2].[5]\n"
-                + "[Time].[Time].[1997].[Q2].[6]" );
+            .returns( "[Time].[Time].[1997].[Q2]" );
 
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales",
             "Descendants([Time].[1997].[Q2], 3, Leaves)")
