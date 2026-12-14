@@ -87,7 +87,7 @@ class RaggedHierarchyTest {
             "[Store].[Store].[USA].children",
             "[Store].[Store].[USA].[CA]\n"
             + "[Store].[Store].[USA].[OR]\n"
-            + "[Store].[Store].[USA].[USA].[Washington]\n"
+            + "[Store].[Store].[USA].[Washington]\n"
             + "[Store].[Store].[USA].[WA]");
     }
 
@@ -97,8 +97,8 @@ class RaggedHierarchyTest {
     void testChildrenOfIsrael(Connection connection) {
         assertRaggedReturns(connection,
             "[Store].[Israel].children",
-            "[Store].[Store].[Israel].[Israel].[Haifa]\n"
-            + "[Store].[Store].[Israel].[Israel].[Tel Aviv]");
+            "[Store].[Store].[Israel].[Haifa]\n"
+            + "[Store].[Store].[Israel].[Tel Aviv]");
     }
 
     // Vatican's descendants at the province and city level are hidden
@@ -106,7 +106,7 @@ class RaggedHierarchyTest {
     public void testChildrenOfVatican(Connection connection) {
         assertRaggedReturns(connection,
             "[Store].[Vatican].children",
-            "[Store].[Store].[Vatican].[Vatican].[null].[Store 17]");
+            "[Store].[Store].[Vatican].[Store 17]");
     }
 
     @Test
@@ -172,7 +172,7 @@ class RaggedHierarchyTest {
         assertRaggedReturns(connection,
             "Descendants([Store].[Vatican])",
             "[Store].[Store].[Vatican]\n"
-            + "[Store].[Store].[Vatican].[Vatican].[null].[Store 17]");
+            + "[Store].[Store].[Vatican].[Store 17]");
     }
 
     // The only child of Vatican at state level is hidden
@@ -189,8 +189,8 @@ class RaggedHierarchyTest {
             "Descendants([Store], [Store City])",
             "[Store].[Store].[Canada].[BC].[Vancouver]\n"
             + "[Store].[Store].[Canada].[BC].[Victoria]\n"
-            + "[Store].[Store].[Israel].[Israel].[Haifa]\n"
-            + "[Store].[Store].[Israel].[Israel].[Tel Aviv]\n"
+            + "[Store].[Store].[Israel].[Haifa]\n"
+            + "[Store].[Store].[Israel].[Tel Aviv]\n"
             + "[Store].[Store].[Mexico].[DF].[Mexico City]\n"
             + "[Store].[Store].[Mexico].[DF].[San Andres]\n"
             + "[Store].[Store].[Mexico].[Guerrero].[Acapulco]\n"
@@ -205,7 +205,7 @@ class RaggedHierarchyTest {
             + "[Store].[Store].[USA].[CA].[San Francisco]\n"
             + "[Store].[Store].[USA].[OR].[Portland]\n"
             + "[Store].[Store].[USA].[OR].[Salem]\n"
-            + "[Store].[Store].[USA].[USA].[Washington]\n"
+            + "[Store].[Store].[USA].[Washington]\n"
             + "[Store].[Store].[USA].[WA].[Bellingham]\n"
             + "[Store].[Store].[USA].[WA].[Bremerton]\n"
             + "[Store].[Store].[USA].[WA].[Seattle]\n"
@@ -233,8 +233,8 @@ class RaggedHierarchyTest {
             + "[Store].[Store].[Canada].[BC].[Vancouver]\n"
             + "[Store].[Store].[Canada].[BC].[Victoria]\n"
             + "[Store].[Store].[Israel]\n"
-            + "[Store].[Store].[Israel].[Israel].[Haifa]\n"
-            + "[Store].[Store].[Israel].[Israel].[Tel Aviv]\n"
+            + "[Store].[Store].[Israel].[Haifa]\n"
+            + "[Store].[Store].[Israel].[Tel Aviv]\n"
             + "[Store].[Store].[Mexico]\n"
             + "[Store].[Store].[Mexico].[DF]\n"
             + "[Store].[Store].[Mexico].[DF].[Mexico City]\n"
@@ -259,7 +259,7 @@ class RaggedHierarchyTest {
             + "[Store].[Store].[USA].[OR]\n"
             + "[Store].[Store].[USA].[OR].[Portland]\n"
             + "[Store].[Store].[USA].[OR].[Salem]\n"
-            + "[Store].[Store].[USA].[USA].[Washington]\n"
+            + "[Store].[Store].[USA].[Washington]\n"
             + "[Store].[Store].[USA].[WA]\n"
             + "[Store].[Store].[USA].[WA].[Bellingham]\n"
             + "[Store].[Store].[USA].[WA].[Bremerton]\n"
@@ -287,7 +287,7 @@ class RaggedHierarchyTest {
             + "{[Measures].[Unit Sales]}\n"
             + "Axis #2:\n"
             + "{[Store].[Store].[Vatican]}\n"
-            + "{[Store].[Store].[Vatican].[Vatican].[null].[Store 17]}\n"
+            + "{[Store].[Store].[Vatican].[Store 17]}\n"
             + "Row #0: 35,257\n"
             + "Row #1: 35,257\n");
     }
@@ -308,10 +308,10 @@ class RaggedHierarchyTest {
             + "Axis #2:\n"
             + "{[Store].[Store].[All Stores]}\n"
             + "{[Store].[Store].[Israel]}\n"
-            + "{[Store].[Store].[Israel].[Israel].[Haifa]}\n"
-            + "{[Store].[Store].[Israel].[Israel].[Haifa].[Store 22]}\n"
-            + "{[Store].[Store].[Israel].[Israel].[Tel Aviv]}\n"
-            + "{[Store].[Store].[Israel].[Israel].[Tel Aviv].[Store 23]}\n"
+            + "{[Store].[Store].[Israel].[Haifa]}\n"
+            + "{[Store].[Store].[Israel].[Haifa].[Store 22]}\n"
+            + "{[Store].[Store].[Israel].[Tel Aviv]}\n"
+            + "{[Store].[Store].[Israel].[Tel Aviv].[Store 23]}\n"
             + "{[Store].[Store].[USA]}\n"
             + "{[Store].[Store].[USA].[CA]}\n"
             + "{[Store].[Store].[USA].[CA].[Beverly Hills]}\n"
@@ -325,8 +325,8 @@ class RaggedHierarchyTest {
             + "{[Store].[Store].[USA].[OR].[Portland].[Store 11]}\n"
             + "{[Store].[Store].[USA].[OR].[Salem]}\n"
             + "{[Store].[Store].[USA].[OR].[Salem].[Store 13]}\n"
-            + "{[Store].[Store].[USA].[USA].[Washington]}\n"
-            + "{[Store].[Store].[USA].[USA].[Washington].[Store 24]}\n"
+            + "{[Store].[Store].[USA].[Washington]}\n"
+            + "{[Store].[Store].[USA].[Washington].[Store 24]}\n"
             + "{[Store].[Store].[USA].[WA]}\n"
             + "{[Store].[Store].[USA].[WA].[Bellingham]}\n"
             + "{[Store].[Store].[USA].[WA].[Bellingham].[Store 2]}\n"
@@ -337,7 +337,7 @@ class RaggedHierarchyTest {
             + "{[Store].[Store].[USA].[WA].[Spokane]}\n"
             + "{[Store].[Store].[USA].[WA].[Spokane].[Store 16]}\n"
             + "{[Store].[Store].[Vatican]}\n"
-            + "{[Store].[Store].[Vatican].[Vatican].[null].[Store 17]}\n"
+            + "{[Store].[Store].[Vatican].[Store 17]}\n"
             + "Row #0: 266,773\n"
             + "Row #1: 13,694\n"
             + "Row #2: 2,203\n"
@@ -403,8 +403,8 @@ class RaggedHierarchyTest {
             + "Axis #2:\n"
             + "{[Geography].[Geography].[Canada].[BC].[Vancouver]}\n"
             + "{[Geography].[Geography].[Canada].[BC].[Victoria]}\n"
-            + "{[Geography].[Geography].[Israel].[Israel].[Haifa]}\n"
-            + "{[Geography].[Geography].[Israel].[Israel].[Tel Aviv]}\n"
+            + "{[Geography].[Geography].[Israel].[Haifa]}\n"
+            + "{[Geography].[Geography].[Israel].[Tel Aviv]}\n"
             + "{[Geography].[Geography].[Mexico].[DF].[Mexico City]}\n"
             + "{[Geography].[Geography].[Mexico].[DF].[San Andres]}\n"
             + "{[Geography].[Geography].[Mexico].[Guerrero].[Acapulco]}\n"
@@ -413,7 +413,7 @@ class RaggedHierarchyTest {
             + "{[Geography].[Geography].[Mexico].[Yucatan].[Merida]}\n"
             + "{[Geography].[Geography].[Mexico].[Zacatecas].[Camacho]}\n"
             + "{[Geography].[Geography].[Mexico].[Zacatecas].[Hidalgo]}\n"
-            + "{[Geography].[Geography].[USA].[USA].[Washington]}\n"
+            + "{[Geography].[Geography].[USA].[Washington]}\n"
             + "{[Geography].[Geography].[USA].[CA].[Alameda]}\n"
             + "{[Geography].[Geography].[USA].[CA].[Beverly Hills]}\n"
             + "{[Geography].[Geography].[USA].[CA].[Los Angeles]}\n"
@@ -519,14 +519,14 @@ class RaggedHierarchyTest {
             + "Axis #1:\n"
             + "{[Measures].[Unit Sales]}\n"
             + "Axis #2:\n"
-            + "{[Store].[Store].[Israel].[Israel].[Haifa]}\n"
-            + "{[Store].[Store].[Israel].[Israel].[Tel Aviv]}\n"
+            + "{[Store].[Store].[Israel].[Haifa]}\n"
+            + "{[Store].[Store].[Israel].[Tel Aviv]}\n"
             + "{[Store].[Store].[USA].[CA].[Beverly Hills]}\n"
             + "{[Store].[Store].[USA].[CA].[Los Angeles]}\n"
             + "{[Store].[Store].[USA].[CA].[San Francisco]}\n"
             + "{[Store].[Store].[USA].[OR].[Portland]}\n"
             + "{[Store].[Store].[USA].[OR].[Salem]}\n"
-            + "{[Store].[Store].[USA].[USA].[Washington]}\n"
+            + "{[Store].[Store].[USA].[Washington]}\n"
             + "{[Store].[Store].[USA].[WA].[Bellingham]}\n"
             + "{[Store].[Store].[USA].[WA].[Bremerton]}\n"
             + "{[Store].[Store].[USA].[WA].[Seattle]}\n"
@@ -575,26 +575,26 @@ class RaggedHierarchyTest {
             + "Axis #1:\n"
             + "{[Measures].[Unit Sales]}\n"
             + "Axis #2:\n"
-            + "{[Gender].[Gender].[F], [Store].[Store].[Israel].[Israel].[Haifa]}\n"
-            + "{[Gender].[Gender].[F], [Store].[Store].[Israel].[Israel].[Tel Aviv]}\n"
+            + "{[Gender].[Gender].[F], [Store].[Store].[Israel].[Haifa]}\n"
+            + "{[Gender].[Gender].[F], [Store].[Store].[Israel].[Tel Aviv]}\n"
             + "{[Gender].[Gender].[F], [Store].[Store].[USA].[CA].[Beverly Hills]}\n"
             + "{[Gender].[Gender].[F], [Store].[Store].[USA].[CA].[Los Angeles]}\n"
             + "{[Gender].[Gender].[F], [Store].[Store].[USA].[CA].[San Francisco]}\n"
             + "{[Gender].[Gender].[F], [Store].[Store].[USA].[OR].[Portland]}\n"
             + "{[Gender].[Gender].[F], [Store].[Store].[USA].[OR].[Salem]}\n"
-            + "{[Gender].[Gender].[F], [Store].[Store].[USA].[USA].[Washington]}\n"
+            + "{[Gender].[Gender].[F], [Store].[Store].[USA].[Washington]}\n"
             + "{[Gender].[Gender].[F], [Store].[Store].[USA].[WA].[Bellingham]}\n"
             + "{[Gender].[Gender].[F], [Store].[Store].[USA].[WA].[Bremerton]}\n"
             + "{[Gender].[Gender].[F], [Store].[Store].[USA].[WA].[Seattle]}\n"
             + "{[Gender].[Gender].[F], [Store].[Store].[USA].[WA].[Spokane]}\n"
-            + "{[Gender].[Gender].[M], [Store].[Store].[Israel].[Israel].[Haifa]}\n"
-            + "{[Gender].[Gender].[M], [Store].[Store].[Israel].[Israel].[Tel Aviv]}\n"
+            + "{[Gender].[Gender].[M], [Store].[Store].[Israel].[Haifa]}\n"
+            + "{[Gender].[Gender].[M], [Store].[Store].[Israel].[Tel Aviv]}\n"
             + "{[Gender].[Gender].[M], [Store].[Store].[USA].[CA].[Beverly Hills]}\n"
             + "{[Gender].[Gender].[M], [Store].[Store].[USA].[CA].[Los Angeles]}\n"
             + "{[Gender].[Gender].[M], [Store].[Store].[USA].[CA].[San Francisco]}\n"
             + "{[Gender].[Gender].[M], [Store].[Store].[USA].[OR].[Portland]}\n"
             + "{[Gender].[Gender].[M], [Store].[Store].[USA].[OR].[Salem]}\n"
-            + "{[Gender].[Gender].[M], [Store].[Store].[USA].[USA].[Washington]}\n"
+            + "{[Gender].[Gender].[M], [Store].[Store].[USA].[Washington]}\n"
             + "{[Gender].[Gender].[M], [Store].[Store].[USA].[WA].[Bellingham]}\n"
             + "{[Gender].[Gender].[M], [Store].[Store].[USA].[WA].[Bremerton]}\n"
             + "{[Gender].[Gender].[M], [Store].[Store].[USA].[WA].[Seattle]}\n"

@@ -4856,7 +4856,7 @@ class NonEmptyTest extends BatchTestCase {
         + "{[Product].[Product].[Drink], [Time].[Time].[1997].[Q2]}\n"
         + "Axis #1:\n"
         + "{[Measures].[Sales Count], [Store].[Store].[USA].[CA]}\n"
-        + "{[Measures].[Sales Count], [Store].[Store].[USA].[USA].[Washington]}\n"
+        + "{[Measures].[Sales Count], [Store].[Store].[USA].[Washington]}\n"
         + "{[Measures].[Sales Count], [Store].[Store].[USA].[WA]}\n"
         + "Axis #2:\n"
         + "{[Customers].[Customers].[All Customers], [Promotions].[Promotions].[Bag Stuffers]}\n"

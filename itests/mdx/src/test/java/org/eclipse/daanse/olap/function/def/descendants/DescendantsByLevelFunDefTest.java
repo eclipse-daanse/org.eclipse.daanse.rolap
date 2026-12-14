@@ -89,14 +89,14 @@ class DescendantsByLevelFunDefTest {
         //  getTestContext().withCube( "[Sales Ragged]" );
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales Ragged",
             "Descendants([Store].[Israel], [Store].[Store City], leaves)")
-            .returns( "[Store].[Store].[Israel].[Israel].[Haifa]\n" + "[Store].[Store].[Israel].[Israel].[Tel Aviv]" );
+            .returns( "[Store].[Store].[Israel].[Haifa]\n" + "[Store].[Store].[Israel].[Tel Aviv]" );
 
         // all cities are leaves
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales Ragged",
             "Descendants([Geography].[Israel], [Geography].[City], leaves)")
             .returns(
-            "[Geography].[Geography].[Israel].[Israel].[Haifa]\n"
-                + "[Geography].[Geography].[Israel].[Israel].[Tel Aviv]" );
+            "[Geography].[Geography].[Israel].[Haifa]\n"
+                + "[Geography].[Geography].[Israel].[Tel Aviv]" );
 
         // No state is a leaf (not even Israel, which is both a country and a
         // a state, or Vatican, with is a country/state/city)

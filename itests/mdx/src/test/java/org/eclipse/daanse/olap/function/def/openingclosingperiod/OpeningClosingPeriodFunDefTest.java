@@ -252,7 +252,7 @@ class OpeningClosingPeriodFunDefTest {
         //getContext().withCube( "[Sales Ragged]" ).
         assertThatAxis(connection, "Sales Ragged",
             "ClosingPeriod([Store].[Store City], [Store].[All Stores].[Israel])")
-            .returns( "[Store].[Store].[Israel].[Israel].[Tel Aviv]" );
+            .returns( "[Store].[Store].[Israel].[Tel Aviv]" );
 
         // Default member is [Time].[1997].
         assertThatAxis(connection, "Sales",
@@ -303,7 +303,7 @@ class OpeningClosingPeriodFunDefTest {
         //getTestContext().withCube( "[Sales Ragged]" ).
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales Ragged",
             "OpeningPeriod([Store].[Store City], [Store].[All Stores].[Israel])")
-            .returns( "[Store].[Store].[Israel].[Israel].[Haifa]" );
+            .returns( "[Store].[Store].[Israel].[Haifa]" );
 
         //getTestContext().withCube( "[Sales Ragged]" ).
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales Ragged",
