@@ -30,10 +30,11 @@ class AncestorsFunDefTest {
 
     @Test
     void testAncestors(Context<?> context) {
-        // Test that we can execute Ancestors by passing a level as
-        // the depth argument (PC hierarchy)
+        // Ancestors is the set of the one ancestor at a level or at a distance, as Analysis Services answers it;
+        // Mondrian's pins listed every ancestor up to there
     	NumberFormat format = NumberFormat.getCurrencyInstance(Locale.getDefault());
         Connection connection = context.getConnectionWithDefaultRole();
+        // a level as the depth argument (PC hierarchy): the ancestor on the All level
         assertThatQuery(connection,
             "with\n"
                 + "set [*ancestors] as\n"
@@ -45,23 +46,9 @@ class AncestorsFunDefTest {
             "Axis #0:\n"
                 + "{}\n"
                 + "Axis #1:\n"
-                + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long].[Adam Reynolds].[Joshua Huff]}\n"
-                + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long].[Adam Reynolds]}\n"
-                + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long]}\n"
-                + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges]}\n"
-                + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]}\n"
-                + "{[Employees].[Employee].[Sheri Nowmer]}\n"
                 + "{[Employees].[Employee].[All Employees]}\n"
-                + "Row #0: " + format.format(984.45) + "\n"
-                + "Row #0: " + format.format(3426.54) + "\n"
-                
-                + "Row #0: " + format.format(3610.14) + "\n"
-                + "Row #0: " + format.format(17099.20) + "\n"
-                + "Row #0: " + format.format(36494.07) + "\n"
-                + "Row #0: " + format.format(39431.67) + "\n"
                 + "Row #0: " + format.format(39431.67) + "\n");
-        // Test that we can execute Ancestors by passing a level as
-        // the depth argument (non PC hierarchy)
+        // a level as the depth argument (non PC hierarchy)
         assertThatQuery(connection,
             "with\n"
                 + "set [*ancestors] as\n"
@@ -72,12 +59,9 @@ class AncestorsFunDefTest {
             "Axis #0:\n"
                 + "{}\n"
                 + "Axis #1:\n"
-                + "{[Store].[Store].[USA].[CA]}\n"
                 + "{[Store].[Store].[USA]}\n"
-                + "Row #0: 74,748\n"
                 + "Row #0: 266,773\n" );
-        // Test that we can execute Ancestors by passing an integer as
-        // the depth argument (PC hierarchy)
+        // an integer as the depth argument (PC hierarchy)
         assertThatQuery(connection,
             "with\n"
                 + "set [*ancestors] as\n"
@@ -89,14 +73,9 @@ class AncestorsFunDefTest {
             "Axis #0:\n"
                 + "{}\n"
                 + "Axis #1:\n"
-                + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long].[Adam Reynolds].[Joshua Huff]}\n"
-                + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long].[Adam Reynolds]}\n"
                 + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long]}\n"
-                + "Row #0: " + format.format(984.45) + "\n"
-                + "Row #0: " + format.format(3426.54) + "\n"
                 + "Row #0: " + format.format(3610.14) + "\n");
-        // Test that we can execute Ancestors by passing an integer as
-        // the depth argument (non PC hierarchy)
+        // an integer as the depth argument (non PC hierarchy)
         assertThatQuery(connection,
             "with\n"
                 + "set [*ancestors] as\n"
@@ -107,11 +86,9 @@ class AncestorsFunDefTest {
             "Axis #0:\n"
                 + "{}\n"
                 + "Axis #1:\n"
-                + "{[Store].[Store].[USA].[CA]}\n"
                 + "{[Store].[Store].[USA]}\n"
-                + "Row #0: 74,748\n"
                 + "Row #0: 266,773\n" );
-        // Test that we can count the number of ancestors.
+        // the set holds one member
         assertThatQuery(connection,
             "with\n"
                 + "set [*ancestors] as\n"
@@ -126,11 +103,11 @@ class AncestorsFunDefTest {
                 + "{}\n"
                 + "Axis #1:\n"
                 + "{[Measures].[Depth]}\n"
-                + "Row #0: 7\n" );
-        // test depth argument not a level
+                + "Row #0: 1\n" );
+        // a distance beyond the top gives nothing, no error (SSAS)
         assertThatAxis(connection, "Sales",
-            "Ancestors([Store].[USA].[CA].[Los Angeles],[Store])")
-            .throwsMessage("Error while executing query");
+            "Ancestors([Store].[USA].[CA].[Los Angeles], 10)")
+            .returns("");
     }
 
 }
