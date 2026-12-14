@@ -53,35 +53,35 @@ class ParentFunDefTest {
             .returns( "" );
         assertThatAxis(connection, "HR",
             "[Employees].[Sheri Nowmer].Parent")
-            .returns( "[Employees].[Employees].[All Employees]" );
+            .returns( "[Employees].[Employee].[All Employees]" );
         assertThatAxis(connection, "HR",
             "[Employees].[Sheri Nowmer].[Derrick Whelply].Parent")
-            .returns( "[Employees].[Employees].[Sheri Nowmer]" );
+            .returns( "[Employees].[Employee].[Sheri Nowmer]" );
         assertThatAxis(connection, "HR",
             "[Employees].Members.Item(3)")
-            .returns( "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker]" );
+            .returns( "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker]" );
         assertThatAxis(connection, "HR",
             "[Employees].Members.Item(3).Parent")
-            .returns( "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]" );
+            .returns( "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]" );
         assertThatAxis(connection, "HR",
             "[Employees].AllMembers.Item(3).Parent")
-            .returns( "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]" );
+            .returns( "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]" );
 
         // Ascendants(<Member>) applied to parent-child hierarchy accessed via
         // <Level>.Members
         assertThatAxis(connection, "HR",
             "Ascendants([Employees].Members.Item(73))")
             .returns(
-            "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Bertha "
+            "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Bertha "
                 + "Jameson].[James Bailey]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Bertha "
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Bertha "
                 + "Jameson]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]\n"
-                + "[Employees].[Employees].[Sheri Nowmer]\n"
-                + "[Employees].[Employees].[All Employees]" );
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]\n"
+                + "[Employees].[Employee].[Sheri Nowmer]\n"
+                + "[Employees].[Employee].[All Employees]" );
     }
 
     @Test

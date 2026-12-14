@@ -2544,7 +2544,7 @@ class ParentChildHierarchyTest {
             + "{[Measures].[Org Salary]}\n"
             + "{[Measures].[Count]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[All Employees]}\n"
+            + "{[Employees].[Employee].[All Employees]}\n"
             + "Row #0: " + currency(39431.67) + "\n"
             + "Row #0: 7,392\n");
     }
@@ -2561,7 +2561,7 @@ class ParentChildHierarchyTest {
             + "{[Measures].[Org Salary]}\n"
             + "{[Measures].[Count]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer]}\n"
             + "Row #0: " + currency(39431.67) + "\n"
             + "Row #0: 7,392\n");
     }
@@ -2611,7 +2611,7 @@ class ParentChildHierarchyTest {
             + "{[Measures].[Number of Employees]}\n"
             + "{[Measures].[Avg Salary]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer]}\n"
             + "Row #0: 7,392\n"
             + "Row #0: " + currency(39431.67) + "\n"
             + "Row #0: 616\n"
@@ -2635,7 +2635,7 @@ class ParentChildHierarchyTest {
             + "{[Measures].[Number of Employees]}\n"
             + "{[Measures].[Avg Salary]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Rebecca Kanagaki]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Rebecca Kanagaki]}\n"
             + "Row #0: 24\n"
             + "Row #0: " + currency(234.36) + "\n"
             + "Row #0: 2\n"
@@ -2734,7 +2734,7 @@ class ParentChildHierarchyTest {
             + "{[Measures].[Org Salary]}\n"
             + "{[Measures].[Count]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Rebecca Kanagaki].[Juanita Sharp]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Rebecca Kanagaki].[Juanita Sharp]}\n"
             + "Row #0: " + currency(72.36) + "\n"
             + "Row #0: 12\n");
     }
@@ -2752,7 +2752,7 @@ class ParentChildHierarchyTest {
             + "{[Measures].[Org Salary]}\n"
             + "{[Measures].[Count]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Rebecca Kanagaki]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Rebecca Kanagaki]}\n"
             + "Row #0: " + currency(234.36) + "\n"
             + "Row #0: 24\n");
     }
@@ -2776,16 +2776,16 @@ class ParentChildHierarchyTest {
             + "{[Measures].[Employee Salary]}\n"
             + "{[Measures].[Number of Employees]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long].[Adam Reynolds].[William Hapke].[Marie Richmeier]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Bonnie Bruno].[Ellen Gray]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Paula Nickell].[Kristine Cleary].[Carla Zubaty].[Hattie Haemon]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Lois Wood].[Dell Gras].[Christopher Solano].[Sarah Amole]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Charles Macaluso].[Barbara Wallin].[Kenneth Turner].[Shirley Head]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Lois Wood].[Dell Gras].[Christopher Solano].[Mary Hall]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Lin Conley].[Paul Tays].[Pat Chin].[Yasmina Brown]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long].[Adam Reynolds].[Joshua Huff].[Teanna Cobb]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Lois Wood].[Dell Gras].[Kristine Aldred].[Kenton Forham]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Eddie Holmes].[Donald Thompson]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long].[Adam Reynolds].[William Hapke].[Marie Richmeier]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Bonnie Bruno].[Ellen Gray]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Paula Nickell].[Kristine Cleary].[Carla Zubaty].[Hattie Haemon]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Lois Wood].[Dell Gras].[Christopher Solano].[Sarah Amole]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Charles Macaluso].[Barbara Wallin].[Kenneth Turner].[Shirley Head]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Lois Wood].[Dell Gras].[Christopher Solano].[Mary Hall]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Lin Conley].[Paul Tays].[Pat Chin].[Yasmina Brown]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Eric Long].[Adam Reynolds].[Joshua Huff].[Teanna Cobb]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Lois Wood].[Dell Gras].[Kristine Aldred].[Kenton Forham]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Eddie Holmes].[Donald Thompson]}\n"
             + "Row #0: " + currency(39.44) + "\n"
             + "Row #0: 1\n"
             + "Row #1: " + currency(39.52) + "\n"
@@ -2826,16 +2826,16 @@ class ParentChildHierarchyTest {
             + "Axis #1:\n"
             + "{[Measures].[Number of Employees]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Joy Sincich]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Bertha Jameson]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Florence Vonholt]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Eddie Holmes]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Gerald Drury]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Libby Allen]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Bonnie Bruno]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Angela Bowers]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Charles Macaluso].[Barbara Wallin].[Michael Bruha]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Joy Sincich]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Bertha Jameson]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Florence Vonholt]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Eddie Holmes]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Gerald Drury]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Libby Allen]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Bonnie Bruno]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Angela Bowers]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Charles Macaluso].[Barbara Wallin].[Michael Bruha]}\n"
             + "Row #0: 23\n"
             + "Row #1: 23\n"
             + "Row #2: 23\n"
@@ -2856,21 +2856,21 @@ class ParentChildHierarchyTest {
             + "Axis #1:\n"
             + "{[Measures].[Parent]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[All Employees]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Shauna Wyro]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Shauna Wyro].[Bunny McCown]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Shauna Wyro].[Bunny McCown].[Nancy Miller]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Shauna Wyro].[Bunny McCown].[Wanda Hollar]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[Corinne Zugschwert]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[Michelle Adams]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[Donahue Steen]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[John Baker]}\n"
+            + "{[Employees].[Employee].[All Employees]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Shauna Wyro]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Shauna Wyro].[Bunny McCown]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Shauna Wyro].[Bunny McCown].[Nancy Miller]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Shauna Wyro].[Bunny McCown].[Wanda Hollar]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[Corinne Zugschwert]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[Michelle Adams]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[Donahue Steen]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[John Baker]}\n"
             + "Row #0: #null\n"
             + "Row #1: All Employees\n"
             + "Row #2: Sheri Nowmer\n"
@@ -2935,7 +2935,7 @@ expected);
 "Axis #0:\n"
             + "{}\n"
             + "Axis #1:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer]}\n"
             + "Axis #2:\n"
             + "{[Measures].[Org Salary]}\n"
             + "Row #0: " + currency(39431.67) + "\n");
@@ -3049,7 +3049,7 @@ expected);
             result,
             0,
             extendedContext,
-            "[Employees].[Employees].[All Employees]",
+            "[Employees].[Employee].[All Employees]",
             "" + currency(39431.67) + "",
             "select"
             + " `time_by_day`.`the_year` as `Year`,"
@@ -3071,7 +3071,7 @@ expected);
             result,
             1,
             extendedContext,
-            "[Employees].[Employees].[Sheri Nowmer]",
+            "[Employees].[Employee].[Sheri Nowmer]",
             "" + currency(39431.67) + "",
             "select `time_by_day`.`the_year` as `Year`,"
             + " `employee`.`employee_id` as `Employee Id1 (Key)`,"
@@ -3094,7 +3094,7 @@ expected);
             result,
             2,
             extendedContext,
-            "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]",
+            "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]",
             "" + currency(36494.07) + "",
             "select `time_by_day`.`the_year` as `Year`,"
             + " `employee`.`employee_id` as `Employee Id1 (Key)`,"
@@ -3125,7 +3125,7 @@ expected);
             result,
             2,
             extendedContext,
-            "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]",
+            "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]",
             "" + currency(36494.07) + "",
             "select"
             + " `time_by_day`.`the_year` as `Year`,"
@@ -3234,7 +3234,7 @@ expected);
             + "Axis #1:\n"
             + "{[Measures].[Employee Salary]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[All Employees]}\n"
+            + "{[Employees].[Employee].[All Employees]}\n"
             + "Row #0: \n");
 
         MdxAssert.assertThatQuery(context.getConnectionWithDefaultRole(),
@@ -3469,7 +3469,7 @@ expected);
                 for (Hierarchy hierarchy
                     : schemaReader.getDimensionHierarchies(dimension))
                 {
-                    if (!hierarchy.getName().equals("Employees")) {
+                    if (!hierarchy.getName().equals("Employee")) {
                         continue;
                     }
                     ++found;
@@ -3479,10 +3479,10 @@ expected);
                         schemaReader.getLevelMembers(level, true);
                     assertEquals(1155, memberList.size());
                     assertEquals(
-                        "[Employees].[Employees].[Sheri Nowmer]",
+                        "[Employees].[Employee].[Sheri Nowmer]",
                         memberList.get(0).getUniqueName());
                     assertEquals(
-                        "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]",
+                        "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]",
                         memberList.get(1).getUniqueName());
                 }
             }
@@ -3597,19 +3597,19 @@ expected);
             "With\n"
             + "Set [*NATIVE_CJ_SET] as 'NonEmptyCrossJoin([*BASE_MEMBERS_Employees],NonEmptyCrossJoin([*BASE_MEMBERS_Store],[*BASE_MEMBERS_Pay Type]))'\n"
             + "Set [*METRIC_CJ_SET] as 'Filter(Filter([*NATIVE_CJ_SET],[Measures].[*TOP_Count_SEL~AGG] <= 10), Not IsEmpty ([Measures].[Count]))'\n"
-            + "Set [*SORTED_ROW_AXIS] as 'Order([*CJ_ROW_AXIS],[Employees].[Employees].CurrentMember.OrderKey,ASC,[Store].[Store].CurrentMember.OrderKey,BASC,[Measures].[*FORMATTED_MEASURE_0],BDESC)'\n"
+            + "Set [*SORTED_ROW_AXIS] as 'Order([*CJ_ROW_AXIS],[Employees].[Employee].CurrentMember.OrderKey,ASC,[Store].[Store].CurrentMember.OrderKey,BASC,[Measures].[*FORMATTED_MEASURE_0],BDESC)'\n"
             + "Set [*NATIVE_MEMBERS_Store] as 'Generate([*NATIVE_CJ_SET], {[Store].[Store].CurrentMember})'\n"
             + "Set [*NATIVE_MEMBERS_Pay Type] as 'Generate([*NATIVE_CJ_SET], {[Pay Type].[Pay Type].CurrentMember})'\n"
-            + "Set [*BASE_MEMBERS_Employees] as '[Employees].[Employees].[Employee Id1].Members'\n"
+            + "Set [*BASE_MEMBERS_Employees] as '[Employees].[Employee].[Employee Id1].Members'\n"
             + "Set [*BASE_MEMBERS_Measures] as '{[Measures].[*FORMATTED_MEASURE_0]}'\n"
             + "Set [*BASE_MEMBERS_Store] as '[Store].[Store].[Store Country].Members'\n"
             + "Set [*CJ_COL_AXIS] as '[*METRIC_CJ_SET]'\n"
             + "Set [*BASE_MEMBERS_Pay Type] as '[Pay Type].[Pay Type].[Pay Type].Members'\n"
             + "Set [*TOP_SET] as 'Order(Generate([*NATIVE_CJ_SET],{[Employees].CurrentMember}),([Measures].[Count],[Store].[*CTX_MEMBER_SEL~AGG],[Pay Type].[*CTX_MEMBER_SEL~AGG]),BDESC)'\n"
-            + "Set [*CJ_ROW_AXIS] as 'Generate([*METRIC_CJ_SET], {([Employees].[Employees].currentMember,[Store].[Store].currentMember,[Pay Type].[Pay Type].currentMember)})'\n"
+            + "Set [*CJ_ROW_AXIS] as 'Generate([*METRIC_CJ_SET], {([Employees].[Employee].currentMember,[Store].[Store].currentMember,[Pay Type].[Pay Type].currentMember)})'\n"
             + "Member [Pay Type].[*CTX_MEMBER_SEL~AGG] as 'Aggregate({[Pay Type].[Pay Type].[All Pay Types]})', SOLVE_ORDER=-102\n"
             + "Member [Store].[*CTX_MEMBER_SEL~AGG] as 'Aggregate({[Store].[Store].[All Stores]})', SOLVE_ORDER=-101\n"
-            + "Member [Measures].[*TOP_Count_SEL~AGG] as 'Rank([Employees].[Employees].CurrentMember,[*TOP_SET])', SOLVE_ORDER=300\n"
+            + "Member [Measures].[*TOP_Count_SEL~AGG] as 'Rank([Employees].[Employee].CurrentMember,[*TOP_SET])', SOLVE_ORDER=300\n"
             + "Member [Measures].[*FORMATTED_MEASURE_0] as '[Measures].[Count]', FORMAT_STRING = '#,#', SOLVE_ORDER=400\n"
             + "Select\n"
             + "[*BASE_MEMBERS_Measures] on columns,\n"
@@ -3622,26 +3622,26 @@ mdx).returnsGrid(
             + "Axis #1:\n"
             + "{[Measures].[*FORMATTED_MEASURE_0]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[Sheri Nowmer], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter], [Store].[Store].[USA], [Pay Type].[Pay Type].[Monthly]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter], [Store].[Store].[USA], [Pay Type].[Pay Type].[Hourly]}\n"
             + "Row #0: 3,996\n"
             + "Row #1: 3,396\n"
             + "Row #2: 3,840\n"

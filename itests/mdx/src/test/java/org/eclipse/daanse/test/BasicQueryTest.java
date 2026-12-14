@@ -5983,9 +5983,9 @@ public class BasicQueryTest {
             + "{[Store Size in SQFT].[Store Size in SQFT].[33858]}\n" + "{[Store Size in SQFT].[Store Size in SQFT].[34452]}\n"
             + "{[Store Size in SQFT].[Store Size in SQFT].[34791]}\n" + "{[Store Size in SQFT].[Store Size in SQFT].[36509]}\n"
             + "{[Store Size in SQFT].[Store Size in SQFT].[38382]}\n" + "{[Store Size in SQFT].[Store Size in SQFT].[39696]}\n" + "Axis #1:\n"
-            + "{[Measures].[*FORMATTED_MEASURE_0]}\n" + "Axis #2:\n" + "{[SQFT 2].[SQFT 2].[#null]}\n" + "{[SQFT 2].[SQFT 2].[20319]}\n"
-            + "{[SQFT 2].[SQFT 2].[21215]}\n" + "{[SQFT 2].[SQFT 2].[23598]}\n" + "{[SQFT 2].[SQFT 2].[23688]}\n" + "{[SQFT 2].[SQFT 2].[27694]}\n"
-            + "{[SQFT 2].[SQFT 2].[28206]}\n" + "{[SQFT 2].[SQFT 2].[30268]}\n" + "{[SQFT 2].[SQFT 2].[33858]}\n" + "{[SQFT 2].[SQFT 2].[39696]}\n"
+            + "{[Measures].[*FORMATTED_MEASURE_0]}\n" + "Axis #2:\n" + "{[SQFT 2].[Store Size in SQFT].[#null]}\n" + "{[SQFT 2].[Store Size in SQFT].[20319]}\n"
+            + "{[SQFT 2].[Store Size in SQFT].[21215]}\n" + "{[SQFT 2].[Store Size in SQFT].[23598]}\n" + "{[SQFT 2].[Store Size in SQFT].[23688]}\n" + "{[SQFT 2].[Store Size in SQFT].[27694]}\n"
+            + "{[SQFT 2].[Store Size in SQFT].[28206]}\n" + "{[SQFT 2].[Store Size in SQFT].[30268]}\n" + "{[SQFT 2].[Store Size in SQFT].[33858]}\n" + "{[SQFT 2].[Store Size in SQFT].[39696]}\n"
             + "Row #0: 39,329\n" + "Row #1: 26,079\n" + "Row #2: 25,011\n" + "Row #3: 25,663\n" + "Row #4: 21,333\n"
             + "Row #5: 41,580\n" + "Row #6: 2,237\n" + "Row #7: 23,591\n" + "Row #8: 35,257\n" + "Row #9: 24,576\n";
 

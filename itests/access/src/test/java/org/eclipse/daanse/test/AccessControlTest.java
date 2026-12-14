@@ -1785,7 +1785,7 @@ class AccessControlTest {
             + "Axis #1:\n"
             + "{[Measures].[Number of Employees]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[All Employees]}\n"
+            + "{[Employees].[Employee].[All Employees]}\n"
             + "Row #0: 1\n");
         checkQuery(connection, mdx2);
     }
@@ -1817,12 +1817,12 @@ class AccessControlTest {
         		"HR",
                 "Head([Employees].Members, 4),"
                 + "Tail([Employees].Members, 2)").returns(
-                "[Employees].[Employees].[All Employees]\n"
-                + "[Employees].[Employees].[Sheri Nowmer]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Ed Young].[Gregory Whiting].[Merrill Steel]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Ed Young].[Gregory Whiting].[Melissa Marple]");
+                "[Employees].[Employee].[All Employees]\n"
+                + "[Employees].[Employee].[Sheri Nowmer]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Ed Young].[Gregory Whiting].[Merrill Steel]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Ed Young].[Gregory Whiting].[Melissa Marple]");
 
             // Leaf employee
             connection.setRole(
@@ -1830,18 +1830,18 @@ class AccessControlTest {
                     savedRole, connection.getCatalog(), "Ann Weyerhaeuser"));
             assertThatExpr(connection,
         		"HR",
-                "[Employees].[Employees].Members.Count").returns(
+                "[Employees].[Employee].Members.Count").returns(
                 "7");
             assertThatAxis(connection,
         		"HR",
                 "[Employees].Members").returns(
-                "[Employees].[Employees].[All Employees]\n"
-                + "[Employees].[Employees].[Sheri Nowmer]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Cody Goldey]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Cody Goldey].[Shanay Steelman]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Cody Goldey].[Shanay Steelman].[Ann Weyerhaeuser]");
+                "[Employees].[Employee].[All Employees]\n"
+                + "[Employees].[Employee].[Sheri Nowmer]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Cody Goldey]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Cody Goldey].[Shanay Steelman]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Cody Goldey].[Shanay Steelman].[Ann Weyerhaeuser]");
         } finally {
             connection.setRole(savedRole);
         }
@@ -2211,7 +2211,7 @@ class AccessControlTest {
             + "Axis #1:\n"
             + "{[Measures].[Org Salary]}\n"
             + "Axis #2:\n"
-            + "{[Department].[Department].[14], [Employees].[Employees].[All Employees]}\n"
+            + "{[Department].[Department].[14], [Employees].[Employee].[All Employees]}\n"
             + "Row #0: $97.20\n");
 
         // This query gave the right answer, even with MONDRIAN-694.
@@ -2224,8 +2224,8 @@ class AccessControlTest {
             + "Axis #1:\n"
             + "{[Measures].[Org Salary]}\n"
             + "Axis #2:\n"
-            + "{[Department].[Department].[14], [Employees].[Employees].[All Employees]}\n"
-            + "{[Department].[Department].[14], [Employees].[Employees].[Sheri Nowmer]}\n"
+            + "{[Department].[Department].[14], [Employees].[Employee].[All Employees]}\n"
+            + "{[Department].[Department].[14], [Employees].[Employee].[Sheri Nowmer]}\n"
             + "Row #0: $97.20\n"
             + "Row #1: $97.20\n");
 
@@ -2240,8 +2240,8 @@ class AccessControlTest {
             + "Axis #1:\n"
             + "{[Measures].[Org Salary]}\n"
             + "Axis #2:\n"
-            + "{[Department].[Department].[14], [Employees].[Employees].[All Employees]}\n"
-            + "{[Department].[Department].[14], [Employees].[Employees].[Sheri Nowmer]}\n"
+            + "{[Department].[Department].[14], [Employees].[Employee].[All Employees]}\n"
+            + "{[Department].[Department].[14], [Employees].[Employee].[Sheri Nowmer]}\n"
             + "Row #0: $97.20\n"
             + "Row #1: $97.20\n");
 
@@ -2254,8 +2254,8 @@ class AccessControlTest {
             + "Axis #1:\n"
             + "{[Measures].[Org Salary]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employees].[All Employees], [Department].[Department].[14]}\n"
-            + "{[Employees].[Employees].[Sheri Nowmer], [Department].[Department].[14]}\n"
+            + "{[Employees].[Employee].[All Employees], [Department].[Department].[14]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer], [Department].[Department].[14]}\n"
             + "Row #0: $97.20\n"
             + "Row #1: $97.20\n");
     }
@@ -2436,8 +2436,9 @@ class AccessControlTest {
             Cube cube = schema.lookupCube("HR").orElseThrow();
             role.grant(cube, AccessCube.ALL);
 
+            // the hierarchy of the shared dimension Employee keeps its name in the usage Employees
             org.eclipse.daanse.olap.api.element.Hierarchy hierarchy = cube.lookupHierarchy(
-                new IdImpl.NameSegmentImpl("Employees"), false);
+                new IdImpl.NameSegmentImpl("Employee"), false);
 
             List<? extends Level> levels = hierarchy.getLevels();
             Level topLevel = levels.get(1);

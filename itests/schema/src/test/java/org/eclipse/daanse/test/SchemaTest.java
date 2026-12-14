@@ -12697,11 +12697,10 @@ class SchemaTest {
         // Because the dimension usage has a name, use that as a prefix for
         // name, caption and description of the hierarchy usage.
         final Hierarchy timeHierarchy = timeDimension.getHierarchies().getFirst();
-        // The hierarchy in the shared dimension does not have a name, so the
-        // hierarchy usage inherits the name of the dimension usage, Time1.
-        //final boolean ssasCompatibleNaming =
-        //    SystemWideProperties.instance().SsasCompatibleNaming;
-        assertEquals("Time1", timeHierarchy.getName());
+        // The hierarchy in the shared dimension does not have a name: it keeps the shared dimension's name, Time,
+        // as Mondrian's SsasCompatibleNaming branch of this test and Analysis Services name it; the
+        // usage names the dimension only
+        assertEquals("Time", timeHierarchy.getName());
         assertEquals("Time1", timeHierarchy.getDimension().getName());
         // The description is prefixed by the dimension usage name.
         assertEquals(
@@ -12724,10 +12723,8 @@ class SchemaTest {
         checkAnnotations(time2Dimension.getMetaData(), "a", "Time shared");
 
         final Hierarchy time2Hierarchy = time2Dimension.getHierarchies().get(0);
-        // The hierarchy in the shared dimension does not have a name, so the
-        // hierarchy usage inherits the name of the dimension usage, Time2.
-
-        assertEquals("Time2", time2Hierarchy.getName());
+        // The hierarchy keeps the shared dimension's name, Time (Mondrian's SsasCompatibleNaming branch)
+        assertEquals("Time", time2Hierarchy.getName());
         assertEquals("Time2", time2Hierarchy.getDimension().getName());
         // The description is prefixed by the dimension usage name (because
         // dimension usage has no caption).

@@ -279,13 +279,13 @@ class DescendantsByLevelFunDefTest {
         assertThatAxis(context.getConnectionWithDefaultRole(), "HR",
             "Descendants([Employees], 2)")
             .returns(
-            "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Michael Spence]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Maya Gutierrez]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Roberta Damstra]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Rebecca Kanagaki]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Darren Stanz]\n"
-                + "[Employees].[Employees].[Sheri Nowmer].[Donna Arnold]" );
+            "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Michael Spence]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Maya Gutierrez]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Roberta Damstra]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Rebecca Kanagaki]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Darren Stanz]\n"
+                + "[Employees].[Employee].[Sheri Nowmer].[Donna Arnold]" );
     }
 
     @Test
@@ -293,8 +293,8 @@ class DescendantsByLevelFunDefTest {
         assertThatAxis(context.getConnectionWithDefaultRole(), "HR",
             "Descendants([Employees], 2, BEFORE)")
             .returns(
-            "[Employees].[Employees].[All Employees]\n"
-                + "[Employees].[Employees].[Sheri Nowmer]" );
+            "[Employees].[Employee].[All Employees]\n"
+                + "[Employees].[Employee].[Sheri Nowmer]" );
     }
 
     @Disabled //disabled for CI build

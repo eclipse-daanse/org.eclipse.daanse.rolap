@@ -98,7 +98,7 @@ import org.eclipse.daanse.test.FoodmartData;
             + "{[Measures].[Avg Salary]}\n"
             + "{[Measures].[Org Salary]}\n"
             + "Axis #2:\n"
-            + "{[Time].[Time].[1997], [Store].[Store].[All Stores], [Employees].[Employees].[All Employees]}\n"
+            + "{[Time].[Time].[1997], [Store].[Store].[All Stores], [Employees].[Employee].[All Employees]}\n"
             + "Row #0: " + currency(40.31) + "\n"
             + "Row #0: " + currency(11406.75) + "\n");
     }

@@ -102,12 +102,28 @@ public class RolapCubeDimension extends RolapDimension {
                     this,
                     cubeDim,
                     (RolapHierarchy) h,
-                    ((HierarchyBase) h).getSubName(),
+                    usageSubName((RolapHierarchy) h),
                     hierarchyList.size(),
                     factCube);
             hierarchies.add(cubeHierarchy);
             hierarchyList.add(cubeHierarchy);
         }
+    }
+
+    /**
+     * The name of a hierarchy in this usage: an unnamed hierarchy of the mapping is named after the shared dimension
+     * it belongs to, in every usage alike, as SSAS names the hierarchies of a renamed usage after the database
+     * dimension ([Ship Date].[Date]) and Mondrian 3 and 4 name them: [Employees].[Employee],
+     * [Time2].[Time]. The shared hierarchy took the name of the first usage that loaded it before.
+     */
+    private String usageSubName(RolapHierarchy hierarchy) {
+        if (hierarchy.getHierarchyMapping() != null
+            && org.eclipse.daanse.olap.common.Util.isEmpty(hierarchy.getHierarchyMapping().getName())
+            && xmlDimension.getDimension() != null
+            && !org.eclipse.daanse.olap.common.Util.isEmpty(xmlDimension.getDimension().getName())) {
+            return xmlDimension.getDimension().getName();
+        }
+        return ((HierarchyBase) hierarchy).getSubName();
     }
 
     public RolapCube lookupFactCube(

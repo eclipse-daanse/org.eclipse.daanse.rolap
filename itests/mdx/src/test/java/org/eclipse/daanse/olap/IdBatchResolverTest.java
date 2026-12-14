@@ -351,7 +351,7 @@ class IdBatchResolverTest  {
             batchResolve(context,
                 "WITH\n"
                 + "SET [*NATIVE_CJ_SET] AS 'FILTER([*BASE_MEMBERS__Employees_], NOT ISEMPTY ([Measures].[Number of Employees]))'\n"
-                + "SET [*BASE_MEMBERS__Employees_] AS '{[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply],[Employees].[Employees].[Sheri Nowmer].[Michael Spence]}'\n"
+                + "SET [*BASE_MEMBERS__Employees_] AS '{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply],[Employees].[Employee].[Sheri Nowmer].[Michael Spence]}'\n"
                 + "SET [*BASE_MEMBERS__Measures_] AS '{[Measures].[*FORMATTED_MEASURE_0]}'\n"
                 + "SET [*CJ_SLICER_AXIS] AS 'GENERATE([*NATIVE_CJ_SET], {([Employees].CURRENTMEMBER)})'\n"
                 + "MEMBER [Measures].[*FORMATTED_MEASURE_0] AS '[Measures].[Number of Employees]', FORMAT_STRING = '#,#', SOLVE_ORDER=500\n"
@@ -360,8 +360,8 @@ class IdBatchResolverTest  {
                 + "FROM [HR]\n"
                 + "WHERE ([*CJ_SLICER_AXIS])"),
                 list(
-                    "[Employees].[Employees].[Sheri Nowmer].[Derrick Whelply]",
-                    "[Employees].[Employees].[Sheri Nowmer].[Michael Spence]"));
+                    "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]",
+                    "[Employees].[Employee].[Sheri Nowmer].[Michael Spence]"));
 
         verify(
             query.getCatalogReader(true), times(2))
@@ -370,7 +370,7 @@ class IdBatchResolverTest  {
                 childNames.capture(),
                 matchType.capture());
         assertEquals(
-            "[Employees].[Employees].[Sheri Nowmer]",
+            "[Employees].[Employee].[Sheri Nowmer]",
             parentMember.getAllValues().get(1).getUniqueName());
         assertTrue(childNames.getAllValues().get(1).size() == 2);
     }
