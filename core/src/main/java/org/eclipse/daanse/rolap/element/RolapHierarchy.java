@@ -437,8 +437,9 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                        levelMustHaveNameExpression, xmlLevel.getName()));
                 }
                 
+                // a level per depth, named as SSAS names it: <Level> Level NN, (All) counting as 01
                 StringBuilder sb = new StringBuilder();
-                sb.append(xmlLevel.getName()).append(i);
+                sb.append(depthLevelName(xmlLevel.getName(), i));
                 RolapLevel l = new RolapLevel(sb.toString(), LevelUtil.getParentExp(pch, this), pch.getNullParentValue(), pch.getParentChildLink(), this, i,
                         pch.isParentAsLeafEnable(), pch.getParentAsLeafNameFormat(), xmlLevel);
                 levels.add(l);
@@ -447,7 +448,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                     if (e.getKey() != 0) {
                         i++;
                         sb = new StringBuilder();
-                        sb.append(xmlLevel.getName()).append(i);
+                        sb.append(depthLevelName(xmlLevel.getName(), i));
                         RolapLevel rl = new RolapLevel(sb.toString(), this, i, pch.isParentAsLeafEnable(), pch.getParentAsLeafNameFormat(), l.getLevelMapping());
                         this.levels.add(rl);
                     }
@@ -457,7 +458,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                 int i = 0;
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level xmlLevel = pch.getLevel();
                 StringBuilder sb = new StringBuilder();
-                sb.append(xmlLevel.getName()).append(i+1);
+                sb.append(depthLevelName(xmlLevel.getName(), i));
                 RolapLevel l = new RolapLevel(sb.toString(), LevelUtil.getParentExp(pch, this), pch.getNullParentValue(), pch.getParentChildLink(), this, i,
                         pch.isParentAsLeafEnable(), pch.getParentAsLeafNameFormat(), xmlLevel);
                 levels.add(l);
@@ -466,7 +467,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                     if (e.getKey() != 0) {
                         i++;
                         sb = new StringBuilder();
-                        sb.append(xmlLevel.getName()).append(i+1);
+                        sb.append(depthLevelName(xmlLevel.getName(), i));
                         RolapLevel rl = new RolapLevel(sb.toString(), this, i, pch.isParentAsLeafEnable(), pch.getParentAsLeafNameFormat(), l.getLevelMapping());
                         this.levels.add(rl);
                     }
@@ -516,6 +517,36 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
             return cubeDimensionMapping.getDimension().getName();
         }
         return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A parent-child hierarchy shows a level per depth, as Analysis Services shows it; the mapping's one level
+     * stays reachable by its name, as Mondrian names it ({@code [Employees].[Employee Id].Members}), and answers with
+     * the level that holds every member, as the bound tree does.
+     */
+    @Override
+    public OlapElement lookupChild(CatalogReader schemaReader, Segment s, MatchType matchType) {
+        if (s instanceof NameSegment name
+                && hierarchyMapping
+                    instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy pch
+                && pch.getLevel() != null && Util.equalName(pch.getLevel().getName(), name.getName())) {
+            for (Level level : getLevels()) {
+                if (level.isParentChild()) {
+                    return level;
+                }
+            }
+        }
+        return super.lookupChild(schemaReader, s, matchType);
+    }
+
+    /**
+     * The name of a parent-child level at a depth, as SSAS and the bound tree name it: {@code <Level> Level NN}, NN
+     * the depth plus one, so that (All) counts as 01.
+     */
+    static String depthLevelName(String levelName, int depth) {
+        return levelName + " Level " + String.format("%02d", depth + 1);
     }
 
     private Map<Integer, Set<RolapMember>> getChildMap(RolapLevel l) {

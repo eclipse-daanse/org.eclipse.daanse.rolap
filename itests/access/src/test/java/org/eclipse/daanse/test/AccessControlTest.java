@@ -2440,8 +2440,10 @@ class AccessControlTest {
             org.eclipse.daanse.olap.api.element.Hierarchy hierarchy = cube.lookupHierarchy(
                 new IdImpl.NameSegmentImpl("Employee"), false);
 
-            List<? extends Level> levels = hierarchy.getLevels();
-            Level topLevel = levels.get(1);
+            // the mapping's one level, by its name, holds every employee, as Mondrian names it; the hierarchy
+            // lists a level per depth
+            Level topLevel = (Level) schema.getCatalogReaderWithDefaultRole().withLocus().getElementChild(hierarchy,
+                new IdImpl.NameSegmentImpl("Employee Id", org.eclipse.daanse.olap.api.query.Quoting.QUOTED));
 
             role.grant(hierarchy, AccessHierarchy.CUSTOM, null, null, org.eclipse.daanse.olap.api.access.RollupPolicy.FULL);
             role.grant(hierarchy.getAllMember(), org.eclipse.daanse.olap.api.access.AccessMember.NONE);

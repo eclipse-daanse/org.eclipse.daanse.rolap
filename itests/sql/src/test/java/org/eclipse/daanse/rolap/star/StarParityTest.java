@@ -109,9 +109,9 @@ class StarParityTest {
 
     /**
      * Two cubes differ in their element trees, not in their stars, and are reported: HR, whose parent-child level the
-     * ROLAP tree splits into levels per depth named "Employee Id1", "Employee Id2", ... (the star column takes the
-     * level's name), and Sales Ragged, whose hierarchy of a renamed usage keeps its own name in the bound
-     * tree. Their tables and columns are compared all the same where the names do not enter.
+     * ROLAP tree splits into levels per depth named "Employee Id Level 02", "Employee Id Level 03", ... (the star
+     * column takes the level's name), and Sales Ragged, whose hierarchy of a renamed usage keeps its own name in the
+     * bound tree. Their tables and columns are compared all the same where the names do not enter.
      */
     @Test
     void theCubesWhoseTreesNameDifferentlyReportIt(Context<?> context) {

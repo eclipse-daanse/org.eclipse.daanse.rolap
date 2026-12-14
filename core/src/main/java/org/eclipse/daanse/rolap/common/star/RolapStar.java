@@ -1305,7 +1305,13 @@ public class RolapStar {
         {
           // star-wide state, same lock as makeMeasure
           synchronized (star) {
-            Column column = makeColumnsLocked(new LevelShape(level.getName(), level.getUniqueName(), level.getKeyExp(),
+            // a parent-child level's column carries the mapping's level name, as Mondrian and the bound tree name it
+            // (drill-through "Employee Id (Key)"); the level itself is named per depth
+            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level mapped =
+                level.getRolapLevel().getLevelMapping();
+            String starName = level.isParentChild() && mapped != null && mapped.getName() != null
+                ? mapped.getName() : level.getName();
+            Column column = makeColumnsLocked(new LevelShape(starName, level.getUniqueName(), level.getKeyExp(),
                     level.getNameExp(), level.getDatatype(), level.getKeyColumnPhysicalDatatype(), level.getInternalType(),
                     level.getApproxRowCount(), level.getProperties()), parentColumn, usagePrefix);
             if (column != null) {
