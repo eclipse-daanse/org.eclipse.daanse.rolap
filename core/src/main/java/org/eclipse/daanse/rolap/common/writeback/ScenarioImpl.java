@@ -66,6 +66,9 @@ public class ScenarioImpl implements Scenario {
 
     private Member member;
 
+    /** The member of this scenario in each scenario hierarchy it was published in: one per cube that takes writes. */
+    private final java.util.Map<Hierarchy, Member> memberByHierarchy = new java.util.HashMap<>();
+
     private static final java.util.concurrent.atomic.AtomicInteger NEXT_ID =
         new java.util.concurrent.atomic.AtomicInteger();
 
@@ -428,22 +431,24 @@ public class ScenarioImpl implements Scenario {
      * @param catalog the catalog, of either tree
  */
     public void register(org.eclipse.daanse.olap.api.element.Catalog catalog) {
-        // Add a value to the [Scenario] dimension of every cube that has
-        // writeback enabled.
-        // publishing the scenario member creates an element (RolapCube.createCalculatedMember with a compiled Calc);
-        // a catalog of the bound tree has no ROLAP cube to publish it in
-        if (!(catalog instanceof org.eclipse.daanse.rolap.element.RolapCatalog schema)) {
-            return;
-        }
-        for (RolapCube cube : schema.getCubeList()) {
+        // Add a value to the [Scenario] dimension of every cube that has writeback enabled: a calculated member
+        // [Scenario].[{id}] that carries the scenario's compiled Calc, made through the api's
+        // createCalculatedMember(Formula), which the cubes of both trees validate and keep the same way
+        for (org.eclipse.daanse.olap.api.element.Cube cube : catalog.getCubes()) {
             for (Hierarchy hierarchy : cube.getHierarchies()) {
                 if (isScenario(hierarchy)) {
-                    member =
-                        cube.createCalculatedMember(
-                            hierarchy,
-                            new StringBuilder(getId()).toString(),
-                            new ScenarioImpl.ScenarioCalc(this));
+                    java.util.List<org.eclipse.daanse.olap.api.query.Segment> segments =
+                            new java.util.ArrayList<>(org.eclipse.daanse.olap.common.Util.parseIdentifier(
+                                    hierarchy.getUniqueName()));
+                    segments.add(new org.eclipse.daanse.olap.query.component.IdImpl.NameSegmentImpl(getId()));
+                    org.eclipse.daanse.olap.api.query.component.Formula formula =
+                            new org.eclipse.daanse.olap.query.component.FormulaImpl(
+                                    new org.eclipse.daanse.olap.query.component.IdImpl(segments),
+                                    RolapCube.createDummyExp(new ScenarioImpl.ScenarioCalc(this)),
+                                    new org.eclipse.daanse.olap.api.query.component.MemberProperty[0]);
+                    member = cube.createCalculatedMember(formula);
                     assert member != null;
+                    memberByHierarchy.put(hierarchy, member);
                 }
             }
         }
@@ -558,6 +563,15 @@ public class ScenarioImpl implements Scenario {
  */
     public Member getMember() {
         return member;
+    }
+
+    /**
+     * The member of this scenario in the given scenario hierarchy, or the last one published where that hierarchy got
+     * none: every cube of the bound tree has hierarchies of its own, so one member does not fit them all.
+     */
+    public Member getMember(Hierarchy hierarchy) {
+        Member own = memberByHierarchy.get(hierarchy);
+        return own != null ? own : member;
     }
 
     /**
@@ -752,9 +766,16 @@ public class ScenarioImpl implements Scenario {
             // Evaluate current member in the given scenario by expanding in
             // terms of the writeback cells.
 
-            // First, evaluate in the null scenario.
-            final Member defaultMember =
-                scenario.member.getHierarchy().getDefaultMember();
+            // First, evaluate in the null scenario -- of the cube being evaluated: in the bound tree every cube has a
+            // scenario hierarchy of its own
+            Hierarchy scenarioHierarchy = scenario.member.getHierarchy();
+            for (Hierarchy hierarchy : evaluator.getCube().getHierarchies()) {
+                if (isScenario(hierarchy)) {
+                    scenarioHierarchy = hierarchy;
+                    break;
+                }
+            }
+            final Member defaultMember = scenarioHierarchy.getDefaultMember();
             final int savepoint = evaluator.savepoint();
             try {
                 evaluator.setContext(defaultMember);
