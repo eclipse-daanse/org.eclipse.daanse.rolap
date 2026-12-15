@@ -23,7 +23,6 @@ import org.eclipse.daanse.olap.api.execution.Statement;
 import org.eclipse.daanse.olap.evaluator.CalculableMember;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.olap.evaluator.EvaluatorRoot;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.writeback.ScenarioImpl;
 import org.eclipse.daanse.rolap.element.RolapCube;
@@ -61,7 +60,7 @@ public class RolapEvaluatorRoot extends EvaluatorRoot {
     /** The member of the active writeback scenario on {@code hierarchy}, or null. */
     public static CalculableMember scenarioMember(Connection connection, Hierarchy hierarchy) {
         if (ScenarioImpl.isScenario(hierarchy) && connection.getScenario() != null) {
-            return (RolapMember) ((ScenarioImpl) connection.getScenario()).getMember();
+            return (CalculableMember) ((ScenarioImpl) connection.getScenario()).getMember(hierarchy);
         }
         return null;
     }
