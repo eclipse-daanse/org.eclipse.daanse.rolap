@@ -326,9 +326,11 @@ public final class MappingConnector {
             drawnFrom.add(usage.getCube().getName());
         }
         for (DimensionConnector connector : connectors) {
-            // a dimension taken from a named base cube draws on that cube (RolapVirtualCube: connector's cube)
+            // a dimension taken from a named base cube draws on that cube (RolapVirtualCube: connector's cube); the
+            // mapping names no cube usage for it, so its measures leave no unrelated dimension standing, as Mondrian
+            // reads a virtual cube without a CubeUsage (RolapCubeUsages)
             if (connector.getPhysicalCube() != null && drawnFrom.add(connector.getPhysicalCube().getName())) {
-                builder.cube(connector.getPhysicalCube().getName());
+                builder.cube(connector.getPhysicalCube().getName(), false);
             }
         }
         for (BaseMeasure measure : cube.getReferencedMeasures()) {
