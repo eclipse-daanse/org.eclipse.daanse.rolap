@@ -11381,44 +11381,6 @@ class SchemaTest {
             //"In Schema: In Cube: In Dimension: In Hierarchy: In Level: Value 'char' of attribute 'internalType' has illegal value 'char'.  Legal values: {int, long, Object, String}");
     }
 
-    @Disabled // Adventure Works schema not found
-    @Test
-    void _testAttributeHierarchy(Context<?> context) {
-        // from email from peter tran dated 2008/9/8
-        // TODO: schema syntax to create attribute hierarchy
-        assertThatQuery(context.getConnectionWithDefaultRole(),
-            "WITH \n"
-            + " MEMBER\n"
-            + "  Measures.SalesPerWorkingDay AS \n"
-            + "    IIF(\n"
-            + "     Count(\n"
-            + "      Filter(\n"
-            + "        Descendants(\n"
-            + "          [Date].[Calendar].CurrentMember\n"
-            + "          ,[Date].[Calendar].[Date]\n"
-            + "          ,SELF)\n"
-            + "       ,  [Date].[Day of Week].CurrentMember.Name <> \"1\"\n"
-            + "      )\n"
-            + "    ) = 0\n"
-            + "     ,NULL\n"
-            + "     ,[Measures].[Internet Sales Amount]\n"
-            + "      /\n"
-            + "       Count(\n"
-            + "         Filter(\n"
-            + "           Descendants(\n"
-            + "             [Date].[Calendar].CurrentMember\n"
-            + "             ,[Date].[Calendar].[Date]\n"
-            + "             ,SELF)\n"
-            + "          ,  [Date].[Day of Week].CurrentMember.Name <> \"1\"\n"
-            + "         )\n"
-            + "       )\n"
-            + "    )\n"
-            + "SELECT [Measures].[SalesPerWorkingDay] ON 0\n"
-            + ", [Date].[Calendar].[Month].MEMBERS ON 1\n"
-            + "FROM [Adventure Works]").returnsGrid(
-            "x");
-    }
-
     public static class TestScdJoinModifierEmf implements CatalogMappingSupplier {
         private CatalogImpl catalog;
 
