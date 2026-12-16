@@ -33,6 +33,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.sql.jdbc.api.DatabaseService;
 import org.eclipse.daanse.sql.jdbc.api.meta.IndexInfo;
 import org.eclipse.daanse.sql.jdbc.api.meta.IndexInfoItem;
@@ -450,7 +451,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
     private List<String> hierarchyTablesConnections(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog, org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy h, String fact,
             String foreignKey, List<String> missedTableNames) {
         List<String> result = new ArrayList<>();
-        String primaryKeyTable = getTableName(((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) h.getPrimaryKey().getOwner()));
+        String primaryKeyTable = ownerName(h.getPrimaryKey());
         if (primaryKeyTable == null) {
             Optional<String> optionalTable = getFactTableName(h.getSource());
             if (optionalTable.isPresent()) {
@@ -898,12 +899,10 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         List<String> tablesConnections = new ArrayList<>();
         if (aggregationName.getAggregationForeignKeys() != null) {
             for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationForeignKey aggregationForeignKey : aggregationName.getAggregationForeignKeys()) {
-                if (aggregationForeignKey.getFactColumn() != null
-                        && ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) aggregationForeignKey.getFactColumn().getOwner()) != null
-                        && aggregationForeignKey.getAggregationColumn() != null
-                        && ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) aggregationForeignKey.getAggregationColumn().getOwner()) != null) {
-                    tablesConnections.add(connection1(((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) aggregationForeignKey.getFactColumn().getOwner()).getName(),
-                            ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) aggregationForeignKey.getAggregationColumn().getOwner()).getName(),
+                String factTable = ownerName(aggregationForeignKey.getFactColumn());
+                String aggregationTable = ownerName(aggregationForeignKey.getAggregationColumn());
+                if (factTable != null && aggregationTable != null) {
+                    tablesConnections.add(connection1(factTable, aggregationTable,
                             aggregationForeignKey.getFactColumn().getName(),
                             aggregationForeignKey.getAggregationColumn().getName()));
                 }
@@ -912,12 +911,10 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         if (aggregationName.getAggregationMeasureFactCounts() != null) {
             for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasureFactCount aggregationMeasureFactCount : aggregationName
                     .getAggregationMeasureFactCounts()) {
-                if (aggregationMeasureFactCount.getFactColumn() != null
-                        && ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) aggregationMeasureFactCount.getFactColumn().getOwner()) != null
-                        && aggregationMeasureFactCount.getColumn() != null
-                        && ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) aggregationMeasureFactCount.getColumn().getOwner()) != null) {
-                    tablesConnections.add(connection1(((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) aggregationMeasureFactCount.getFactColumn().getOwner()).getName(),
-                            ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) aggregationMeasureFactCount.getColumn().getOwner()).getName(),
+                String factTable = ownerName(aggregationMeasureFactCount.getFactColumn());
+                String aggregationTable = ownerName(aggregationMeasureFactCount.getColumn());
+                if (factTable != null && aggregationTable != null) {
+                    tablesConnections.add(connection1(factTable, aggregationTable,
                             aggregationMeasureFactCount.getFactColumn().getName(),
                             aggregationMeasureFactCount.getColumn().getName()));
                 }
@@ -1129,6 +1126,11 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
             }
         }
         return Optional.empty();
+    }
+
+    /** The name of the table, view or inline table a column belongs to; null for none. */
+    private static String ownerName(Column column) {
+        return column != null && column.getOwner() != null ? column.getOwner().getName() : null;
     }
 
     private String getTableName(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table) {
