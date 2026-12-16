@@ -99,8 +99,8 @@ public class CachingRestrictedMemberReader extends RestrictedMemberReader {
         MemberChildrenConstraint constraint)
     {
         // Strip off the rollup wrapper.
-        if (member instanceof LimitedRollupMember) {
-            member = ((LimitedRollupMember)member).member;
+        if (member instanceof LimitedRollupMember rollupMember) {
+            member = rollupMember.member;
         }
         dropCacheIfFlushed();
         final Object constraintCacheKey =

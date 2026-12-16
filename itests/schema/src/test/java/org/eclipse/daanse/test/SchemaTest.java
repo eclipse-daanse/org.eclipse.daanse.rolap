@@ -15516,9 +15516,7 @@ class SchemaTest {
                 // Find Time dimension for shared usage
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension timeDimension = null;
                 for (org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cube : Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class)) {
-                    if (cube instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) {
-                        org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube physCube =
-                            (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) cube;
+                    if (cube instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube physCube) {
                         for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dc : physCube.getDimensionConnectors()) {
                             if (dc.getDimension() instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension) {
                                 timeDimension = dc.getDimension();
@@ -16683,8 +16681,7 @@ class SchemaTest {
 
             // Find Sales cube and add the dimension connector
             for (org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cube : Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class)) {
-                if ("Sales".equals(cube.getName()) && cube instanceof PhysicalCube) {
-                    PhysicalCube salesCube = (PhysicalCube) cube;
+                if ("Sales".equals(cube.getName()) && cube instanceof PhysicalCube salesCube) {
                     salesCube.getDimensionConnectors().add(dimensionConnector);
                     break;
                 }
@@ -17331,8 +17328,7 @@ class SchemaTest {
 
             // Find and modify the hierarchy with specific conditions
             for (org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cube : Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class)) {
-                if (cube instanceof PhysicalCube) {
-                    PhysicalCube physicalCube = (PhysicalCube) cube;
+                if (cube instanceof PhysicalCube physicalCube) {
                     for (DimensionConnector dc : physicalCube.getDimensionConnectors()) {
                         if (dc.getDimension() instanceof StandardDimension) {
                             StandardDimension dimension = (StandardDimension) dc.getDimension();
@@ -18463,8 +18459,7 @@ class SchemaTest {
 
                 // Find HR cube and add the dimension connector
                 for (org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cube : Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class)) {
-                    if ("HR".equals(cube.getName()) && cube instanceof PhysicalCube) {
-                        PhysicalCube hrCube = (PhysicalCube) cube;
+                    if ("HR".equals(cube.getName()) && cube instanceof PhysicalCube hrCube) {
                         hrCube.getDimensionConnectors().add(dimensionConnector);
                         break;
                     }

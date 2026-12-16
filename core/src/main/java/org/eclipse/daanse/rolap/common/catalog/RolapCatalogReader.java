@@ -512,11 +512,11 @@ public class RolapCatalogReader
         assert !(parent instanceof RolapHierarchy.LimitedRollupMember);
         try {
             MemberChildrenConstraint constraint;
-            if (childName instanceof NameSegment
+            if (childName instanceof NameSegment segment
                 && matchType.isExact())
             {
                 constraint = sqlConstraintFactory.getChildByNameConstraint(
-                    (RolapMember) parent, (NameSegment) childName,
+                    (RolapMember) parent, segment,
                     effectiveLevelPreCacheThreshold((RolapMember) parent));
             } else {
                 constraint =

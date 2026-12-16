@@ -205,8 +205,8 @@ class MemberCacheControlTest {
             if (value == null) {
                 // no fixup needed
             } else if (name.equals("Has coffee bar")) {
-                if (value instanceof Number) {
-                    value = ((Number) value).intValue() != 0;
+                if (value instanceof Number number) {
+                    value = number.intValue() != 0;
                 }
             } else if (name.endsWith(" Sqft")) {
                 Number number = (Number) value;

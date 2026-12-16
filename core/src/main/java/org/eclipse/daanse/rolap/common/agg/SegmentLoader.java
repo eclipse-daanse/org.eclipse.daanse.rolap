@@ -652,8 +652,8 @@ public class SegmentLoader {
               // byte [] is not Comparable.
               // For our case it can be binary array. It was typed as String.
               // So it can be processing (comparing and displaying) correctly as String
-              if ( o instanceof byte[] ) {
-                o = new String( (byte[]) o );
+              if ( o instanceof byte[] bytes ) {
+                o = new String( bytes );
               }
               axisValueSets[axisIndex].add( (Comparable) o );
             }
@@ -740,12 +740,12 @@ public class SegmentLoader {
                 // nothing to do
               } else if ( o instanceof BigDecimal ) {
                 // nothing to do // PDI-16761 if we cast it to double type we lose precision
-              } else if ( o instanceof Number ) {
-                o = ( (Number) o ).doubleValue();
-              } else if ( o instanceof byte[] ) {
+              } else if ( o instanceof Number number ) {
+                o = number.doubleValue();
+              } else if ( o instanceof byte[] bytes1 ) {
                 // On MySQL 5.0 in German locale, values can come
                 // out as byte arrays. Don't know why. Bug 1594119.
-                o = Double.parseDouble( new String( (byte[]) o ) );
+                o = Double.parseDouble( new String( bytes1 ) );
               } else {
                   try {
                       o = Double.parseDouble( o.toString() );

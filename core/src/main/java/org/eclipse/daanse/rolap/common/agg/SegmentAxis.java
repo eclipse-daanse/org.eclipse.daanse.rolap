@@ -81,8 +81,8 @@ public class SegmentAxis {
     {
         this.predicate = predicate;
         this.predicateAlwaysTrue =
-            predicate instanceof LiteralStarPredicate
-            && ((LiteralStarPredicate) predicate).getValue();
+            predicate instanceof LiteralStarPredicate lsp
+            && lsp.getValue();
         this.predicateValues = predicateValueSet(predicate);
         // an empty axis records that the database was asked and returned
         // nothing — common enough to shortcut

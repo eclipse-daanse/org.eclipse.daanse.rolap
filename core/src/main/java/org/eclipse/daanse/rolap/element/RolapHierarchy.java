@@ -1696,11 +1696,11 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
         }
 
         public RolapMember substitute(RolapMember member, AccessMember access) {
-            if (member instanceof MultiCardinalityDefaultMember)
+            if (member instanceof MultiCardinalityDefaultMember cardinalityDefaultMember)
             {
                 return new LimitedRollupMember(
                     (RolapCubeMember)
-                        ((MultiCardinalityDefaultMember) member)
+                        cardinalityDefaultMember
                             .member.getParentMember(),
                     exp,
                     hierarchyAccess);

@@ -142,10 +142,10 @@ public class RolapMemberBase
         assert !(parentMember instanceof RolapCubeMember)
             || parentMember instanceof RolapAllCubeMember
             || this instanceof RolapCalculatedMember;
-        if (key instanceof byte[]) {
+        if (key instanceof byte[] bytes) {
             // Some drivers (e.g. Derby) return byte arrays for binary columns
             // but byte arrays do not implement Comparable
-            this.key = new String((byte[])key);
+            this.key = new String(bytes);
         } else {
             this.key = key;
         }
@@ -228,11 +228,11 @@ public class RolapMemberBase
         if (o == this) {
             return true;
         }
-        if (o instanceof RolapMemberBase && equalsOlapElement((RolapMemberBase) o)) {
+        if (o instanceof RolapMemberBase base && equalsOlapElement(base)) {
             return true;
         }
-        if (o instanceof RolapCubeMember
-                && equalsOlapElement(((RolapCubeMember) o).getRolapMember()))
+        if (o instanceof RolapCubeMember member
+                && equalsOlapElement(member.getRolapMember()))
         {
             // TODO: remove, RolapCubeMember should never meet RolapMember
             assert !Bug.BugSegregateRolapCubeMemberFixed;
@@ -243,8 +243,8 @@ public class RolapMemberBase
 
     @Override
 	public boolean equalsOlapElement(OlapElement o) {
-        return (o instanceof RolapMemberBase)
-            && equalsOlapElement((RolapMemberBase) o);
+        return (o instanceof RolapMemberBase rmb)
+            && equalsOlapElement(rmb);
     }
 
     private boolean equalsOlapElement(RolapMemberBase that) {
@@ -559,11 +559,11 @@ public class RolapMemberBase
         //  any key object should be "Comparable"
         // anyway - keys should be of the same class
         if (this.key.getClass().equals(other.key.getClass())) {
-            if (this.key instanceof String) {
+            if (this.key instanceof String string) {
                 // use a special case sensitive compare name which
                 // first compares w/o case, and if 0 compares with case
                 return Util.caseSensitiveCompareName(
-                    (String) this.key, (String) other.key);
+                    string, (String) other.key);
             } else {
                 return Util.compareKey(this.key, other.key);
             }
@@ -621,8 +621,8 @@ public class RolapMemberBase
         String name;
         if (key == null || Util.sqlNullValue.equals(key)) {
             name = RolapUtil.mdxNullLiteral();
-        } else if (key instanceof NameSegment) {
-            name = ((NameSegment) key).getName();
+        } else if (key instanceof NameSegment segment) {
+            name = segment.getName();
         } else {
             name = key.toString();
         }

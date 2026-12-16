@@ -195,8 +195,8 @@ public class ConcurrentValidatingQueryRunner extends Thread {
         out.println(message);
 
         for (Object throwable : mExceptions) {
-            if (throwable instanceof Exception) {
-                ((Exception) throwable).printStackTrace(out);
+            if (throwable instanceof Exception exception) {
+                exception.printStackTrace(out);
             } else {
                 System.out.println(throwable);
             }

@@ -887,8 +887,8 @@ public class CrossJoinArgFactory {
             return null;
         }
         Level level = null;
-        if ((args[1] instanceof LevelExpression)) {
-            level = ((LevelExpression) args[1]).getLevel();
+        if ((args[1] instanceof LevelExpression expression)) {
+            level = expression.getLevel();
         } else if (args[1] instanceof NumericLiteral descendantsDepth) {
             List<? extends Level> levels = member.getHierarchy().getLevels();
             int currentDepth = member.getDepth();

@@ -491,9 +491,9 @@ class NativeFilterMatchingTest extends BatchTestCase {
                 // Find Product dimension
                 Dimension productDimension = null;
                 for (Cube cube : Packages.available(catalog, Cube.class)) {
-                    if (cube instanceof PhysicalCube) {
+                    if (cube instanceof PhysicalCube physicalCube) {
                         for (DimensionConnector dc :
-                             ((PhysicalCube)cube).getDimensionConnectors()) {
+                             physicalCube.getDimensionConnectors()) {
                             if (dc.getDimension() != null && "Product".equals(dc.getDimension().getName())) {
                                 productDimension = dc.getDimension();
                                 break;
