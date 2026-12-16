@@ -60,8 +60,6 @@ class RolapMemberBaseTest {
             "formattedPropertyValue";
     private static final Object MEMBER_NAME = "memberName";
     private static final String FORMATTED_CAPTION = "formattedCaption";
-    private static final String ROLAP_FORMATTED_CAPTION =
-            "rolapFormattedCaption";
 
     private RolapMemberBase rolapMemberBase;
 

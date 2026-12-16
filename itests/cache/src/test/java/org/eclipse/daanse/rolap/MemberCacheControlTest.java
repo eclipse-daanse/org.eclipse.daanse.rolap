@@ -65,7 +65,6 @@ import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
-import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.member.MemberCache;
 import org.eclipse.daanse.rolap.common.member.MemberReader;
@@ -83,7 +82,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
-import org.slf4j.Logger;
 
 import org.eclipse.daanse.test.DiffRepository;
 import org.eclipse.daanse.test.FoodmartData;
@@ -1071,8 +1069,6 @@ class MemberCacheControlTest {
         final Cube salesCube =
                 context.getConnectionWithDefaultRole()
                 .getCatalog().lookupCube("Sales").orElseThrow();
-
-        final Logger logger = RolapUtil.SQL_LOGGER;
         final StringWriter sw = new StringWriter();
         //final Appender appender =
         //    Util.makeAppender("testMdcContext", sw, null);

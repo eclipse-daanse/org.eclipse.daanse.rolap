@@ -35,7 +35,6 @@ import org.eclipse.daanse.olap.api.access.AccessMember;
 import org.eclipse.daanse.olap.api.access.HierarchyAccess;
 import org.eclipse.daanse.olap.api.access.Role;
 import org.eclipse.daanse.olap.api.element.Catalog;
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
@@ -51,8 +50,6 @@ import org.mockito.Mockito;
 class RestrictedMemberReaderTest {
 
   private RestrictedMemberReader rmr;
-  private MemberReader mr;
-  private Role role;
 
   private RolapMember anyRolapMember() {
     return Mockito.any(RolapMember.class);
@@ -295,15 +292,6 @@ class RestrictedMemberReaderTest {
 
     Mockito.doReturn(AccessMember.NONE).when(roleAccess).getAccess(anyRolapMember());
       assertThat(rmr.getDefaultMember()).as("on Access.NONE").isInstanceOf(MultiCardinalityDefaultMember.class);
-  }
-
-  private Cube findCubeByName(Cube[] cc, String cn) {
-    for (Cube c : cc) {
-      if (cn.equals(c.getName())) {
-        return c;
-      }
-    }
-    return null;
   }
 
   @Test

@@ -110,8 +110,6 @@ class AggSchemaScanTest {
         String catalog = sqlConnection.getCatalog();
         if ( schema != null || catalog != null ) {
           foundSchema = true;
-          propCatalog= catalog ;
-          propSchema= schema ;
         }
       } catch ( AbstractMethodError | Exception ex ) {
         // Catch if the JDBC client throws an exception.  Do nothing.

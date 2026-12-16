@@ -89,7 +89,6 @@ import org.eclipse.daanse.olap.exceptions.QueryCanceledException;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.api.RolapContext;
-import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.sql.SqlStatisticsProviderNew;
 import org.junit.jupiter.api.AfterEach;
@@ -103,7 +102,6 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTe
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;
-import org.slf4j.Logger;
 
 import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
 import org.eclipse.daanse.rolap.SchemaModifiersEmf;
@@ -3593,10 +3591,6 @@ public class BasicQueryTest {
             + "SELECT {[Measures].[Unit Sales]} on columns, Union([#GrandTotalSet#], Hierarchize({[#DataSet#]})) "
             + "on rows FROM [Sales]";
 
-    String wrongResultWithFilter =
-        "Axis #0:\n" + "{}\n" + "Axis #1:\n" + "{[Measures].[Unit Sales]}\n" + "Axis #2:\n"
-            + "{[Store].[Store].[#GT#], [Customers].[Customers].[#GT#]}\n" + "Row #0: \n";
-
     String expectedResultWithFilter =
         "Axis #0:\n" + "{}\n" + "Axis #1:\n" + "{[Measures].[Unit Sales]}\n" + "Axis #2:\n"
             + "{[Store].[Store].[#GT#], [Customers].[Customers].[#GT#]}\n" + "{[Store].[Store].[All Stores], [Customers].[Customers].[All Customers]}\n"
@@ -4456,9 +4450,8 @@ public class BasicQueryTest {
 
 
     final Statement stmt = connection.getInternalStatement();
-    // use the logger to block and trigger cancelation at the right time
-    Logger sqlLog = RolapUtil.SQL_LOGGER;
     //propSaver.set( sqlLog, org.apache.logging.log4j.Level.DEBUG );
+    // use the logger to block and trigger cancelation at the right time
     final ExecutionImpl exec = new ExecutionImpl( stmt, Optional.of(Duration.ofMillis(50000)) );
     final CountDownLatch okToGo = new CountDownLatch( 1 );
     AtomicLong rows = new AtomicLong();

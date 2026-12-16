@@ -59,8 +59,6 @@ import org.eclipse.daanse.rolap.common.agg.MemberColumnPredicate;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Member-set constraint writer used by implementations of
@@ -74,8 +72,6 @@ import org.slf4j.LoggerFactory;
 public class MemberConstraintWriter {
 
     private static final String ADD_MEMBER_CONSTRAINT_CANNOT_RESTRICT_SQL_TO_CALCULATED_MEMBER = "addMemberConstraint: cannot restrict SQL to calculated member :";
-    private static final String AND = " and ";
-    private static final Logger LOG = LoggerFactory.getLogger( MemberConstraintWriter.class );
     /** Utility class */
   private MemberConstraintWriter() {
   }

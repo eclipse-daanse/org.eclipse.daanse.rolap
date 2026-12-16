@@ -607,7 +607,6 @@ public class BatchTestCase{
         context.getConnectionWithDefaultRole().getCacheControl(null).flushSchemaCache();
         try {
             LoggerFactory.getLogger(getClass()).debug("*** Native: " + mdx);
-            boolean reuseConnection = !freshConnection;
             //Connection con =
             //    getTestContext()
             //        .withSchemaPool(reuseConnection)

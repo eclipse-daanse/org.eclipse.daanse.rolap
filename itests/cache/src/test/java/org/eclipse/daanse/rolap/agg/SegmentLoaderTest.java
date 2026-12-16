@@ -241,22 +241,6 @@ class SegmentLoaderTest extends BatchTestCase {
         return (ResultSet) o;
     }
 
-    private SegmentLoader.RowList toRowList2(List<Object[]> list) {
-        final SegmentLoader.RowList rowList =
-            new SegmentLoader.RowList(
-                Collections.nCopies(
-                    list.get(0).length,
-                    BestFitColumnType.OBJECT));
-        for (Object[] objects : list) {
-            rowList.createRow();
-            for (int i = 0; i < objects.length; i++) {
-                Object object = objects[i];
-                rowList.setObject(i, object);
-            }
-        }
-        return rowList;
-    }
-
     /**
      * Tests load with mock results for loading summary and detailed
      * segments with null in rollup column.

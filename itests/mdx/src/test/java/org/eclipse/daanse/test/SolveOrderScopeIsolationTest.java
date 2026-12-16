@@ -66,52 +66,6 @@ import org.eclipse.daanse.rolap.SchemaModifiersEmf;
 @RolapContextTest(catalog = { CatalogSupplier.class, SchemaModifiersEmf.SolveOrderScopeIsolationTestModifier.class },
         database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
 class SolveOrderScopeIsolationTest {
-    //SolveOrderMode defaultSolveOrderMode;
-
-    //
-
-
-    //public void beforeEach(Context<?> context) {
-    //    //propSaver = new PropertySaver5();
-    //    defaultSolveOrderMode = getSolveOrderMode(context);
-    //}
-
-    //public void afterEach(Context<?> context) {
-    //    //SystemWideProperties.instance().populateInitial();
-    //    setSolveOrderMode(context, defaultSolveOrderMode);
-    //}
-
-
-    private static final String memberDefs =
-        "<CalculatedMember\n"
-        + "    name=\"maleMinusFemale\"\n"
-        + "    dimension=\"gender\"\n"
-        + "    visible=\"false\"\n"
-        + "    formula=\"gender.m - gender.f\">\n"
-        + "  <CalculatedMemberProperty name=\"SOLVE_ORDER\" value=\"3000\"/>\n"
-        + "</CalculatedMember>"
-        + "<CalculatedMember\n"
-        + "    name=\"ProfitSolveOrder3000\"\n"
-        + "    dimension=\"Measures\">\n"
-        + "  <Formula>[Measures].[Store Sales] - [Measures].[Store Cost]</Formula>\n"
-        + "  <CalculatedMemberProperty name=\"SOLVE_ORDER\" value=\"3000\"/>\n"
-        + "  <CalculatedMemberProperty name=\"FORMAT_STRING\" value=\"$#,##0.000000\"/>\n"
-        + "</CalculatedMember>"
-        + "<CalculatedMember\n"
-        + "    name=\"ratio\"\n"
-        + "    dimension=\"measures\"\n"
-        + "    visible=\"false\"\n"
-        + "    formula=\"measures.[unit sales] / measures.[sales count]\">\n"
-        + "  <CalculatedMemberProperty name=\"FORMAT_STRING\" value=\"0.0#\"/>\n"
-        + "  <CalculatedMemberProperty name=\"SOLVE_ORDER\" value=\"10\"/>\n"
-        + "</CalculatedMember>"
-        + "<CalculatedMember\n"
-        + "    name=\"Total\"\n"
-        + "    hierarchy=\"[Time].[Time]\"\n"
-        + "    visible=\"false\"\n"
-        + "    formula=\"AGGREGATE({[Time].[1997].[Q1],[Time].[1997].[Q2]})\">\n"
-        + "  <CalculatedMemberProperty name=\"SOLVE_ORDER\" value=\"20\"/>\n"
-        + "</CalculatedMember>";
 
     private SolveOrderMode getSolveOrderMode(Context<?> context)
     {

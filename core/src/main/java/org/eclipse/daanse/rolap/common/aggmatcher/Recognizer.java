@@ -60,8 +60,6 @@ import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Abstract Recognizer class used to determine if a candidate aggregate table
@@ -81,8 +79,6 @@ import org.slf4j.LoggerFactory;
  * @author Richard M. Emberson
  */
 public abstract class Recognizer {
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(Recognizer.class);
     private final static String nonNumericFactCountColumn = """
         Candidate aggregate table ''{0}'' for fact table ''{1}'' has candidate fact count column ''{2}'' has type ''{3}'' that is not numeric.
     """;

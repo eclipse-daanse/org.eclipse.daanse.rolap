@@ -66,9 +66,6 @@ public class SegmentAxis {
      * Actual key values retrieved.
      */
     private final Comparable[] keys;
-
-    private static final Integer ZERO = Integer.valueOf(0);
-    private static final Integer ONE = Integer.valueOf(1);
     private static final Comparable[] NO_COMPARABLES = new Comparable[0];
 
     /**

@@ -566,16 +566,6 @@ class Ssas2005CompatibilityTest {
         //   Query (1, 8) The 'Product' dimension contains more than
         //   one hierarchy, therefore the hierarchy must be explicitly
         //   specified.
-        final String[] exprs = {
-            "[Product].CurrentMember",
-            // TODO: Verify that this does indeed fail on SSAS
-            "[Product].DefaultMember",
-            // TODO: Verify that this does indeed fail on SSAS
-            "[Product].AllMembers",
-            "Dimensions(3).CurrentMember",
-            "Dimensions(3).DefaultMember",
-            "Dimensions(3).AllMembers",
-        };
         final String expectedException =
             "The 'Product' dimension contains more than one hierarchy, "
             + "therefore the hierarchy must be explicitly specified.";

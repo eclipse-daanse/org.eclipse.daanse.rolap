@@ -14,7 +14,6 @@ package org.eclipse.daanse.rolap.itests.worlds.query.names;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.ElementType;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target;
 import org.eclipse.daanse.olap.metadata.Olap;
@@ -88,13 +87,6 @@ class ADimensionOfTwoHierarchiesNeedsOneTest {
                 .join("Geo", UsageJoin.by(sales.columnNamed("geo_id")))
                 .measure("Amount", m -> m.description("The amount of a sale.").column(sales.columnNamed("amount"))))
                 .build();
-    }
-
-    private static Result ask(Art art, String mdx) throws Exception {
-        SmallWorld world = world();
-        try (SmallWorld.Opened open = world.open(art, shop(world))) {
-            return open.execute(mdx);
-        }
     }
 
     /** The messages the query ends with, or "ran" where it runs. */

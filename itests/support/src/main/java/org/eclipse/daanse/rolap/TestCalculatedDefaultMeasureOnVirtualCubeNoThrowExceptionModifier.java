@@ -79,10 +79,8 @@ public class TestCalculatedDefaultMeasureOnVirtualCubeNoThrowExceptionModifier i
         // Static physical cube Sales
         PhysicalCube CUBE_SALES;
 
-        // Static dimension connector for virtual cube
-        DimensionConnector VIRTUAL_CONNECTOR_STORE;
-
         // Static virtual cube
+        // Static dimension connector for virtual cube
         VirtualCube VIRTUAL_CUBE;
 
         // Create fact table query

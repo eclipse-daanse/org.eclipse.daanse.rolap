@@ -53,8 +53,6 @@ import org.eclipse.daanse.rolap.common.agg.OrPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
 import org.eclipse.daanse.rolap.element.MultiCardinalityDefaultMember;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Context (slicer) constraint writer used by implementations of
@@ -66,8 +64,6 @@ import org.slf4j.LoggerFactory;
  * @since Nov 21, 2005
  */
 public class ContextConstraintWriter {
-
-    private static final Logger LOG = LoggerFactory.getLogger( ContextConstraintWriter.class );
 
     /** Utility class */
   private ContextConstraintWriter() {

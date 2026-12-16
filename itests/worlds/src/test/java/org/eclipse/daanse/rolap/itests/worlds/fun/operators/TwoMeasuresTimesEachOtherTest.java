@@ -100,20 +100,6 @@ class TwoMeasuresTimesEachOtherTest {
         }
     }
 
-    /** The messages of the failure, cause after cause, or "ran" when the statement ran. */
-    private static String failure(SmallWorld world, Art art, String mdx) throws Exception {
-        try (SmallWorld.Opened open = world.open(art, shop(world))) {
-            open.execute(mdx);
-            return "ran";
-        } catch (RuntimeException e) {
-            StringBuilder messages = new StringBuilder();
-            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-                messages.append(cause.getClass().getSimpleName()).append(": ").append(cause.getMessage()).append('\n');
-            }
-            return messages.toString();
-        }
-    }
-
     /**
      * Asks each expression as a calculated measure, all in one query, and lists the ones whose value differs from the
      * one expected after it: a number compares by value, null means an empty cell, anything else by equals.

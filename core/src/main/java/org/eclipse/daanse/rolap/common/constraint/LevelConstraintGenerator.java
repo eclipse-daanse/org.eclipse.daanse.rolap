@@ -47,8 +47,6 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Generates SQL expressions constraining a level (or a member key) by some value(s), as a raw
@@ -58,11 +56,6 @@ import org.slf4j.LoggerFactory;
  * @since Nov 21, 2005
  */
 public class LevelConstraintGenerator {
-
-    private static final Logger LOG = LoggerFactory.getLogger( LevelConstraintGenerator.class );
-    private final static String aggTableNoConstraintGenerated = """
-    Aggregate star fact table ''{0}'':  A constraint will not be generated because name column is not the same as key column.
-    """;
 
     /** Utility class */
   private LevelConstraintGenerator() {

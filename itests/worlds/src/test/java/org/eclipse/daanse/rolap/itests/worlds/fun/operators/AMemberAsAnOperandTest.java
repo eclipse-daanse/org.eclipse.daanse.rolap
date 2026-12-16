@@ -94,20 +94,6 @@ class AMemberAsAnOperandTest {
         }
     }
 
-    /** The messages of the failure, cause after cause, or "ran" when the statement ran. */
-    private static String failure(SmallWorld world, Art art, String mdx) throws Exception {
-        try (SmallWorld.Opened open = world.open(art, shop(world))) {
-            open.execute(mdx);
-            return "ran";
-        } catch (RuntimeException e) {
-            StringBuilder messages = new StringBuilder();
-            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-                messages.append(cause.getClass().getSimpleName()).append(": ").append(cause.getMessage()).append('\n');
-            }
-            return messages.toString();
-        }
-    }
-
     /** A member as an operand stands for its cell: Jena 30 less Paris' empty cell (0) is 30, not empty. */
     @ParameterizedTest
     @EnumSource(Art.class)

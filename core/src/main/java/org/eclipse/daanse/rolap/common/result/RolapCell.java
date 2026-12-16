@@ -88,9 +88,6 @@ import org.slf4j.Logger;
  * {@link RolapResult}.
  */
 public class RolapCell extends ResultCell implements RelationalCell {
-    /**
- */
-    private static final int MDACTION_TYPE_DRILLTHROUGH = 0x100;
 
     /** The result the base holds, narrowed to what the relational parts ask of it. */
     private final RolapResult rolapResult;

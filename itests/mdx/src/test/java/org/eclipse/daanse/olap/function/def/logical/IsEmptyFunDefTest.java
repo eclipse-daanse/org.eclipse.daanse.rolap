@@ -95,39 +95,6 @@ class IsEmptyFunDefTest {
                 + "WITH MEMBER [Measures].[Set Size] AS 'Count([empty set])'\n"
                 + "SELECT [Measures].[Set Size] on columns")
             .returnsGrid( "" );
-
-        // Run time errors are BAD things.  They should not occur
-        // in almost all cases.  In fact there should be no
-        // logically formed MDX that generates them.  An ERROR
-        // value in a cell though is perfectly legal - e.g. a
-        // divide by 0.
-        // E.g.
-        String foo =
-            "WITH [Measures].[Ratio This Period to Previous] as\n"
-                + "'([Measures].[Sales],[Time].CurrentMember/([Measures].[Sales],[Time].CurrentMember.PrevMember)'\n"
-                + "SELECT [Measures].[Ratio This Period to Previous] ON COLUMNS,\n"
-                + "[Time].Members ON ROWS\n"
-                + "FROM ...";
-
-        // For the [Time].[All Time] row as well as the first
-        // year, first month etc, the PrevMember will evaluate to
-        // NULL, the tuple will evaluate to NULL and the division
-        // will implicitly convert the NULL to 0 and then evaluate
-        // to an ERROR value due to a divide by 0.
-
-        // This leads to another point: NULL and EMPTY values get
-        // implicitly converted to 0 when treated as numeric
-        // values for division and multiplication but for addition
-        // and subtraction, NULL is treated as NULL (5+NULL yields
-        // NULL).
-        // I have no idea about how EMPTY works.  I.e. is does
-        // 5+EMPTY yield 5 or EMPTY or NULL or what?
-        // E.g.
-        String foo2 =
-            "WITH MEMBER [Measures].[5 plus empty] AS\n"
-                + "'5+([Product].[All Products].[Ski boots],[Geography].[All Geography].[Hawaii])'\n"
-                + "SELECT [Measures].[5 plus empty] ON COLUMNS\n"
-                + "FROM ...";
         // Does this yield EMPTY, 5, NULL or ERROR?
 
         // Lastly, IS NULL and IS EMPTY are both legal and
