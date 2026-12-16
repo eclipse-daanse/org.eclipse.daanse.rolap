@@ -75,10 +75,10 @@ public class ValueColumnPredicate
 
     @Override
 	public boolean equalConstraint(StarPredicate that) {
-        return that instanceof ValueColumnPredicate
+        return that instanceof ValueColumnPredicate vcp
             && getConstrainedColumnBitKey().equals(
                 that.getConstrainedColumnBitKey())
-            && this.value.equals(((ValueColumnPredicate) that).value);
+            && this.value.equals(vcp.value);
     }
 
     @Override
@@ -93,11 +93,11 @@ public class ValueColumnPredicate
             return columnBitKeyComp;
         }
 
-        if (this.value instanceof Comparable
+        if (this.value instanceof Comparable comparable
             && that.value instanceof Comparable
             && this.value.getClass() == that.value.getClass())
         {
-            return ((Comparable) this.value).compareTo(that.value);
+            return comparable.compareTo(that.value);
         } else {
             String thisComp = String.valueOf(this.value);
             String thatComp = String.valueOf(that.value);

@@ -877,8 +877,8 @@ public class SegmentBuilder {
         List<SegmentColumn> ccs =
             new ArrayList<>(predicates.size());
         for (StarColumnPredicate predicate : predicates) {
-            if (predicate instanceof LiteralStarPredicate) {
-                if (((LiteralStarPredicate) predicate).getValue()) {
+            if (predicate instanceof LiteralStarPredicate starPredicate) {
+                if (starPredicate.getValue()) {
                     // no constraint for this column
                     ccs.add(segmentColumn(predicate, null));
                     continue;

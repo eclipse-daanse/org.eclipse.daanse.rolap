@@ -96,8 +96,8 @@ public class ScenarioImpl implements Scenario {
 
     @Override
     public boolean equals(Object obj) {
-        return obj instanceof ScenarioImpl
-            && id == ((ScenarioImpl) obj).id;
+        return obj instanceof ScenarioImpl si
+            && id == si.id;
     }
 
     @Override

@@ -953,12 +953,11 @@ public final class MemberSqlMapper {
 
     /** Two expressions reference the same plain column (same table alias, same column name). */
     private static boolean sameColumn(SqlExpression a, SqlExpression b) {
-        return a instanceof org.eclipse.daanse.rolap.element.RolapColumn
-                && b instanceof org.eclipse.daanse.rolap.element.RolapColumn
+        return a instanceof org.eclipse.daanse.rolap.element.RolapColumn rc
+                && b instanceof org.eclipse.daanse.rolap.element.RolapColumn rc1
                 && SqlExpressionResolver.getTableAlias(a) != null
                 && SqlExpressionResolver.getTableAlias(a).equals(SqlExpressionResolver.getTableAlias(b))
-                && ((org.eclipse.daanse.rolap.element.RolapColumn) a).getName()
-                        .equals(((org.eclipse.daanse.rolap.element.RolapColumn) b).getName());
+                && rc.getName().equals(rc1.getName());
     }
 
     /**

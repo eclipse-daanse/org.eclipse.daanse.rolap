@@ -324,8 +324,8 @@ public class RolapCell extends ResultCell implements RelationalCell {
         if (rolapResult.getCube() instanceof RolapVirtualCube) {
             Member[] membersForDrillThrough = this.drillThroughCoordinates();
             for (Member m : membersForDrillThrough) {
-                if (m instanceof RolapVirtualCubeMeasure) {
-                    return ((RolapVirtualCubeMeasure) m).getCube();
+                if (m instanceof RolapVirtualCubeMeasure measure) {
+                    return measure.getCube();
                 }
             }
         }

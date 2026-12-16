@@ -152,8 +152,8 @@ public class RangeColumnPredicate extends AbstractColumnPredicate {
 
     @Override
 	public boolean mightIntersect(StarPredicate other) {
-        if (other instanceof ValueColumnPredicate) {
-            return evaluate(((ValueColumnPredicate) other).getValue());
+        if (other instanceof ValueColumnPredicate predicate) {
+            return evaluate(predicate.getValue());
         } else {
             // It MIGHT intersect. (Might not.)
             // todo: Handle case 'other instanceof RangeColumnPredicate'

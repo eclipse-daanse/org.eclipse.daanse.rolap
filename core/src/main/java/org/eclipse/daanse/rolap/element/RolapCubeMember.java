@@ -115,10 +115,10 @@ public class RolapCubeMember
 	public int compareTo(Object o) {
         // light wrapper around rolap member compareTo
         RolapCubeMember other = null;
-        if (o instanceof VisualTotalMember) {
+        if (o instanceof VisualTotalMember totalMember) {
             // REVIEW: Maybe VisualTotalMember should extend/implement
             // RolapCubeMember. Then we can remove special-cases such as this.
-            other = (RolapCubeMember) ((VisualTotalMember) o).getMember();
+            other = (RolapCubeMember) totalMember.getMember();
         } else {
             other = (RolapCubeMember) o;
         }

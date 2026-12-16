@@ -73,8 +73,8 @@ class DefaultMemberFunDefTest {
             // Find Sales cube
             PhysicalCube salesCube = null;
             for (Cube cube : Packages.available(catalog, Cube.class)) {
-                if ("Sales".equals(cube.getName()) && cube instanceof PhysicalCube) {
-                    salesCube = (PhysicalCube) cube;
+                if ("Sales".equals(cube.getName()) && cube instanceof PhysicalCube physicalCube) {
+                    salesCube = physicalCube;
                     break;
                 }
             }

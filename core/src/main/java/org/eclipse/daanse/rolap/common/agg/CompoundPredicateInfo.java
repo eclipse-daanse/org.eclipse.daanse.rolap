@@ -217,8 +217,8 @@ public class CompoundPredicateInfo {
       tuple = new Member[aggregation.size()];
       int i = 0;
       for ( Member member : aggregation ) {
-        if ( member instanceof VisualTotalMember ) {
-          tuple[i] = ( (VisualTotalMember) member ).getMember();
+        if ( member instanceof VisualTotalMember totalMember ) {
+          tuple[i] = totalMember.getMember();
         } else {
           tuple[i] = member;
         }

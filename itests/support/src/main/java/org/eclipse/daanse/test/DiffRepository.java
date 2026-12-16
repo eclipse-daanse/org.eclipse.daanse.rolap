@@ -423,8 +423,8 @@ public class DiffRepository
         StringBuilder buf = new StringBuilder();
         for (int i = 0; i < childNodes.getLength(); i++) {
             Node node = childNodes.item(i);
-            if (node instanceof Text) {
-                buf.append(((Text) node).getData());
+            if (node instanceof Text text) {
+                buf.append(text.getData());
             }
         }
         return buf.toString();

@@ -126,8 +126,7 @@ public class VerifyMemberLevelNamesIdentityOlap4jDateDimModifier implements Cata
 
         // Find and modify the Sales cube
         for (Cube cube : Packages.available(this.catalog, Cube.class)) {
-            if ("Sales".equals(cube.getName()) && cube instanceof PhysicalCube) {
-                PhysicalCube physicalCube = (PhysicalCube) cube;
+            if ("Sales".equals(cube.getName()) && cube instanceof PhysicalCube physicalCube) {
                 // Add the Date dimension connector to the Sales cube
                 physicalCube.getDimensionConnectors().add(DIMENSION_CONNECTOR_DATE);
             }

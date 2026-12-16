@@ -302,9 +302,9 @@ public class RolapNativeSql {
                     // A column-less agg column has no node form; emit no node for this case.
                     return null;
                 }
-                if (aggColumn instanceof AggStar.FactTable.Measure) {
+                if (aggColumn instanceof AggStar.FactTable.Measure measure1) {
                     Aggregator aggTableAggregator =
-                        ((AggStar.FactTable.Measure) aggColumn)
+                        measure1
                             .getAggregator();
                     aggregator = (Aggregator) aggTableAggregator
                         .getRollup();
