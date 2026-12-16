@@ -349,23 +349,15 @@ public final class SmallWorld {
                 try {
                     context.deactivate(Map.of());
                 } finally {
-                    release(provider, key, database);
+                    TestDatabases.close(database);
                 }
             });
         } catch (Exception | Error e) {
-            release(provider, key, database);
+            TestDatabases.close(database);
             throw e;
         }
     }
 
-    /** Gives the world's database back: its pool, then the database an embedded engine keeps under its key. */
-    private static void release(DatabaseProvider provider, String key, ActiveDatabase database) {
-        try {
-            database.connectionPool().close();
-        } finally {
-            provider.close(key);
-        }
-    }
 
     private Opened provider(CatalogDef catalog) {
         Map<String, List<Map<String, String>>> held = new LinkedHashMap<>();
