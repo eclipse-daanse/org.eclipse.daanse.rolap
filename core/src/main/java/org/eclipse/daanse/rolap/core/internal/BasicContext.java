@@ -45,6 +45,7 @@ import javax.sql.DataSource;
 
 import org.eclipse.daanse.jdbc.datasource.pools.api.ConnectionPool;
 
+import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.dialect.api.DialectFactory;
 import org.eclipse.daanse.dmv.parser.api.DmvParserProvider;
@@ -592,6 +593,16 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
             return catalogDescription().roles().stream().map(org.eclipse.daanse.olap.metadata.model.RoleDef::name).toList();
         }
         return List.of();// may take from mapping
+    }
+
+    /** Whether the catalog names a default role, in its mapping or its description. */
+    @Override
+    public boolean hasDefaultAccessRole() {
+        Catalog catalogMapping = getCatalogMapping();
+        if (catalogMapping != null) {
+            return catalogMapping.getDefaultAccessRole() != null;
+        }
+        return catalogDescriptionSupplier != null && catalogDescription().defaultRole() != null;
     }
 
     @Override
