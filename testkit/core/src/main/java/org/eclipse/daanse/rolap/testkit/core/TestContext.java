@@ -12,6 +12,7 @@
  */
 package org.eclipse.daanse.rolap.testkit.core;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -20,6 +21,7 @@ import java.util.function.Consumer;
 import javax.sql.DataSource;
 
 import org.eclipse.daanse.jdbc.datasource.pools.api.ConnectionPool;
+import org.eclipse.daanse.jdbc.datasource.pools.api.PoolSettings;
 import org.eclipse.daanse.jdbc.datasource.pools.hikari.api.HikariConnectionPools;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.dialect.api.DialectFactory;
@@ -49,6 +51,18 @@ public class TestContext extends BasicContext {
     /** The pool this context created itself, and therefore has to close. */
     private final ConnectionPool ownedPool;
 
+    /** How long a test waits for a pooled connection, in its own pool and in a database provider's. */
+    static final Duration POOL_WAIT = Duration.ofMinutes(5);
+
+    private static final PoolSettings TEST_POOL = testPool(PoolSettings.defaults());
+
+    private static PoolSettings testPool(PoolSettings d) {
+        // a test waits up to five minutes for a connection: one query's segment loads can hold every connection of the
+        // pool at once, and on a slow container database (Oracle Free) the next query gave up after the default minute
+        return new PoolSettings(d.poolName(), d.maximumPoolSize(), 0,
+                POOL_WAIT, Duration.ofSeconds(10), d.maxLifetime(), d.leakThreshold(), d.readOnly());
+    }
+
     /** Additional sinks tapped onto {@link #eventBus}; see {@link #addEventListener}. */
     private final List<Consumer<Event>> eventListeners = new CopyOnWriteArrayList<>();
     private boolean eventTapInstalled;
@@ -59,7 +73,7 @@ public class TestContext extends BasicContext {
 
     public TestContext(DataSource dataSource, Dialect dialect, CatalogMappingSupplier catalogMappingSupplier,
             List<CustomAggregatorFactory> customAggregators) {
-        this(HikariConnectionPools.create(dataSource), true, dialect, catalogMappingSupplier, null, customAggregators);
+        this(HikariConnectionPools.create(dataSource, TEST_POOL), true, dialect, catalogMappingSupplier, null, customAggregators);
     }
 
     /**

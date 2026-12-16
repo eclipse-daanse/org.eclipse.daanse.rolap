@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.eclipse.daanse.cwm.testkit.data.DataLayer;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.dialect.api.DialectFactory;
 import org.eclipse.daanse.sql.dialect.api.DialectInitData;
@@ -29,13 +28,18 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.CatalogSuppl
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.SchoolDataSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.SchoolDatabaseSupplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /** MDX query smoke test against the testkit-managed DB. */
 class MdxQuerySmokeTest {
 
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
+
     @Test
     void schoolCubeAcceptsSimpleMdx() throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate();
+        ActiveDatabase db = DATABASES.activate();
 
         SchoolDatabaseSupplier dbSup = new SchoolDatabaseSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), dbSup.schema());

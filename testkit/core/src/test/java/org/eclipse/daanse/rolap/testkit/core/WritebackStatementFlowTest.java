@@ -22,7 +22,6 @@ import java.util.Map;
 
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.Command;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.connection.Connection;
@@ -34,6 +33,7 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.tutorial.writeback.table.Ca
 import org.eclipse.daanse.rolap.mapping.instance.emf.tutorial.writeback.table.TableDatabaseSupplier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * The statements a writeback conversation is made of, against a catalog that
@@ -49,12 +49,16 @@ import org.junit.jupiter.api.Test;
  */
 class WritebackStatementFlowTest {
 
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
+
     private static Connection connection;
     private static Cube cube;
 
     @BeforeAll
     static void openCatalog() throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate();
+        ActiveDatabase db = DATABASES.activate("WritebackStatementFlow");
         TableDatabaseSupplier database = new TableDatabaseSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), database.schema());
 

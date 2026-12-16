@@ -25,7 +25,6 @@ import org.eclipse.daanse.cwm.testkit.api.DatabaseSupplier;
 import org.eclipse.daanse.cwm.testkit.data.DataLayer;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
@@ -38,7 +37,9 @@ import org.eclipse.daanse.rolap.mapping.instance.api.CatalogTestInstance;
 import org.eclipse.daanse.rolap.testkit.assertions.ConfigOverride;
 import org.eclipse.daanse.rolap.testkit.assertions.NativeVerify;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
+import org.eclipse.daanse.rolap.testkit.core.TestDatabases;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * End-to-end proof that the native SQL path activates: a NON EMPTY crossjoin
@@ -47,6 +48,10 @@ import org.junit.jupiter.api.Test;
  * result, and stops immediately when the live config disables it.
  */
 class NativeCrossJoinActivationTest {
+
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
 
     private static final String CATALOG = "complex.school";
 
@@ -152,7 +157,7 @@ class NativeCrossJoinActivationTest {
 
     private static Connection connect() throws Exception {
         CatalogTestInstance instance = find(CATALOG);
-        ActiveDatabase db = DatabaseProvider.selected().activate(CATALOG);
+        ActiveDatabase db = DATABASES.activate(CATALOG);
         DatabaseSupplier dbSup = instance.databaseSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), dbSup.schema());
         DataSupplier dataSup = instance.dataSupplier();

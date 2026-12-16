@@ -25,13 +25,15 @@ import javax.sql.DataSource;
 
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.common.RolapUtil;
+import org.eclipse.daanse.rolap.testkit.core.FixtureSql;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
+import org.eclipse.daanse.rolap.testkit.core.TestDatabases;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Per-key member loading under concurrency: several threads that need the
@@ -42,6 +44,10 @@ import org.junit.jupiter.api.Test;
  * exceed it.
  */
 class SharedMemberLoadThreadingTest {
+
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
 
     private static final int THREADS = 6;
 
@@ -120,7 +126,7 @@ class SharedMemberLoadThreadingTest {
     }
 
     private static Connection connect(String databaseName) throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate(databaseName);
+        ActiveDatabase db = DATABASES.activate(databaseName);
         SharedOrdinalCatalogSupplier supplier = new SharedOrdinalCatalogSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
         insertRows(db.dataSource());
@@ -131,7 +137,7 @@ class SharedMemberLoadThreadingTest {
     private static void insertRows(DataSource dataSource) throws Exception {
         try (java.sql.Connection jdbc = dataSource.getConnection()) {
             try (PreparedStatement ps = jdbc
-                    .prepareStatement("insert into \"DIM\" (\"KEY\", \"ORD\") values (?, ?)")) {
+                    .prepareStatement(FixtureSql.quoted(jdbc, "insert into \"DIM\" (\"KEY\", \"ORD\") values (?, ?)"))) {
                 for (int i = 0; i < 3; i++) {
                     ps.setString(1, List.of("A", "B", "C").get(i));
                     ps.setInt(2, 3 - i);
@@ -139,7 +145,7 @@ class SharedMemberLoadThreadingTest {
                 }
             }
             try (PreparedStatement ps = jdbc.prepareStatement(
-                    "insert into \"FACT_A\" (\"KEY\", \"VAL\") values (?, ?)")) {
+                    FixtureSql.quoted(jdbc, "insert into \"FACT_A\" (\"KEY\", \"VAL\") values (?, ?)"))) {
                 for (int i = 0; i < 3; i++) {
                     ps.setString(1, List.of("A", "B", "C").get(i));
                     ps.setDouble(2, i + 1);

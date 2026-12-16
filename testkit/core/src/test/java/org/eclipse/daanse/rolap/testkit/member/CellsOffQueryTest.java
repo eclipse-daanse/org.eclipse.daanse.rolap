@@ -18,11 +18,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
+import org.eclipse.daanse.rolap.testkit.core.TestDatabases;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * A cube tagged {@code daanse:cache.cells=off} must still be queryable
@@ -31,9 +32,13 @@ import org.junit.jupiter.api.Test;
  */
 class CellsOffQueryTest {
 
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
+
     @Test
     void cellsOffCubeAnswersQueries() throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate("CellsOffQuery");
+        ActiveDatabase db = DATABASES.activate("CellsOffQuery");
         SharedOrdinalCatalogSupplier supplier =
                 new SharedOrdinalCatalogSupplier(null, null, false, null, "off");
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());

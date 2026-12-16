@@ -46,9 +46,14 @@ import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /** Layered testkit smoke tests: Layer 1, Layer 1+2, Layer 1+2+4b. */
 class LayeredCompositionTest {
+
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
 
     private static final RelationalFactory REL = RelationalFactory.eINSTANCE;
 
@@ -81,8 +86,9 @@ class LayeredCompositionTest {
         return c;
     }
 
+    /** A fresh database for each layer. */
     private ActiveDatabase activeDb() {
-        return DatabaseProvider.selected().activate();
+        return DATABASES.activate("layered");
     }
 
     @Test
@@ -93,7 +99,7 @@ class LayeredCompositionTest {
 
         try (Connection c = db.dataSource().getConnection();
                 Statement s = c.createStatement();
-                ResultSet rs = s.executeQuery("select count(*) from persons")) {
+                ResultSet rs = s.executeQuery(FixtureSql.quoted(s, "select count(*) from \"persons\""))) {
             assertTrue(rs.next());
             assertEquals(0, rs.getInt(1), "freshly-created table should be empty");
         }
@@ -118,7 +124,7 @@ class LayeredCompositionTest {
 
         try (Connection c = db.dataSource().getConnection();
                 Statement s = c.createStatement();
-                ResultSet rs = s.executeQuery("select count(*) from persons")) {
+                ResultSet rs = s.executeQuery(FixtureSql.quoted(s, "select count(*) from \"persons\""))) {
             assertTrue(rs.next());
             assertEquals(2, rs.getInt(1), "persons.csv has 2 rows");
         }
@@ -132,11 +138,16 @@ class LayeredCompositionTest {
 
         DatabaseCheckSuite suite = new DatabaseCheckSuite("layered-composition",
                 List.of(new DatabaseSchemaCheck("", List.of(new DatabaseTableCheck("persons", List
-                        .of(new DatabaseColumnCheck("id", "INTEGER"), new DatabaseColumnCheck("name", "VARCHAR")))))));
+                        .of(new DatabaseColumnCheck("id", integerType()), new DatabaseColumnCheck("name", "VARCHAR")))))));
 
         List<DynamicTest> tests = DatabaseCheckExecutor.execute("[layered]", db.dataSource(), suite);
         assertNotNull(tests);
         assertTrue(tests.size() >= 3, "expected at least: 1 table-present + 2 column-present + 2 type assertions");
         return tests.stream();
+    }
+
+    /** The JDBC type an INTEGER column reports: Oracle stores INTEGER as NUMBER(38), which JDBC calls NUMERIC. */
+    private static String integerType() {
+        return "oracle".equals(DatabaseProvider.selected().id()) ? "NUMERIC" : "INTEGER";
     }
 }

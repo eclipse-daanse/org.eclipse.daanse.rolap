@@ -22,7 +22,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.eclipse.daanse.cwm.testkit.data.DataLayer;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.element.Cube;
@@ -32,6 +31,7 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.CatalogSuppl
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.SchoolDataSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.SchoolDatabaseSupplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Phase-2 verification substrate for the {@code SqlSelectQuery} replacement: drives a <em>real</em>
@@ -46,9 +46,13 @@ import org.junit.jupiter.api.Test;
  */
 class MemberSqlCaptureTest {
 
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
+
     @Test
     void capturesMemberChildrenSqlFromSchoolCatalog() throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate();
+        ActiveDatabase db = DATABASES.activate("MemberSqlCapture");
         SchoolDatabaseSupplier dbSup = new SchoolDatabaseSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), dbSup.schema());
         DataLayer.apply(db.dataSource(), db.dialect(), dbSup.schema(), new SchoolDataSupplier());
