@@ -45,66 +45,6 @@ import org.eclipse.daanse.test.FoodmartData;
 @RolapContextTest(FoodmartTestInstance.class)
 class SharedDimensionTest  {
 
-    private static final String sharedDimension =
-        "<Dimension name=\"Employee\">\n"
-        + "  <Hierarchy hasAll=\"true\" primaryKey=\"employee_id\" primaryKeyTable=\"employee\">\n"
-        + "    <Join leftKey=\"supervisor_id\" rightKey=\"employee_id\">\n"
-        + "      <Table name=\"employee\" alias=\"employee\" />\n"
-        + "      <Table name=\"employee\" alias=\"employee_manager\" />\n"
-        + "    </Join>\n"
-        + "    <Level name=\"Role\" table=\"employee_manager\" column=\"management_role\" uniqueMembers=\"true\"/>\n"
-        + "    <Level name=\"Title\" table=\"employee_manager\" column=\"position_title\" uniqueMembers=\"false\"/>\n"
-        + "  </Hierarchy>\n"
-        + "</Dimension>";
-
-    // Base Cube A: use product_id as foreign key for Employee dimension
-    // because there exist rows satisfying the join condition
-    // "employee.employee_id = inventory_fact_1997.product_id"
-    private static final String cubeA =
-        "<Cube name=\"Employee Store Analysis A\">\n"
-        + "  <Table name=\"inventory_fact_1997\" alias=\"inventory\" />\n"
-        + "  <DimensionUsage name=\"Employee\" source=\"Employee\" foreignKey=\"product_id\" />\n"
-        + "  <DimensionUsage name=\"Store Type\" source=\"Store Type\" foreignKey=\"warehouse_id\" />\n"
-        + "  <Measure name=\"Employee Store Sales\" aggregator=\"sum\" formatString=\"$#,##0\" column=\"warehouse_sales\" />\n"
-        + "  <Measure name=\"Employee Store Cost\" aggregator=\"sum\" formatString=\"$#,##0\" column=\"warehouse_cost\" />\n"
-        + "</Cube>";
-
-    // Base Cube B: use time_id as foreign key for Employee diemnsion
-    // because there exist rows satidfying the join condition
-    // "employee.employee_id = inventory_fact_1997.time_id"
-    private static final String cubeB =
-        "<Cube name=\"Employee Store Analysis B\">\n"
-        + "  <Table name=\"inventory_fact_1997\" alias=\"inventory\" />\n"
-        + "  <DimensionUsage name=\"Employee\" source=\"Employee\" foreignKey=\"time_id\" />\n"
-        + "  <DimensionUsage name=\"Store Type\" source=\"Store Type\" foreignKey=\"store_id\" />\n"
-        + "  <Measure name=\"Employee Store Sales\" aggregator=\"sum\" formatString=\"$#,##0\" column=\"warehouse_sales\" />\n"
-        + "  <Measure name=\"Employee Store Cost\" aggregator=\"sum\" formatString=\"$#,##0\" column=\"warehouse_cost\" />\n"
-        + "</Cube>";
-
-    // Some product_id's match store_id. Used to test MONDRIAN-1243
-    // without having to alter fact table.
-    private static final String cubeAltSales =
-        "<Cube name=\"Alternate Sales\">\n"
-        + "  <Table name=\"sales_fact_1997\"/>\n"
-        + "  <DimensionUsage name=\"Store Type\" source=\"Store Type\" foreignKey=\"store_id\" />\n"
-        + "  <DimensionUsage name=\"Store\" source=\"Store\" foreignKey=\"store_id\"/>\n"
-        + "  <DimensionUsage name=\"Buyer\" source=\"Store\" visible=\"true\" foreignKey=\"product_id\" highCardinality=\"false\"/>\n"
-        + "  <DimensionUsage name=\"BuyerTwo\" source=\"Store\" visible=\"true\" foreignKey=\"product_id\" highCardinality=\"false\"/>\n"
-        + "  <DimensionUsage name=\"Store Size in SQFT\" source=\"Store Size in SQFT\"\n"
-        + "      foreignKey=\"store_id\"/>\n"
-        + "  <DimensionUsage name=\"Store Type\" source=\"Store Type\" foreignKey=\"store_id\"/>\n"
-        + "  <DimensionUsage name=\"Time\" source=\"Time\" foreignKey=\"time_id\"/>\n"
-        + "  <Measure name=\"Unit Sales\" column=\"unit_sales\" aggregator=\"sum\" formatString=\"Standard\"/>\n"
-        + "</Cube>";
-
-    private static final String virtualCube =
-        "<VirtualCube name=\"Employee Store Analysis\">\n"
-        + "  <VirtualCubeDimension name=\"Employee\"/>\n"
-        + "  <VirtualCubeDimension name=\"Store Type\"/>\n"
-        + "  <VirtualCubeMeasure cubeName=\"Employee Store Analysis A\" name=\"[Measures].[Employee Store Sales]\"/>\n"
-        + "  <VirtualCubeMeasure cubeName=\"Employee Store Analysis B\" name=\"[Measures].[Employee Store Cost]\"/>\n"
-        + "</VirtualCube>";
-
     private static final String queryCubeA =
         "with\n"
         + "  set [*NATIVE_CJ_SET] as 'NonEmptyCrossJoin([*BASE_MEMBERS_Employee], [*BASE_MEMBERS_Store Type])'\n"

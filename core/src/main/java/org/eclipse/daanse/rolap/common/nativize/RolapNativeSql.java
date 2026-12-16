@@ -67,8 +67,6 @@ import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator;
 import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Compiles MDX filter and function expressions into dialect-free SQL nodes for native
@@ -89,9 +87,6 @@ import org.slf4j.LoggerFactory;
  * @since Nov 17, 2005
   */
 public class RolapNativeSql {
-
-	private static final Logger LOGGER =
-	        LoggerFactory.getLogger(RolapNativeSql.class);
     private static final Pattern DECIMAL =
         Pattern.compile("[+-]?((\\d+(\\.\\d*)?)|(\\.\\d+))");
 

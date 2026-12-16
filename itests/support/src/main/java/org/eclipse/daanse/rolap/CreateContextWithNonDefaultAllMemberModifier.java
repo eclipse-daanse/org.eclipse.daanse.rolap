@@ -78,13 +78,8 @@ public class CreateContextWithNonDefaultAllMemberModifier implements CatalogMapp
         // Static table query
         TableSource TABLE_QUERY_INVENTORY_FACT;
 
-        // Static dimension connectors for virtual cube
-        DimensionConnector VC_CONNECTOR_PRODUCT;
-        DimensionConnector VC_CONNECTOR_STORE;
-        DimensionConnector VC_CONNECTOR_TIME;
-        DimensionConnector VC_CONNECTOR_WAREHOUSE;
-
         // Static virtual cube
+        // Static dimension connectors for virtual cube
         VirtualCube VIRTUAL_CUBE;
 
         // Create Warehouse hierarchy levels

@@ -38,8 +38,6 @@ import org.eclipse.daanse.rolap.testkit.assertions.MdxAssert;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Verifies that MDC context is passed between threads.
@@ -50,8 +48,6 @@ import org.slf4j.LoggerFactory;
 @Disabled
 @RolapContextTest(FoodmartTestInstance.class)
 class MdcUtilTest {
-
-  private static Logger rolapUtilLogger = LoggerFactory.getLogger( RolapUtil.class );
 
   @Test
   void testMdcContext(Context<?> context) throws Exception {

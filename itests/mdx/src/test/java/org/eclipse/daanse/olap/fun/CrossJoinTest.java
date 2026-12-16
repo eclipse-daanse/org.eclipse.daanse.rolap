@@ -98,8 +98,6 @@ public class CrossJoinTest {
 
   private static final String SALES_CUBE = "Sales";
 
-  private ExecutionImpl excMock = mock( ExecutionImpl.class );
-
   static List<List<Member>> m3 = Arrays.asList(
     Arrays.asList( new TestMember( "k" ), new TestMember( "l" ) ),
     Arrays.asList( new TestMember( "m" ), new TestMember( "n" ) ) );

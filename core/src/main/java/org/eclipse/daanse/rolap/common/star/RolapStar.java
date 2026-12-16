@@ -93,7 +93,6 @@ import org.slf4j.LoggerFactory;
  * @since 12 August, 2001
  */
 public class RolapStar {
-    private static final Logger LOGGER = LoggerFactory.getLogger(RolapStar.class);
 
     private final SqlCatalog catalog;
 

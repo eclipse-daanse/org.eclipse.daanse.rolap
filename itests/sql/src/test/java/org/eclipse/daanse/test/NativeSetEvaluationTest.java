@@ -1004,33 +1004,8 @@ class NativeSetEvaluationTest extends BatchTestCase {
   @RolapContextTest(catalog = { CatalogSupplier.class, TestMultipleAllWithInExprModifier.class },
   database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
   void testMultipleAllWithInExpr(Context<?> context) {
-    // set up three hierarchies on same dimension
-    final String multiHierarchyCube =
-      " <Cube name=\"3StoreHCube\">\n"
-        + " <Table name=\"sales_fact_1997\"/>\n"
-        + " <Dimension name=\"AltStore\" foreignKey=\"store_id\">\n"
-        + " <Hierarchy hasAll=\"true\" primaryKey=\"store_id\" allMemberName=\"All\">\n"
-        + " <Table name=\"store\"/>\n"
-        + " <Level name=\"Store Name\" column=\"store_name\" uniqueMembers=\"false\"/>\n"
-        + " <Level name=\"Store City\" column=\"store_city\" uniqueMembers=\"false\"/>\n"
-        + " </Hierarchy>\n"
-        + " <Hierarchy name=\"City\" hasAll=\"true\" primaryKey=\"store_id\" allMemberName=\"All\">\n"
-        + " <Table name=\"store\"/>\n"
-        + " <Level name=\"Store City\" column=\"store_city\" uniqueMembers=\"false\"/>\n"
-        + " <Level name=\"Store Name\" column=\"store_name\" uniqueMembers=\"false\"/>\n"
-        + " </Hierarchy>\n"
-        + " <Hierarchy name=\"State\" hasAll=\"true\" primaryKey=\"store_id\" allMemberName=\"All\">\n"
-        + " <Table name=\"store\"/>\n"
-        + " <Level name=\"Store State\" column=\"store_state\" uniqueMembers=\"false\"/>\n"
-        + " <Level name=\"Store City\" column=\"store_city\" uniqueMembers=\"false\"/>\n"
-        + " <Level name=\"Store Name\" column=\"store_name\" uniqueMembers=\"false\"/>\n"
-        + " </Hierarchy>\n"
-        + " </Dimension>\n"
-        + " <DimensionUsage name=\"Time\" source=\"Time\" foreignKey=\"time_id\"/> \n"
-        + " <DimensionUsage name=\"Product\" source=\"Product\" foreignKey=\"product_id\"/>\n"
-        + " <Measure name=\"Store Sales\" column=\"store_sales\" aggregator=\"sum\" formatString=\"#,###.00\"/>\n"
-        + " </Cube>";
     // slicer with multiple elements and two All members
+    // set up three hierarchies on same dimension
     final String mdx =
       "with member [AltStore].[AltStore].[AllSlicer] as 'Aggregate({[AltStore].[AltStore].[All]})'\n"
         + " member [AltStore].[City].[SetSlicer] as 'Aggregate({[AltStore].[City].[San Francisco], [AltStore].[City].[San "
@@ -1577,40 +1552,6 @@ class NativeSetEvaluationTest extends BatchTestCase {
   @RolapContextTest(catalog = { CatalogSupplier.class, TestNativeHonorsRoleRestrictionsModifier.class },
   database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
   void testNativeHonorsRoleRestrictions(Context<?> context) {
-    // NativeSetEvaluation pushes role restrictions to the where clause
-    // (see ContextConstraintWriter.addRoleAccessConstraints) by
-    // generating an IN expression based on accessible members.
-    // If the number of accessible members in a hierarchy w/ CUSTOM
-    // access exceeds MaxConstraints, it is not possible to
-    // include the full role restriction in the IN clause.
-    // This test verifies only permitted members are returned in this
-    // case.
-
-	// test failed because in native mode system returns limit quantity 6 and then filter by role
-	// select topcount([Product].[Product Name].members, 6, Measures.[Unit Sales]) on 0 from sales
-
-
-    String roleDef =
-      "  <Role name=\"Test\">\n"
-        + "    <SchemaGrant access=\"none\">\n"
-        + "      <CubeGrant cube=\"Sales\" access=\"all\">\n"
-        + "        <HierarchyGrant hierarchy=\"[Product]\" rollupPolicy=\"partial\" access=\"custom\">\n"
-        + "          <MemberGrant member=\"[Product].[Non-Consumable].[Household].[Electrical].[Batteries]"
-        + ".[Cormorant].[Cormorant AA-Size Batteries]\" access=\"all\" />\n"
-        + "          <MemberGrant member=\"[Product].[Non-Consumable].[Household].[Electrical].[Batteries]"
-        + ".[Cormorant].[Cormorant AA-Size Batteries]\" access=\"all\"/>\n"
-        + "          <MemberGrant member=\"[Product].[Non-Consumable].[Household].[Electrical].[Batteries]"
-        + ".[Cormorant].[Cormorant AAA-Size Batteries]\" access=\"all\"/>\n"
-        + "          <MemberGrant member=\"[Product].[Non-Consumable].[Household].[Electrical].[Batteries]"
-        + ".[Cormorant].[Cormorant C-Size Batteries]\" access=\"all\"/>\n"
-        + "          <MemberGrant member=\"[Product].[Non-Consumable].[Household].[Electrical].[Batteries].[Denny]"
-        + ".[Denny AA-Size Batteries]\" access=\"all\"/>\n"
-        + "          <MemberGrant member=\"[Product].[Non-Consumable].[Household].[Electrical].[Batteries].[Denny]"
-        + ".[Denny AAA-Size Batteries]\" access=\"all\"/>\n"
-        + "        </HierarchyGrant>\n"
-        + "      </CubeGrant>\n"
-        + "    </SchemaGrant>\n"
-        + "  </Role>";
     // The following queries should not include [Denny C-Size Batteries] or
     // [Denny D-Size Batteries]
       /*
@@ -1675,7 +1616,20 @@ class NativeSetEvaluationTest extends BatchTestCase {
       }
       */
 
-      Connection connection = context.getConnection(new ConnectionProps(List.of("Test")));
+      // NativeSetEvaluation pushes role restrictions to the where clause
+    // (see ContextConstraintWriter.addRoleAccessConstraints) by
+    // generating an IN expression based on accessible members.
+    // If the number of accessible members in a hierarchy w/ CUSTOM
+    // access exceeds MaxConstraints, it is not possible to
+    // include the full role restriction in the IN clause.
+    // This test verifies only permitted members are returned in this
+    // case.
+
+	// test failed because in native mode system returns limit quantity 6 and then filter by role
+	// select topcount([Product].[Product Name].members, 6, Measures.[Unit Sales]) on 0 from sales
+
+
+    Connection connection = context.getConnection(new ConnectionProps(List.of("Test")));
     assertSameNativeAndNot(connection,
       "select non empty crossjoin([Store].[USA],[Product].[Product Name].members) on 0 from sales",
       "Native crossjoin mismatch");

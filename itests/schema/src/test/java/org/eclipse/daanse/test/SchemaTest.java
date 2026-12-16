@@ -178,32 +178,6 @@ class SchemaTest {
     private static final String virtualCubeName = "DescWarehouseAndSales";
     private static final String warehouseCubeName = "Warehouse";
 
-    /** Named bridge onto the FoodMart CSVs (for the {@code data =} supplier form). */
-
-    private static final String CUBES_AB =
-            "<Cube name=\"CubeA\" defaultMeasure=\"Unit Sales\">\n"
-            + " <Table name=\"sales_fact_1997\" alias=\"tablealias\">\n"
-            + "   <!-- count=32 -->\n"
-            + "   <SQL dialect=\"mysql\">\n"
-            + "     tablealias.promotion_id = 108\n"
-            + "   </SQL>\n"
-            + " </Table>\n"
-            + " <DimensionUsage name=\"Store Type\" source=\"Store Type\" foreignKey=\"store_id\"/>\n"
-            + " <Measure name=\"Customer Count\" column=\"customer_id\" aggregator=\"distinct-count\" formatString=\"#,###\"/>\n"
-            + " <Measure name=\"Fantastic Count for Different Types of Promotion\" column=\"promotion_id\" aggregator=\"count\" formatString=\"Standard\"/>\n"
-            + "</Cube>\n"
-            + "<Cube name=\"CubeB\" defaultMeasure=\"Unit Sales\">\n"
-            + " <Table name=\"sales_fact_1997\" alias=\"tablealias\">\n"
-            + "   <!-- count=22 -->\n"
-            + "   <SQL dialect=\"mysql\">\n"
-            + "     tablealias.promotion_id = 112\n"
-            + "   </SQL>\n"
-            + " </Table>\n"
-            + " <DimensionUsage name=\"Store Type\" source=\"Store Type\" foreignKey=\"store_id\"/>\n"
-            + " <Measure name=\"Unit Sales\" column=\"unit_sales\" aggregator=\"sum\" formatString=\"Standard\"/>\n"
-            + " <Measure name=\"Fantastic Count for Different Types of Promotion\" column=\"promotion_id\" aggregator=\"count\" formatString=\"Standard\"/>\n"
-            + "</Cube>";
-
 
 
     /**

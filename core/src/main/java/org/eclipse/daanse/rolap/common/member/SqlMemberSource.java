@@ -952,7 +952,6 @@ RME is this right
             // Cast because Context is declared raw here, which would erase
             // getConfig()'s return type along with its own.
             int limit = ((Context<?>) context).getConfig().resultLimit();
-            boolean checkCacheStatus = true;
 
             final List<SqlStatement.Accessor> accessors = stmt.getAccessors();
             ResultSet resultSet = stmt.getResultSet();
@@ -981,8 +980,7 @@ RME is this right
                     captionValue = null;
                 }
                 Object key = cache.makeKey(parentMember2, value);
-                RolapMember member = cache.getMember(key);
-                checkCacheStatus = false; /* Only check the first time */
+                RolapMember member = cache.getMember(key); /* Only check the first time */
                 if (member == null) {
                     member =
                         makeMember(

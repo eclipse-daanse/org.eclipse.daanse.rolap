@@ -690,30 +690,6 @@ public class DiffRepository
         }
     }
 
-
-
-    /**
-     * Returns whether a given piece of text is solely whitespace.
-     *
-     * @param text Text
-     * @return Whether text is whitespace
-     */
-    private static boolean isWhitespace(String text)
-    {
-        for (int i = 0, count = text.length(); i < count; ++i) {
-            final char c = text.charAt(i);
-            switch (c) {
-            case ' ':
-            case '\t':
-            case '\n':
-                break;
-            default:
-                return false;
-            }
-        }
-        return true;
-    }
-
     /**
      * Finds the repository instance for a given class, using the default
      * prefixes, and with no parent repository.

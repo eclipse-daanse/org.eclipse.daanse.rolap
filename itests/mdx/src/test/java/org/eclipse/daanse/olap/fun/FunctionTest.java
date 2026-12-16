@@ -38,7 +38,6 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.regex.Pattern;
 
-import org.apache.commons.lang3.StringEscapeUtils;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.connection.Connection;
@@ -58,8 +57,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import org.eclipse.daanse.rolap.SchemaModifiersEmf;
 import org.eclipse.daanse.test.FoodmartData;
@@ -74,8 +71,6 @@ import org.eclipse.daanse.test.FoodmartData;
  */
 @RolapContextTest(FoodmartTestInstance.class)
 public class FunctionTest {
-
-  private static final Logger LOGGER = LoggerFactory.getLogger( FunctionTest.class );
   private static final int NUM_EXPECTED_FUNCTIONS = 307;
 
   private static final String TimeWeekly = "[Time].[Weekly]";
@@ -1271,11 +1266,6 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
         + "Axis #1:\n"
         + "{[Store].[Store].[USA].[WA].[Bellingham]}\n"
         + "Row #0: 2,237\n" );
-  }
-
-  private static void printHtml( PrintWriter pw, String s ) {
-    final String escaped = StringEscapeUtils.escapeHtml4(s);
-    pw.print( escaped );
   }
 
   // The following methods test VBA functions. They don't test all of them,

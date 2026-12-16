@@ -542,25 +542,6 @@ class FilterTest extends BatchTestCase {
       return;
     }
 
-    String dimension =
-      "<Dimension name=\"Warehouse2\">\n"
-        + "  <Hierarchy hasAll=\"true\" primaryKey=\"warehouse_id\">\n"
-        + "    <Table name=\"warehouse\"/>\n"
-        + "    <Level name=\"fax\" column=\"warehouse_fax\" uniqueMembers=\"true\"/>\n"
-        + "    <Level name=\"address1\" column=\"wa_address1\" uniqueMembers=\"false\"/>\n"
-        + "    <Level name=\"name\" column=\"warehouse_name\" uniqueMembers=\"false\"/>\n"
-        + "  </Hierarchy>\n"
-        + "</Dimension>\n";
-
-    String cube =
-      "<Cube name=\"Warehouse2\">\n"
-        + "  <Table name=\"inventory_fact_1997\"/>\n"
-        + "  <DimensionUsage name=\"Product\" source=\"Product\" foreignKey=\"product_id\"/>\n"
-        + "  <DimensionUsage name=\"Warehouse2\" source=\"Warehouse2\" foreignKey=\"warehouse_id\"/>\n"
-        + "  <Measure name=\"Warehouse Cost\" column=\"warehouse_cost\" aggregator=\"sum\"/>\n"
-        + "  <Measure name=\"Warehouse Sales\" column=\"warehouse_sales\" aggregator=\"sum\"/>\n"
-        + "</Cube>";
-
     String query =
       "with\n"
         + "set [Filtered Warehouse Set] as 'Filter([Warehouse2].[name].Members, [Warehouse2].CurrentMember Not In"
@@ -742,25 +723,6 @@ class FilterTest extends BatchTestCase {
     if ( context.getConfigValue(ConfigConstants.FILTER_CHILDLESS_SNOWFLAKE_MEMBERS, ConfigConstants.FILTER_CHILDLESS_SNOWFLAKE_MEMBERS_DEFAULT_VALUE, Boolean.class) ) {
       return;
     }
-
-    String dimension =
-      "<Dimension name=\"Warehouse2\">\n"
-        + "  <Hierarchy hasAll=\"true\" primaryKey=\"warehouse_id\">\n"
-        + "    <Table name=\"warehouse\"/>\n"
-        + "    <Level name=\"fax\" column=\"warehouse_fax\" uniqueMembers=\"true\"/>\n"
-        + "    <Level name=\"address1\" column=\"wa_address1\" uniqueMembers=\"false\"/>\n"
-        + "    <Level name=\"name\" column=\"warehouse_name\" uniqueMembers=\"false\"/>\n"
-        + "  </Hierarchy>\n"
-        + "</Dimension>\n";
-
-    String cube =
-      "<Cube name=\"Warehouse2\">\n"
-        + "  <Table name=\"inventory_fact_1997\"/>\n"
-        + "  <DimensionUsage name=\"Product\" source=\"Product\" foreignKey=\"product_id\"/>\n"
-        + "  <DimensionUsage name=\"Warehouse2\" source=\"Warehouse2\" foreignKey=\"warehouse_id\"/>\n"
-        + "  <Measure name=\"Warehouse Cost\" column=\"warehouse_cost\" aggregator=\"sum\"/>\n"
-        + "  <Measure name=\"Warehouse Sales\" column=\"warehouse_sales\" aggregator=\"sum\"/>\n"
-        + "</Cube>";
 
     String query =
       "with\n"

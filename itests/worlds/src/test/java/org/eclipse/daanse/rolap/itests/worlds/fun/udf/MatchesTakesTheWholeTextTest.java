@@ -98,20 +98,6 @@ class MatchesTakesTheWholeTextTest {
         }
     }
 
-    /** The messages of the failure, cause after cause, or "ran" when the statement ran. */
-    private static String failure(SmallWorld world, Art art, String mdx) throws Exception {
-        try (SmallWorld.Opened open = world.open(art, shop(world))) {
-            open.execute(mdx);
-            return "ran";
-        } catch (RuntimeException e) {
-            StringBuilder messages = new StringBuilder();
-            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-                messages.append(cause.getClass().getSimpleName()).append(": ").append(cause.getMessage()).append('\n');
-            }
-            return messages.toString();
-        }
-    }
-
     private static List<String> kept(Art art, String condition) throws Exception {
         return SmallWorld.names(ask(world(), art, "SELECT Filter([Geo].[Geo].[City].Members, " + condition
                 + ") ON 0 FROM [Sales]"), 0);

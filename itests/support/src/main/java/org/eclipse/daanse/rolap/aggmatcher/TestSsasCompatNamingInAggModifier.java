@@ -18,7 +18,6 @@ import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
-import org.eclipse.daanse.rolap.mapping.model.RolapMappingFactory;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationColumnName;
@@ -55,10 +54,8 @@ public class TestSsasCompatNamingInAggModifier implements CatalogMappingSupplier
         // Copy the base catalog using EcoreUtil
         this.catalog = EmfUtil.copy((CatalogImpl) baseCatalog);
 
-        // Create all physical tables and columns using RolapMappingFactory
-        RolapMappingFactory factory = RolapMappingFactory.eINSTANCE;
-
         // Create foo_fact table with columns
+        // Create all physical tables and columns using RolapMappingFactory
         Column lineIdFooFact = RelationalFactory.eINSTANCE.createColumn();
         lineIdFooFact.setName("line_id");
         lineIdFooFact.setType(SQLSimpleTypes.Sql99.integerType());

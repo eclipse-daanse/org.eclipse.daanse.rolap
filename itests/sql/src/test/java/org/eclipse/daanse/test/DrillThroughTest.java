@@ -119,40 +119,6 @@ class DrillThroughTest {
         MessageFormat.format(
             DRILLTHROUGH_QUERY_TEMPLATE, CURRENT_MEMBER_CUSTOMER_ID);
 
-    // Schemas contained Levels with and without nameColumn attribute.
-    private static final String NAME_COLUMN_FULL_NAME =
-        " nameColumn=\"fullname\" ";
-    private static final String NAME_COLUMN_PRODUCT_NAME =
-        " nameColumn=\"product_name\" ";
-
-    private static final String SALES_ONLY_TEMPLATE =
-        "<Schema name=\"FoodMartSalesOnly\">\n"
-        + " <Cube name=\"SalesShort\">\n"
-        + "   <Table name=\"sales_fact_1997\"/>\n"
-        + "   <Dimension name=\"Customers Dimension\" foreignKey=\"customer_id\">\n"
-        + "     <Hierarchy hasAll=\"true\" allMemberName=\"All Customers hierarchy name\" primaryKey=\"customer_id\">\n"
-        + "       <Table name=\"customer\"/>\n"
-        + "       <Level name=\"Customer Level Name\" caption=\"Customer Level Caption\" description=\"Customer Level Description\" column=\"customer_id\"{0}type=\"String\" uniqueMembers=\"true\" />\n"
-        + "     </Hierarchy>\n"
-        + "   </Dimension>\n"
-        + "   <Dimension name=\"Product Dimension\" foreignKey=\"product_id\">\n"
-        + "     <Hierarchy hasAll=\"true\" allMemberName=\"All products hierarchy name\" primaryKey=\"product_id\">\n"
-        + "       <Table name=\"product\"/>\n"
-        + "       <Level name=\"Product Level Name\" caption=\"Product Level Caption\" description=\"Product Level Description\" column=\"product_id\"{1}type=\"String\" uniqueMembers=\"true\" />\n"
-        + "     </Hierarchy>\n"
-        + "   </Dimension>\n"
-        + "   <Measure name=\"Store Sales\" column=\"store_sales\" aggregator=\"sum\" formatString=\"#,###.00\"/>\n"
-        + " </Cube>\n"
-        + "</Schema>\n";
-
-    private static final String SALES_ONLY_WITHOUT_NAME_COLUMN =
-        MessageFormat.format(SALES_ONLY_TEMPLATE, " ", " ");
-    private static final String SALES_ONLY_WITH_NAME_COLUMN =
-        MessageFormat.format(
-            SALES_ONLY_TEMPLATE,
-            NAME_COLUMN_FULL_NAME,
-            NAME_COLUMN_PRODUCT_NAME);
-
 
     @AfterEach
     public void afterEach() {

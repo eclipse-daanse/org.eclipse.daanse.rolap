@@ -312,7 +312,6 @@ class AccessControlTest {
     {
         final Role role = connection.getRole(); // restricted
         Catalog schema = connection.getCatalog();
-        final boolean fail = true;
         Cube salesCube = schema.lookupCube("Sales").orElseThrow();
         final CatalogReader schemaReader =
             salesCube.getCatalogReader(null).withLocus();
@@ -842,7 +841,6 @@ class AccessControlTest {
 
     @Test
     public void _testSharedObjectsInGrantMappingsBug(Context<?> foodMartContext) {
-        boolean mustGet = true;
         Connection connection = foodMartContext.getConnectionWithDefaultRole();
         Catalog schema = connection.getCatalog();
         Cube salesCube = schema.lookupCube("Sales").orElseThrow();

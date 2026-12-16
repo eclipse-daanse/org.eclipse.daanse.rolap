@@ -54,45 +54,6 @@ class IgnoreUnrelatedDimensionsTest {
     public void afterEach() {
     }
 
-
-    private static final String cubeSales3 =
-        "<Cube name=\"Sales 3\">\n"
-        + "   <Table name=\"sales_fact_1997\"/>\n"
-        + "   <DimensionUsage name=\"Time\" source=\"Time\" foreignKey=\"time_id\"/>\n"
-        + "   <Dimension name=\"Education Level\" foreignKey=\"customer_id\">\n"
-        + "    <Hierarchy hasAll=\"true\" primaryKey=\"customer_id\">\n"
-        + "      <Table name=\"customer\"/>\n"
-        + "      <Level name=\"Education Level\" column=\"education\" uniqueMembers=\"true\"/>\n"
-        + "    </Hierarchy>\n"
-        + "  </Dimension>\n"
-        + "   <DimensionUsage name=\"Product\" source=\"Product\" foreignKey=\"product_id\"/>\n"
-        + "   <Dimension name=\"Gender\" foreignKey=\"customer_id\">\n"
-        + "     <Hierarchy hasAll=\"true\" defaultMember=\"[Gender].[F]\" "
-        + "allMemberName=\"All Gender\" primaryKey=\"customer_id\">\n"
-        + "       <Table name=\"customer\"/>\n"
-        + "       <Level name=\"Gender\" column=\"gender\" uniqueMembers=\"true\"/>\n"
-        + "     </Hierarchy>\n"
-        + "   </Dimension>\n"
-        + "   <Measure name=\"Unit Sales\" column=\"unit_sales\" aggregator=\"sum\"    formatString=\"Standard\">\n"
-        + "     <CalculatedMemberProperty name=\"MEMBER_ORDINAL\" value=\"2\"/>\n"
-        + "   </Measure>\n"
-        + "</Cube>";
-
-    private static final String cubeWarehouseAndSales3 =
-        "<VirtualCube name=\"Warehouse and Sales 3\" defaultMeasure=\"Store Invoice\">\n"
-        + "  <CubeUsages>\n"
-        + "   <CubeUsage cubeName=\"Sales 3\" ignoreUnrelatedDimensions=\"false\"/>\n"
-        + "   <CubeUsage cubeName=\"Warehouse\" ignoreUnrelatedDimensions=\"true\"/></CubeUsages>\n"
-        + "  <VirtualCubeDimension cubeName=\"Sales 3\" name=\"Gender\"/>\n"
-        + "  <VirtualCubeDimension cubeName=\"Sales 3\" name=\"Education Level\"/>\n"
-        + "  <VirtualCubeDimension name=\"Product\"/>\n"
-        + "  <VirtualCubeDimension name=\"Time\"/>\n"
-        + "  <VirtualCubeDimension cubeName=\"Warehouse\" name=\"Warehouse\"/>\n"
-        + "  <VirtualCubeMeasure cubeName=\"Sales 3\" name=\"[Measures].[Unit Sales]\"/>\n"
-        + "  <VirtualCubeMeasure cubeName=\"Warehouse\" name=\"[Measures].[Store Invoice]\"/>\n"
-        + "  <VirtualCubeMeasure cubeName=\"Warehouse\" name=\"[Measures].[Warehouse Sales]\"/>\n"
-        + "</VirtualCube>";
-
     @Test
     @RolapConfig(key = ConfigConstants.ENABLE_NON_EMPTY_ON_ALL_AXIS, value = "true", type = Boolean.class)
     @RolapContextTest(catalog = { CatalogSupplier.class, SchemaModifiersEmf.IgnoreUnrelatedDimensionsTestModifier.class },

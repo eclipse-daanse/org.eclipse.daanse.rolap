@@ -202,7 +202,6 @@ class DefaultMemberFunDefTest {
     @RolapContextTest(catalog = { CatalogSupplier.class, TestDefaultMemberModifierEmf.class },
             database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
     void testExplicitDefaultMember(Context<?> context) {
-        final String memberUname ="[Time2].[Weekly].[1997].[23]";
     /*
     ((BaseTestContext)context).update(SchemaUpdater.createSubstitutingCube(
       "Sales",

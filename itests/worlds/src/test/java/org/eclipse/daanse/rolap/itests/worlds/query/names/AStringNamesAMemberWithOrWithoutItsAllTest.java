@@ -93,20 +93,6 @@ class AStringNamesAMemberWithOrWithoutItsAllTest {
         }
     }
 
-    /** The messages of the failure, cause after cause, or "ran" when the statement ran. */
-    private static String failure(SmallWorld world, Art art, String mdx) throws Exception {
-        try (SmallWorld.Opened open = world.open(art, shop(world))) {
-            open.execute(mdx);
-            return "ran";
-        } catch (RuntimeException e) {
-            StringBuilder messages = new StringBuilder();
-            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-                messages.append(cause.getClass().getSimpleName()).append(": ").append(cause.getMessage()).append('\n');
-            }
-            return messages.toString();
-        }
-    }
-
     /** StrToMember reads a unique name with or without the All segment: both name Jena (IS true, value 30
      * either way) and the member is a City. */
     @ParameterizedTest

@@ -15,7 +15,6 @@ package org.eclipse.daanse.rolap;
 
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
-import org.eclipse.daanse.rolap.mapping.model.RolapMappingFactory;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
@@ -46,10 +45,8 @@ public class TestOrdinalExprAggTuplesAndChildrenModifier implements CatalogMappi
         // Copy the base catalog using EcoreUtil
         this.catalog = EmfUtil.copy((CatalogImpl) baseCatalog);
 
-        // Create objects using RolapMappingFactory
-        RolapMappingFactory factory = RolapMappingFactory.eINSTANCE;
-
         // Create TableSource for sales_fact_1997
+        // Create objects using RolapMappingFactory
         TableSource salesFactQuery = SourceFactory.eINSTANCE.createTableSource();
         salesFactQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
 
