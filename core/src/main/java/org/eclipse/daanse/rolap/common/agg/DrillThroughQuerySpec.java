@@ -31,17 +31,21 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.olap.api.element.OlapElement;
+import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.sql.statement.api.render.RenderedSql;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Column;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggregateSqlMapper;
+import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext;
 import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.sql.statement.api.Expressions;
@@ -76,7 +80,7 @@ public class DrillThroughQuerySpec extends AbstractQuerySpec {
             this.listOfStarPredicates = Collections.emptyList();
         }
         int tmpMaxColumnNameLength =
-            org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of(getStar().getDialect())
+            SqlQueryCapabilities.of(getStar().getDialect())
                 .maxColumnNameLength();
         if (tmpMaxColumnNameLength == 0) {
             // From java.sql.DatabaseMetaData: "a result of zero means that
@@ -138,7 +142,7 @@ public class DrillThroughQuerySpec extends AbstractQuerySpec {
         String columnName = column.getName();
         if (columnName != null) {
             // nothing
-        } else if (column.getExpression() instanceof org.eclipse.daanse.rolap.element.RolapColumn col) {
+        } else if (column.getExpression() instanceof RolapColumn col) {
             columnName = col.getName();
         } else {
             columnName = "c" + Integer.toString(columnNames.size());
@@ -301,7 +305,7 @@ public class DrillThroughQuerySpec extends AbstractQuerySpec {
                 raw.add(new AggregateSqlMapper.RawProjection(
                     measure.getExpression() == null
                         ? Expressions.raw(measure.generateExprString(dialect))
-                        : org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(
+                        : JoinPlanner.expressionFor(
                             measure.getExpression()),
                     null, getMeasureAlias(i), "measure " + measure.getName()));
             }
@@ -310,7 +314,7 @@ public class DrillThroughQuerySpec extends AbstractQuerySpec {
                 // CAST(NULL AS ...). Everyone else (incl. ClickHouse, where a CAST to a
                 // non-Nullable type would itself fail) keeps the generic bare NULL.
                 raw.add(new AggregateSqlMapper.RawProjection(
-                    Expressions.rawVariant(java.util.Map.of(
+                    Expressions.rawVariant(Map.of(
                         "generic", "NULL",
                         "derby", "CAST(NULL AS VARCHAR(255))")),
                     BestFitColumnType.STRING, member.getName(),

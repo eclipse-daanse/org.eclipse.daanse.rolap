@@ -30,18 +30,23 @@ package org.eclipse.daanse.rolap.common.constraint;
 
 
 import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.eclipse.daanse.olap.common.ExecutionConfig;
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -111,7 +116,7 @@ public class LevelConstraintGenerator {
    * builds a {@link org.eclipse.daanse.sql.statement.api.expression.Predicate}. Empty when no aggregate
    * substitution exists.
    */
-  public static java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> constrainLevelPredicate(
+  public static Optional<Predicate> constrainLevelPredicate(
       Level level, Cube baseCube, AggStar aggStar, String[] columnValue, boolean caseSensitive ) {
     RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
     org.eclipse.daanse.sql.statement.api.expression.SqlExpression colNode;
@@ -126,11 +131,11 @@ public class LevelConstraintGenerator {
       if ( aggStar != null ) {
         AggStar.Table.Column aggColumn = aggStar.lookupColumn( column.getBitPosition() );
         if ( aggColumn == null ) {
-          return java.util.Optional.empty();
+          return Optional.empty();
         }
         colNode = aggColumn.toSqlExpression();
       } else {
-        colNode = org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor( column.getExpression() );
+        colNode = JoinPlanner.expressionFor( column.getExpression() );
       }
     } else {
       assert ( aggStar == null );
@@ -141,12 +146,12 @@ public class LevelConstraintGenerator {
       } else {
         datatype = Datatype.VARCHAR;
       }
-      colNode = org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor( exp );
+      colNode = JoinPlanner.expressionFor( exp );
     }
     if ( colNode == null ) {
-      return java.util.Optional.empty();
+      return Optional.empty();
     }
-    return java.util.Optional.of( getColumnValuePredicate( columnValue, caseSensitive, colNode, datatype ) );
+    return Optional.of( getColumnValuePredicate( columnValue, caseSensitive, colNode, datatype ) );
   }
 
   /**
@@ -156,7 +161,7 @@ public class LevelConstraintGenerator {
    * case-insensitive VARCHAR comparison. Values render via {@code Expressions.literal} (the renderer quotes
    * through {@code dialect.quote(value, datatype)}).
    */
-  private static org.eclipse.daanse.sql.statement.api.expression.Predicate getColumnValuePredicate(
+  private static Predicate getColumnValuePredicate(
       String[] columnValues, boolean caseSensitive,
       org.eclipse.daanse.sql.statement.api.expression.SqlExpression colNode, Datatype datatype ) {
     boolean upper = caseSensitive && datatype == Datatype.VARCHAR
@@ -174,29 +179,29 @@ public class LevelConstraintGenerator {
           continue;
         }
         org.eclipse.daanse.sql.statement.api.expression.SqlExpression v =
-            org.eclipse.daanse.sql.statement.api.Expressions.literal( columnValue, datatype );
+            Expressions.literal( columnValue, datatype );
         values.add( upper ? new org.eclipse.daanse.sql.statement.api.expression.SqlExpression.CaseFold( v ) : v );
       }
     }
     if ( values.isEmpty() && !containsNull ) {
-      return org.eclipse.daanse.sql.statement.api.Predicates.alwaysFalse();
+      return Predicates.alwaysFalse();
     }
     if ( values.size() == 1 && !containsNull ) {
-      return org.eclipse.daanse.sql.statement.api.Predicates.comparison( col,
-          org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.EQ, values.get( 0 ) );
+      return Predicates.comparison( col,
+          ComparisonOperator.EQ, values.get( 0 ) );
     }
     if ( values.isEmpty() && containsNull ) {
-      return org.eclipse.daanse.sql.statement.api.Predicates.isNull( col );
+      return Predicates.isNull( col );
     }
-    List<org.eclipse.daanse.sql.statement.api.expression.Predicate> parts = new ArrayList<>();
+    List<Predicate> parts = new ArrayList<>();
     if ( !values.isEmpty() ) {
-      parts.add( org.eclipse.daanse.sql.statement.api.Predicates.in( col, values ) );
+      parts.add( Predicates.in( col, values ) );
     }
     if ( containsNull ) {
-      parts.add( org.eclipse.daanse.sql.statement.api.Predicates.isNull( col ) );
+      parts.add( Predicates.isNull( col ) );
     }
     return parts.size() == 1 ? parts.get( 0 )
-        : org.eclipse.daanse.sql.statement.api.Predicates.or( parts );
+        : Predicates.or( parts );
   }
 
 

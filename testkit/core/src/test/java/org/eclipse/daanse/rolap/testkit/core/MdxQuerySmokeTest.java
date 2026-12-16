@@ -20,7 +20,8 @@ import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
-import org.eclipse.daanse.olap.api.Context;
+import org.eclipse.daanse.sql.dialect.api.DialectFactory;
+import org.eclipse.daanse.sql.dialect.api.DialectInitData;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.query.component.Query;
 import org.eclipse.daanse.olap.api.result.Result;
@@ -41,7 +42,7 @@ class MdxQuerySmokeTest {
         DataLayer.apply(db.dataSource(), db.dialect(), dbSup.schema(), new SchoolDataSupplier());
 
         TestContext ctx = new TestContext(db.dataSource(), db.dialect(), new CatalogSupplier());
-        Connection conn = ((Context<?>) ctx).getConnectionWithDefaultRole();
+        Connection conn = ctx.getConnectionWithDefaultRole();
 
         Query query = conn.parseQuery("SELECT [Measures].Members ON COLUMNS FROM [Schulen in Jena (Institutionen)]");
         Result result = conn.execute(query);
@@ -52,9 +53,9 @@ class MdxQuerySmokeTest {
     }
 
     private record FixedDialectFactory(Dialect dialect)
-            implements org.eclipse.daanse.sql.dialect.api.DialectFactory {
+            implements DialectFactory {
         @Override
-        public Dialect createDialect(org.eclipse.daanse.sql.dialect.api.DialectInitData init) {
+        public Dialect createDialect(DialectInitData init) {
             return dialect;
         }
     }

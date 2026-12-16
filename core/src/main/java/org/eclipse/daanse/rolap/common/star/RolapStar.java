@@ -30,12 +30,9 @@ package org.eclipse.daanse.rolap.common.star;
 
 import java.util.Objects;
 import java.util.Optional;
-import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
+import java.util.concurrent.ConcurrentHashMap;
 
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.getLeftAlias;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.getRightAlias;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.left;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.right;
+import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -51,15 +48,14 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import javax.sql.DataSource;
 
-import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
-import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
-import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
@@ -67,29 +63,25 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.element.PropertyBase;
 import org.eclipse.daanse.olap.key.BitKey;
+import org.eclipse.daanse.olap.metadata.relational.SqlStatement;
 import org.eclipse.daanse.olap.spi.SegmentIdentity;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
-import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.RolapStatisticsCache;
-import org.eclipse.daanse.rolap.common.Utils;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.agg.SegmentWithData;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
-import org.eclipse.daanse.rolap.common.util.PojoUtil;
-import org.eclipse.daanse.rolap.common.util.RelationUtil;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.element.RolapBaseCubeMeasure;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
-import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 /**
  * A RolapStar is a star schema. It is the means to read cell
  * values.
@@ -103,7 +95,7 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 public class RolapStar {
     private static final Logger LOGGER = LoggerFactory.getLogger(RolapStar.class);
 
-    private final org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog;
+    private final SqlCatalog catalog;
 
     private final RelationalContext<?> context;
 
@@ -158,7 +150,7 @@ public class RolapStar {
      * RolapStar.
  */
     protected RolapStar(
-        final org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog,
+        final SqlCatalog catalog,
         final Context context,
         final RelationalSource fact)
     {
@@ -170,7 +162,7 @@ public class RolapStar {
      * {@code null} for a star the binder builds from the description alone.
      */
     protected RolapStar(
-        final org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog,
+        final SqlCatalog catalog,
         final Context context,
         final RelationalSource factSource,
         final org.eclipse.daanse.olap.metadata.relational.RelationalSource fact)
@@ -279,7 +271,7 @@ public class RolapStar {
      * the remaining callers are the diagnostic printers and the shrinking recorder string path.
      */
     public static String generateExprString(SqlExpression expression, Dialect dialect) {
-        if(expression instanceof org.eclipse.daanse.rolap.element.RolapColumn col) {
+        if(expression instanceof RolapColumn col) {
             return dialect.quoteIdentifier(col.getTable(), col.getName());
         }
         if(expression != null) {
@@ -355,9 +347,9 @@ public class RolapStar {
     {
         if (rel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table tbl) {
             String aliasOrName = tbl.givenAlias() == null ? tbl.table().name() : tbl.givenAlias();
-            org.eclipse.daanse.olap.metadata.relational.SqlStatement where = tbl.where() == null || tbl.where().sql() == null
+            SqlStatement where = tbl.where() == null || tbl.where().sql() == null
                 ? tbl.where()
-                : new org.eclipse.daanse.olap.metadata.relational.SqlStatement(tbl.where().dialects(),
+                : new SqlStatement(tbl.where().dialects(),
                     tbl.where().sql().replace(aliasOrName, possibleName));
             return new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table(possibleName, tbl.table(), where, tbl.hints());
         } else if (rel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect || rel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Inline) {
@@ -404,7 +396,7 @@ public class RolapStar {
             org.eclipse.daanse.olap.metadata.relational.RelationalSource rel = relOrJoin;
             int val = 0;
             String newAlias =
-                joinKeyTable != null ? joinKeyTable : org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(rel);
+                joinKeyTable != null ? joinKeyTable : DescribedRelations.alias(rel);
             while (true) {
                 StarNetworkNode node = nodeLookup.get(newAlias);
                 if (node == null) {
@@ -421,7 +413,7 @@ public class RolapStar {
                 {
                     return node.origRel;
                 }
-                newAlias = new StringBuilder(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(rel)).append("_").append(++val).toString();
+                newAlias = new StringBuilder(DescribedRelations.alias(rel)).append("_").append(++val).toString();
             }
         } else {
             org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join = (org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join) relOrJoin;
@@ -432,26 +424,26 @@ public class RolapStar {
             final org.eclipse.daanse.olap.metadata.relational.RelationalSource right;
             String leftKey = join.left().key() != null ? join.left().key().name() : null;
             String rightKey = join.right().key() != null ? join.right().key().name() : null;
-            if (org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.leftAlias(join).equals(joinKeyTable)) {
+            if (DescribedRelations.leftAlias(join).equals(joinKeyTable)) {
                 // first manage left then right
                 left =
                     getUniqueRelation(
                         parent, join.left().source(), foreignKey,
                         joinKey, joinKeyTable);
-                parent = nodeLookup.get(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(left));
+                parent = nodeLookup.get(DescribedRelations.alias(left));
                 right =
                     getUniqueRelation(
-                        parent, join.right().source(), leftKey, rightKey, org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.rightAlias(join));
-            } else if (org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.rightAlias(join).equals(joinKeyTable)) {
+                        parent, join.right().source(), leftKey, rightKey, DescribedRelations.rightAlias(join));
+            } else if (DescribedRelations.rightAlias(join).equals(joinKeyTable)) {
                 // right side must equal
                 right =
                     getUniqueRelation(
                         parent, join.right().source(), foreignKey,
                         joinKey, joinKeyTable);
-                parent = nodeLookup.get(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(right));
+                parent = nodeLookup.get(DescribedRelations.alias(right));
                 left =
                     getUniqueRelation(
-                        parent, join.left().source(), rightKey, leftKey, org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.leftAlias(join));
+                        parent, join.left().source(), rightKey, leftKey, DescribedRelations.leftAlias(join));
             } else {
                 throw new OlapRuntimeException(
                     "failed to match primary key table to join tables");
@@ -462,8 +454,8 @@ public class RolapStar {
                 // of the dimension that met it first (node.origRel); the join is rebuilt from records, so that table
                 // keeps its where clause (the mapping copy moved it away: JoinedTableFilterTest)
                 join = new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join(
-                    new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(left), join.left().key(), left),
-                    new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(right), join.right().key(), right));
+                    new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(DescribedRelations.alias(left), join.left().key(), left),
+                    new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(DescribedRelations.alias(right), join.right().key(), right));
             }
             return join;
         }
@@ -576,7 +568,7 @@ public class RolapStar {
      * Retrieves the {@link RolapStar.Measure} in which a measure is stored.
  */
     public static Measure getStarMeasure(Member member) {
-        return org.eclipse.daanse.rolap.common.binding.Star.of(member).starMeasure();
+        return Star.of(member).starMeasure();
     }
 
     /**
@@ -636,7 +628,7 @@ public class RolapStar {
     public static void collectColumns(
         Collection<Column> columnList,
         Table table,
-        org.eclipse.daanse.rolap.element.RolapColumn joinColumn)
+        RolapColumn joinColumn)
     {
         if (joinColumn == null) {
             columnList.addAll(table.columnList);
@@ -669,7 +661,7 @@ public class RolapStar {
         return columnList.get(bitPos);
     }
 
-    public org.eclipse.daanse.rolap.common.catalog.SqlCatalog getCatalog() {
+    public SqlCatalog getCatalog() {
         return catalog;
     }
 
@@ -1054,7 +1046,7 @@ public class RolapStar {
             this.alias = chooseAlias();
             this.parent = parent;
             final AliasReplacer aliasReplacer =
-                    new AliasReplacer(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(getDescribedRelation()), this.alias);
+                    new AliasReplacer(DescribedRelations.alias(getDescribedRelation()), this.alias);
             this.joinCondition = aliasReplacer.visit(joinCondition);
             if (this.joinCondition != null) {
                 this.joinCondition.table = this;
@@ -1109,7 +1101,7 @@ public class RolapStar {
         public Column[] lookupColumns(String columnName) {
             List<Column> l = new ArrayList<>();
             for (Column column : getColumns()) {
-                if (column.getExpression() instanceof org.eclipse.daanse.rolap.element.RolapColumn columnExpr) {
+                if (column.getExpression() instanceof RolapColumn columnExpr) {
                     if (Objects.equals(columnExpr.getName(), columnName)) {
                         l.add(column);
                     }
@@ -1123,7 +1115,7 @@ public class RolapStar {
 
         public Column lookupColumn(String columnName) {
             for (Column column : getColumns()) {
-                if (column.getExpression() instanceof org.eclipse.daanse.rolap.element.RolapColumn columnExpr) {
+                if (column.getExpression() instanceof RolapColumn columnExpr) {
                     if (Objects.equals(columnExpr.getName(), columnName)) {
                         return column;
                     }
@@ -1189,8 +1181,8 @@ public class RolapStar {
             return null;
         }
 
-        private final java.util.concurrent.ConcurrentHashMap<String, Measure> measuresByName =
-            new java.util.concurrent.ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, Measure> measuresByName =
+            new ConcurrentHashMap<>();
 
         public RolapStar getStar() {
             return star;
@@ -1204,7 +1196,7 @@ public class RolapStar {
         private String chooseAlias() {
             List<String> aliasList = star.getAliasList();
             for (int i = 0;; ++i) {
-                String candidateAlias = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(getDescribedRelation());
+                String candidateAlias = DescribedRelations.alias(getDescribedRelation());
                 if (i > 0) {
                     candidateAlias += "_" + i;
                 }
@@ -1307,7 +1299,7 @@ public class RolapStar {
           synchronized (star) {
             // a parent-child level's column carries the mapping's level name, as Mondrian and the bound tree name it
             // (drill-through "Employee Id (Key)"); the level itself is named per depth
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level mapped =
+            Level mapped =
                 level.getRolapLevel().getLevelMapping();
             String starName = level.isParentChild() && mapped != null && mapped.getName() != null
                 ? mapped.getName() : level.getName();
@@ -1431,7 +1423,7 @@ public class RolapStar {
             String usagePrefix)
         {
             Table table = this;
-            if (expr instanceof org.eclipse.daanse.rolap.element.RolapColumn column) {
+            if (expr instanceof RolapColumn column) {
                 String tableName = column.getTable();
                 table = findAncestor(tableName);
                 if (table == null) {
@@ -1500,7 +1492,7 @@ public class RolapStar {
             String usagePrefix)
         {
             Table table = this;
-            if (expr instanceof org.eclipse.daanse.rolap.element.RolapColumn column) {
+            if (expr instanceof RolapColumn column) {
                 String tableName = column.getTable();
                 table = findAncestor(tableName);
                 if (table == null) {
@@ -1564,7 +1556,7 @@ public class RolapStar {
          * input cube.
  */
         public synchronized Table addJoin(
-            org.eclipse.daanse.olap.api.element.Cube cube,
+            Cube cube,
             org.eclipse.daanse.olap.metadata.relational.RelationalSource relationOrJoin,
             RolapStar.Condition joinCondition)
         {
@@ -1572,7 +1564,7 @@ public class RolapStar {
                 RolapStar.Table leftTable =
                     addJoin(cube, join.left().source(), joinCondition);
                 // the alias of a side: its own, else its source's (a join on the right answers its left's)
-                String leftAlias = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.leftAlias(join);
+                String leftAlias = DescribedRelations.leftAlias(join);
                 if (leftAlias == null) {
                     throw Util.newError(
                         "missing leftKeyAlias in " + relationOrJoin);
@@ -1581,14 +1573,14 @@ public class RolapStar {
                 // switch to uniquified alias
                 leftAlias = leftTable.getAlias();
 
-                String rightAlias = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.rightAlias(join);
+                String rightAlias = DescribedRelations.rightAlias(join);
                 if (rightAlias == null) {
                     throw Util.newError(
                         "missing rightKeyAlias in " + relationOrJoin);
                 }
                 joinCondition = new RolapStar.Condition(
-                    new org.eclipse.daanse.rolap.element.RolapColumn(leftAlias, join.left().key() != null ? join.left().key().name() : null),
-                    new org.eclipse.daanse.rolap.element.RolapColumn(rightAlias, join.right().key() != null ? join.right().key().name() : null));
+                    new RolapColumn(leftAlias, join.left().key() != null ? join.left().key().name() : null),
+                    new RolapColumn(rightAlias, join.right().key() != null ? join.right().key().name() : null));
                 return leftTable.addJoin(
                     cube, join.right().source(), joinCondition);
 
@@ -1618,14 +1610,14 @@ public class RolapStar {
             Condition joinCondition)
         {
             for (Table child : getChildren()) {
-                if (org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(child.getDescribedRelation(), described)) {
+                if (DescribedRelations.equalsQuery(child.getDescribedRelation(), described)) {
                     Condition condition = joinCondition;
-                    if (!Util.equalName(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(described), child.alias)) {
+                    if (!Util.equalName(DescribedRelations.alias(described), child.alias)) {
                         // Make the two conditions comparable, by replacing
                         // occurrence of this table's alias with occurrences
                         // of the child's alias.
                         AliasReplacer aliasReplacer = new AliasReplacer(
-                            org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(described), child.alias);
+                            DescribedRelations.alias(described), child.alias);
                         condition = aliasReplacer.visit(joinCondition);
                     }
                     if (child.joinCondition.equals(condition)) {
@@ -1657,7 +1649,7 @@ public class RolapStar {
  */
         public Table findAncestor(String tableName) {
             for (Table t = this; t != null; t = t.parent) {
-                if (tableName.equals(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(t.getDescribedRelation()))) {
+                if (tableName.equals(DescribedRelations.alias(t.getDescribedRelation()))) {
                     return t;
                 }
             }
@@ -1723,7 +1715,7 @@ public class RolapStar {
         {
             for (Table child : getChildren()) {
                 Condition condition = child.joinCondition;
-                if (condition != null && condition.left instanceof org.eclipse.daanse.rolap.element.RolapColumn mcolumn && mcolumn.getName().equals(columnName)) {
+                if (condition != null && condition.left instanceof RolapColumn mcolumn && mcolumn.getName().equals(columnName)) {
                     return child;
                 }
             }
@@ -1740,7 +1732,7 @@ public class RolapStar {
         {
             for (Table child : getChildren()) {
                 Condition condition = child.joinCondition;
-                if (condition != null && condition.left instanceof org.eclipse.daanse.rolap.element.RolapColumn mcolumn && mcolumn.equals(left)) {
+                if (condition != null && condition.left instanceof RolapColumn mcolumn && mcolumn.equals(left)) {
                     return child;
                 }
             }
@@ -1829,7 +1821,7 @@ public class RolapStar {
             assert left != null;
             assert right != null;
 
-            if (!(left instanceof org.eclipse.daanse.rolap.element.RolapColumn)) {
+            if (!(left instanceof RolapColumn)) {
                 // TODO: Will this ever print?? if not then left should be
                 // of type Column.
                 LOGGER.debug("Condition.left NOT Column: {}", left.getClass().getName());
@@ -1859,7 +1851,7 @@ public class RolapStar {
         }
 
         private static Optional<JoinColumn> asColumn(SqlExpression expr) {
-            if (expr instanceof org.eclipse.daanse.rolap.element.RolapColumn rc) {
+            if (expr instanceof RolapColumn rc) {
                 return Optional.of(new JoinColumn(rc.getTable(), rc.getName()));
             }
             return Optional.empty();
@@ -1904,7 +1896,7 @@ public class RolapStar {
             pw.print(subprefix);
             pw.print("left=");
             // print the foreign key bit position if we can figure it out
-            if (left instanceof org.eclipse.daanse.rolap.element.RolapColumn c) {
+            if (left instanceof RolapColumn c) {
                 Column col = table.star.getFactTable().lookupColumn(c.getName());
                 if (col != null) {
                     pw.print(" (");
@@ -1953,8 +1945,8 @@ public class RolapStar {
             if (newAlias.equals(oldAlias)) {
                 return expression;
             }
-            if (expression instanceof org.eclipse.daanse.rolap.element.RolapColumn column) {
-                return new org.eclipse.daanse.rolap.element.RolapColumn(visit(column.getTable()), column.getName());
+            if (expression instanceof RolapColumn column) {
+                return new RolapColumn(visit(column.getTable()), column.getName());
             } else {
                 throw Util.newInternal("need to implement " + expression);
             }

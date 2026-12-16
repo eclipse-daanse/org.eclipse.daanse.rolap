@@ -231,7 +231,7 @@ class TupleListTest {
             + "Row #1: \n"
             + "Row #2: 565,238.13\n");
         ExecutionImpl execution = new ExecutionImpl(
-            ((Connection) connection).getInternalStatement(),
+            connection.getInternalStatement(),
             Optional.of(Duration.ofMinutes(5)));
         ExecutionMetadata metadata = ExecutionMetadata.of("testDelegatingTupleListSlice", "testDelegatingTupleListSlice", null, 0);
         ExecutionContext.where(

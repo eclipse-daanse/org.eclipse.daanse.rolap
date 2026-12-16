@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 
@@ -127,7 +128,7 @@ class OwnBoundedCacheTest {
                 } catch (InterruptedException e) {
                     throw new IllegalStateException(e);
                 }
-                java.util.Random random = new java.util.Random(seed);
+                Random random = new Random(seed);
                 for (int i = 0; i < 50_000; i++) {
                     int key = random.nextInt(2_000);
                     switch (i % 4) {

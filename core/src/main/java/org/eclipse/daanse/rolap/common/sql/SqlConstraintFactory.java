@@ -28,6 +28,8 @@ package org.eclipse.daanse.rolap.common.sql;
 
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.rolap.common.binding.Star;
+
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -38,10 +40,6 @@ import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeCrossJoin;
-import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
-import org.eclipse.daanse.rolap.common.sql.CrossJoinArgFactory;
-import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
-import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint;
 import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstraint;
@@ -241,6 +239,6 @@ public class SqlConstraintFactory {
         MemberChildrenConstraint mcc)
     {
         // a read-only view: the member readers hand their own (ROLAP-typed) lists
-        return new DescendantsConstraint(java.util.Collections.unmodifiableList(parentMembers), mcc);
+        return new DescendantsConstraint(Collections.unmodifiableList(parentMembers), mcc);
     }
 }

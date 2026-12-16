@@ -81,7 +81,7 @@ public class CompoundSlicerRolapMember extends DelegatingRolapMember implements 
   public boolean isOnSameHierarchyChainInternal( MemberBase member2 ) {
     // Stores the index of the corresponding member in each tuple
     int index = -1;
-    for ( List<org.eclipse.daanse.olap.api.element.Member> subList : tupleList ) {
+    for ( List<Member> subList : tupleList ) {
       if ( index == -1 ) {
         if (!subList.isEmpty() && member2.getHierarchy().equals( subList.get( 0 ).getHierarchy() ) ) {
                 index = 0;

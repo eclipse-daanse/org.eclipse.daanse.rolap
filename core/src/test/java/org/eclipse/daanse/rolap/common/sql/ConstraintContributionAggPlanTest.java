@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -61,7 +62,7 @@ class ConstraintContributionAggPlanTest {
     @Test
     void predicateListIsDefensivelyCopied() {
         AggStar aggStar = mock(AggStar.class);
-        java.util.List<AggPlan.AggColumnPredicate> mutable = new java.util.ArrayList<>();
+        List<AggPlan.AggColumnPredicate> mutable = new ArrayList<>();
         mutable.add(new AggPlan.AggColumnPredicate(mock(AggStar.Table.class), PRED));
         AggPlan plan = new AggPlan(aggStar, mutable);
         mutable.clear();

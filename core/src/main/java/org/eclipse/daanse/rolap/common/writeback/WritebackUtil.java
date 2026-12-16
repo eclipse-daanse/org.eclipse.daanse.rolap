@@ -38,6 +38,7 @@ import org.eclipse.daanse.olap.api.query.IdentifierSegment;
 import org.eclipse.daanse.olap.api.query.component.Query;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.api.result.AllocationPolicy;
+import org.eclipse.daanse.olap.api.result.Axis;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.query.IdentifierParser;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
@@ -124,7 +125,7 @@ public class WritebackUtil {
                                         List<? extends Level> levels = oRolapHierarchy.get().getLevels();
                                         Optional<Member> oRolapMember = getHierarchy(levels, ls, rolapCube, hierarchy, role);
                                         Set<Member> columnMembers = getLevelLeafMembers(levels, oRolapMember, rolapCube, hierarchy, role);
-                                        List<List<IdentifierSegment>> filterList = new ArrayList<List<IdentifierSegment>>();
+                                        List<List<IdentifierSegment>> filterList = new ArrayList<>();
                                         if (segmentList.size() > 2) {
                                             for (int i=2; i< segmentList.size(); i++) {
                                                filterList.add(segmentList.get(i));
@@ -137,7 +138,7 @@ public class WritebackUtil {
                                 } else {
                                     List<Hierarchy> hs = rolapCube.getHierarchies();
                                     if (hs != null && hs.stream().anyMatch(h -> h instanceof Hierarchy)) {
-                                        List<List<IdentifierSegment>> filterList = new ArrayList<List<IdentifierSegment>>();
+                                        List<List<IdentifierSegment>> filterList = new ArrayList<>();
                                         if (segmentList.size() > 1) {
                                             //[Measures][AmmountPlan], [Year].[2025] -> [Year].[2025]
                                             for (int i=1; i< segmentList.size(); i++) {
@@ -219,7 +220,7 @@ public class WritebackUtil {
         }
 
     private static List<Set<Member>> getRowMembers(RolapWritebackTable writebackTable, Dimension dimension, Cube rolapCube, List<List<IdentifierSegment>> filterList, Role role) {
-    	List<Set<Member>> result = new ArrayList<Set<Member>>();
+    	List<Set<Member>> result = new ArrayList<>();
     	if (writebackTable.getColumns() != null) {
     		for (RolapWritebackColumn writebackColumn : writebackTable.getColumns()) {
     			if (writebackColumn instanceof RolapWritebackAttribute writebackAttribute) {
@@ -247,7 +248,7 @@ public class WritebackUtil {
 	}
 
 	private static Set<Member> getMembers(Dimension d, Cube rolapCube, Role role) {
-		Set<Member> result = new HashSet<Member>();
+		Set<Member> result = new HashSet<>();
 		List<? extends Hierarchy> hs = d.getHierarchies();
 		if (hs != null) {
 			List<? extends Hierarchy> rolapHierarchies = hs.stream().filter(h -> !h.getDimension().isMeasures()).toList();
@@ -503,8 +504,8 @@ public class WritebackUtil {
             // axes index by ORDINAL, not MDX text order: [0] is COLUMNS,
             // [1] is ROWS - the old rAxis/cAxis names had it backwards and
             // were only accidentally consistent
-            org.eclipse.daanse.olap.api.result.Axis columnsAxis = result.getAxes()[0];
-            org.eclipse.daanse.olap.api.result.Axis rowsAxis = result.getAxes()[1];
+            Axis columnsAxis = result.getAxes()[0];
+            Axis rowsAxis = result.getAxes()[1];
             List<List<Member>> rows = columnsAxis.getTupleList();
             List<List<Member>> cols = rowsAxis.getTupleList();
             for (int rIdx = 0; rIdx < rows.size(); rIdx++) {

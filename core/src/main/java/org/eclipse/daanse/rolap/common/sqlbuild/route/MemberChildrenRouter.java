@@ -16,7 +16,7 @@ package org.eclipse.daanse.rolap.common.sqlbuild.route;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Level;
-import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import org.eclipse.daanse.rolap.common.RolapUtil;
@@ -24,10 +24,12 @@ import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 import org.eclipse.daanse.rolap.common.member.SqlMemberSource;
+import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sqlbuild.MemberSqlMapper;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 
 /**
@@ -75,7 +77,7 @@ public final class MemberChildrenRouter {
                     constraint.toContribution(null, aggStar, member);
                 if (contribution.isSupported() && contribution.contribution().aggPlan().isPresent()) {
                     final ConstraintContribution c = contribution.contribution();
-                    final org.eclipse.daanse.rolap.common.sql.AggPlan plan = c.aggPlan().get();
+                    final AggPlan plan = c.aggPlan().get();
                     boolean ngb = needsGroupBy(hierarchy, level);
                     RolapUtil.SQL_GEN_LOGGER.debug(
                         "member-children level={}: {} -> builder authoritative",
@@ -84,7 +86,7 @@ public final class MemberChildrenRouter {
                             ? "agg-mc-dimjoin" : "agg-mc-factjoin");
                     return new Route.Builder(
                         () -> MemberSqlMapper.aggChildMemberSql(level, aggStar, ngb,
-                            java.util.Optional.empty(), plan.orderedAggPredicates(),
+                            Optional.empty(), plan.orderedAggPredicates(),
                             c.memberKeyGroup()));
                 }
                 RolapUtil.SQL_GEN_LOGGER.debug(
@@ -97,7 +99,7 @@ public final class MemberChildrenRouter {
                 // (unconstrained) tri-state falls through to the recorder tail below.
                 SqlContextConstraint.AggWhereResult aggWhereState =
                     scc.collapsedAggWhereState(aggStar, member);
-                java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> aggWhere =
+                Optional<Predicate> aggWhere =
                     aggWhereState.where();
                 if (aggWhere.isPresent()) {
                     boolean ngb = needsGroupBy(hierarchy, level);
@@ -188,7 +190,7 @@ public final class MemberChildrenRouter {
                 RolapUtil.SQL_GEN_LOGGER.debug(
                         "member-children level={}: dimension-only constraint -> builder authoritative",
                         level.getUniqueName());
-                java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where =
+                Optional<Predicate> where =
                     contribution.contribution().where();
                 return new Route.Builder(
                     () -> MemberSqlMapper.childMemberSql(level, ngb, where));

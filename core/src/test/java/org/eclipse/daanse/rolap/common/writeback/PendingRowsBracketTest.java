@@ -25,7 +25,6 @@ import java.util.Map.Entry;
 
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.rolap.common.writeback.PendingFact;
 import org.junit.jupiter.api.Test;
 
 /** What the bracket around the pending writeback rows of one cube hands on, and what it leaves undone. */

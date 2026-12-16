@@ -12,22 +12,36 @@
  *   Stefan Bischof (bipolis.org) - initial
  */
 package org.eclipse.daanse.rolap.common.source;
-
+import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.element.MemberBase;
+import org.eclipse.daanse.olap.execution.ExecutionImpl;
+import org.eclipse.daanse.olap.metadata.model.HierarchyDef;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import org.eclipse.daanse.olap.api.Context;
+import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.execution.Execution;
 import org.eclipse.daanse.olap.api.execution.ExecutionContext;
 import org.eclipse.daanse.olap.api.execution.ExecutionMetadata;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
@@ -39,15 +53,22 @@ import org.eclipse.daanse.olap.provider.api.spi.MemberRef;
 import org.eclipse.daanse.olap.provider.api.spi.MemberSource;
 import org.eclipse.daanse.olap.provider.api.spi.MemberSpec;
 import org.eclipse.daanse.olap.provider.api.spi.QueryContext;
+import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.SqlStatement;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.binding.StarLevelBinding;
+import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
+import org.eclipse.daanse.rolap.common.sqlbuild.CountQueries;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
+import org.eclipse.daanse.rolap.common.sqlbuild.MemberSqlMapper;
+import org.eclipse.daanse.rolap.common.sqlbuild.ParentChildQueries;
 import org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext;
 import org.eclipse.daanse.rolap.common.sqlbuild.TupleSqlMapper;
+import org.eclipse.daanse.rolap.common.sqlbuild.route.MemberChildrenRouter;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
+import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.model.Projection;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 
@@ -67,13 +88,13 @@ import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 public final class StarMemberSource implements MemberSource {
 
     private final Context<?> context;
-    private final java.util.function.Supplier<Catalog> catalog;
+    private final Supplier<Catalog> catalog;
     // keyed by identity: two levels of different hierarchies can be equal by class and unique name (RolapLevel
     // equals), e.g. the Time of HR and the Time of Sales, and must not share rows
     private final Map<Level, List<PlacedMember>> levelRows =
-            java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+            Collections.synchronizedMap(new IdentityHashMap<>());
     private final Map<Level, List<PlacedMember>> pcRoots =
-            java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+            Collections.synchronizedMap(new IdentityHashMap<>());
     /** The children read for one parent: by the (shared) child level and the parent's key path. */
     private record ChildKey(Level level, List<Object> parentKeyPath) {
         ChildKey {
@@ -90,8 +111,8 @@ public final class StarMemberSource implements MemberSource {
             return System.identityHashCode(level) * 31 + parentKeyPath.hashCode();
         }
     }
-    private final Map<ChildKey, List<PlacedMember>> childRows = new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+    private final Map<ChildKey, List<PlacedMember>> childRows = new ConcurrentHashMap<>();
+    private final AtomicInteger reads = new AtomicInteger();
 
     /** How many level reads went to the database (one per level of a shared hierarchy). */
     public int reads() {
@@ -103,7 +124,7 @@ public final class StarMemberSource implements MemberSource {
     }
 
     /** A source over a catalog that is still being bound: the binder's tree asks it once it stands. */
-    public StarMemberSource(Context<?> context, java.util.function.Supplier<Catalog> catalog) {
+    public StarMemberSource(Context<?> context, Supplier<Catalog> catalog) {
         this.context = context;
         this.catalog = catalog;
     }
@@ -120,7 +141,7 @@ public final class StarMemberSource implements MemberSource {
                 return List.of();
             }
             // the roots of a parent-child level are the rows without a parent
-            return specs(pcRoots.computeIfAbsent(Star.of(first).sharedLevel(), shared -> read(org.eclipse.daanse.rolap.common.sqlbuild.ParentChildQueries.parentChildRootSql(first, true), List.of(first))));
+            return specs(pcRoots.computeIfAbsent(Star.of(first).sharedLevel(), shared -> read(ParentChildQueries.parentChildRootSql(first, true), List.of(first))));
         }
         return levelMembers(hierarchy.level(first.getName()), hint, queryContext)
                 .map(placed -> placed.stream().map(PlacedMember::member).toList())
@@ -141,7 +162,7 @@ public final class StarMemberSource implements MemberSource {
             if (level.isParentChild()) {
                 // the children of a parent-child member are the rows whose parent is its key, on the same level
                 result.put(parent, !ContextHint.NONE.equals(hint) ? List.of()
-                        : specs(read(org.eclipse.daanse.rolap.common.sqlbuild.ParentChildQueries.parentChildChildrenSql(
+                        : specs(read(ParentChildQueries.parentChildChildrenSql(
                                 level, unmissing(parent.key()), true), List.of(level))));
                 continue;
             }
@@ -161,7 +182,7 @@ public final class StarMemberSource implements MemberSource {
                     // WHERE the parent's key path up to its first unique level
                     kids.addAll(specs(childRows.computeIfAbsent(
                             new ChildKey(Star.of(child).sharedLevel(), parent.keyPath()),
-                            k -> read(org.eclipse.daanse.rolap.common.sqlbuild.MemberSqlMapper.childMemberSql(child,
+                            k -> read(MemberSqlMapper.childMemberSql(child,
                                     RolapUtil.isGroupByNeeded(child.getHierarchy(), Star.modelLevels(child.getHierarchy()),
                                             child.getDepth()),
                                     JoinPlanner.memberKeyConstraint(level, parent.keyPath())),
@@ -187,7 +208,7 @@ public final class StarMemberSource implements MemberSource {
         Map<Level, List<MemberRef>> byLevel = new LinkedHashMap<>();
         for (MemberRef parent : parents) {
             Level level = level(parent.level());
-            if (level.isParentChild() && !org.eclipse.daanse.olap.provider.api.spi.MemberKeys.MISSING.equals(parent.key())) {
+            if (level.isParentChild() && !MemberKeys.MISSING.equals(parent.key())) {
                 byLevel.computeIfAbsent(level, l -> new ArrayList<>()).add(parent);
             }
         }
@@ -202,8 +223,8 @@ public final class StarMemberSource implements MemberSource {
             List<Object> keys = new ArrayList<>(byKey.keySet());
             for (int from = 0; from < keys.size(); from += PARENT_CHUNK) {
                 List<Object> chunk = keys.subList(from, Math.min(keys.size(), from + PARENT_CHUNK));
-                Map<MemberSpec, Object> parentOf = new java.util.IdentityHashMap<>();
-                List<PlacedMember> rows = read(org.eclipse.daanse.rolap.common.sqlbuild.ParentChildQueries
+                Map<MemberSpec, Object> parentOf = new IdentityHashMap<>();
+                List<PlacedMember> rows = read(ParentChildQueries
                         .parentChildChildrenOfSql(level, chunk, true), List.of(level), List.of(),
                         Star.of(level).parentExp().orElse(null), parentOf);
                 for (PlacedMember row : rows) {
@@ -223,22 +244,22 @@ public final class StarMemberSource implements MemberSource {
      * SqlContextConstraint), over the same route as the ROLAP tree's reader. Empty when the route builds no
      * SQL.
      */
-    public java.util.Optional<java.util.Set<Object>> childKeys(org.eclipse.daanse.olap.api.element.Member parent,
-            org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint constraint, List<Object> parentKeyPath) {
+    public Optional<Set<Object>> childKeys(Member parent,
+            MemberChildrenConstraint constraint, List<Object> parentKeyPath) {
         Level child = parent.getLevel().getChildLevel();
         if (child == null) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
-        var route = org.eclipse.daanse.rolap.common.sqlbuild.route.MemberChildrenRouter.route(parent.getHierarchy(),
+        var route = MemberChildrenRouter.route(parent.getHierarchy(),
                 parent, null, constraint);
-        if (!(route instanceof org.eclipse.daanse.rolap.common.sqlbuild.route.MemberChildrenRouter.Route.Builder builder)) {
-            return java.util.Optional.empty();
+        if (!(route instanceof MemberChildrenRouter.Route.Builder builder)) {
+            return Optional.empty();
         }
-        java.util.Set<Object> keys = new java.util.HashSet<>();
+        Set<Object> keys = new HashSet<>();
         for (PlacedMember row : read(builder.statement().get(), List.of(child), parentKeyPath)) {
             keys.add(row.member().key());
         }
-        return java.util.Optional.of(keys);
+        return Optional.of(keys);
     }
 
     /** How many parents one read asks for: IN lists stay well below what databases accept. */
@@ -267,29 +288,29 @@ public final class StarMemberSource implements MemberSource {
      * as the member reader counts regardless.
      */
     @Override
-    public java.util.OptionalLong levelCardinality(LevelRef ref) {
+    public OptionalLong levelCardinality(LevelRef ref) {
         Level level = level(ref);
         // SqlMemberSource.getMemberCount's test word for word: depth == number of levels, which a level of the
         // hierarchy never reaches -- the distinct count is the one that runs
         boolean bottom = level.getDepth() == Star.modelLevels(level.getHierarchy()).size();
         SelectStatement select;
-        if (bottom && org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.leafCountSupports(level)) {
-            select = org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.leafCountSql(level);
+        if (bottom && CountQueries.leafCountSupports(level)) {
+            select = CountQueries.leafCountSql(level);
         } else if (!bottom && QueryBuildContext.of(context).capabilities().fromQuery()
-                && org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.countSupports(level)) {
-            select = org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.levelMemberCountSql(level);
+                && CountQueries.countSupports(level)) {
+            select = CountQueries.levelMemberCountSql(level);
         } else {
-            return java.util.OptionalLong.empty();
+            return OptionalLong.empty();
         }
         String sql = QueryBuildContext.of(context).build(() -> select).render().sql();
         ExecutionContext execution = ExecutionContext.current().createChild(
                 ExecutionMetadata.of("StarMemberSource.levelCardinality", "while counting the members of a level",
-                        org.eclipse.daanse.olap.api.execution.Execution.Purpose.TUPLES, 0),
+                        Execution.Purpose.TUPLES, 0),
                 Optional.empty());
         SqlStatement statement = RolapUtil.executeQuery(context, sql, execution);
         try {
             ResultSet rows = statement.getResultSet();
-            return rows.next() ? java.util.OptionalLong.of(rows.getLong(1)) : java.util.OptionalLong.empty();
+            return rows.next() ? OptionalLong.of(rows.getLong(1)) : OptionalLong.empty();
         } catch (SQLException e) {
             throw statement.handle(e);
         } finally {
@@ -342,7 +363,7 @@ public final class StarMemberSource implements MemberSource {
             return spec.name();
         }
         return spec.key() == MemberKeys.MISSING ? RolapUtil.mdxNullLiteral()
-                : org.eclipse.daanse.olap.element.MemberBase.nameOfKey(spec.key());
+                : MemberBase.nameOfKey(spec.key());
     }
 
     /** The non-all levels from the hierarchy's root down to the given one. */
@@ -362,7 +383,7 @@ public final class StarMemberSource implements MemberSource {
 
     /** The missing key stands for the null key; the SQL compares the null key itself. */
     private static Object unmissing(Object key) {
-        return key == MemberKeys.MISSING ? org.eclipse.daanse.olap.common.Util.sqlNullValue : key;
+        return key == MemberKeys.MISSING ? Util.sqlNullValue : key;
     }
 
     private List<PlacedMember> read(SelectStatement select, List<Level> path) {
@@ -408,7 +429,7 @@ public final class StarMemberSource implements MemberSource {
         List<BestFitColumnType> types = select.projections().stream().map(Projection::columnType).toList();
         String sql = QueryBuildContext.of(context).build(() -> select).render().sql();
         ExecutionMetadata metadata = ExecutionMetadata.of("StarMemberSource.levelMembers",
-                "while reading the members of a level", org.eclipse.daanse.olap.api.execution.Execution.Purpose.TUPLES,
+                "while reading the members of a level", Execution.Purpose.TUPLES,
                 0);
         // a level is read inside a query, or by a reader asked outside one (a catalog's reader, a client's
         // metadata request): then under an execution of its own
@@ -416,9 +437,9 @@ public final class StarMemberSource implements MemberSource {
         if (current == null) {
             // under an execution of the catalog's internal statement, as a ROLAP reader takes its locus
             // (Util.executionCatalogReader)
-            org.eclipse.daanse.olap.api.connection.Connection internal = catalog.get().getInternalConnection();
-            current = new org.eclipse.daanse.olap.execution.ExecutionImpl(internal.getInternalStatement(),
-                    org.eclipse.daanse.olap.common.ExecuteDurationUtil.executeDurationValue(internal.getContext()))
+            Connection internal = catalog.get().getInternalConnection();
+            current = new ExecutionImpl(internal.getInternalStatement(),
+                    ExecuteDurationUtil.executeDurationValue(internal.getContext()))
                     .asContext();
         }
         ExecutionContext execution = current.createChild(metadata, Optional.empty());
@@ -472,7 +493,7 @@ public final class StarMemberSource implements MemberSource {
      * {@code null}: the binder names the member by its key (MemberBase.nameOfKey).
      */
     private static String nameOfKey(StarLevelBinding binding, Object key) {
-        if (binding.keyDatatype() == org.eclipse.daanse.sql.model.type.Datatype.BOOLEAN) {
+        if (binding.keyDatatype() == Datatype.BOOLEAN) {
             if (key instanceof Boolean b) {
                 return b ? "true" : "false";
             }
@@ -538,8 +559,8 @@ public final class StarMemberSource implements MemberSource {
      * HierarchyDef.name()); an unnamed hierarchy under a renamed usage carries the usage's name at runtime.
      */
     private static String describedName(Hierarchy hierarchy) {
-        return hierarchy instanceof org.eclipse.daanse.olap.runtime.RuntimeHierarchy bound
-                && bound.binding() instanceof org.eclipse.daanse.olap.metadata.model.HierarchyDef def ? def.name()
+        return hierarchy instanceof RuntimeHierarchy bound
+                && bound.binding() instanceof HierarchyDef def ? def.name()
                         : hierarchy.getName();
     }
 

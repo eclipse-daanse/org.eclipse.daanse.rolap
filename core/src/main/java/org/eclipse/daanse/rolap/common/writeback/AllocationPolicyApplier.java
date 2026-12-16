@@ -14,7 +14,6 @@
 package org.eclipse.daanse.rolap.common.writeback;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 

@@ -75,7 +75,6 @@ import org.eclipse.daanse.rolap.element.RolapCubeMember;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
-import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.assertions.FlushSchemaCacheModifier;
 import org.eclipse.daanse.rolap.testkit.assertions.MdxAssert;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
@@ -83,6 +82,7 @@ import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.slf4j.Logger;
 
 import org.eclipse.daanse.test.DiffRepository;
@@ -130,7 +130,7 @@ class MemberCacheControlTest {
     }
 
     private void prepareTestContext(Context<?> context) {
-        final Connection conn = (Connection) context.getConnectionWithDefaultRole();
+        final Connection conn = context.getConnectionWithDefaultRole();
         final Statement statement = conn.getInternalStatement();
         final ExecutionImpl execution = new ExecutionImpl(statement, Optional.empty());
         //executionContext = new Locus(execution, getName(), null);
@@ -301,7 +301,7 @@ class MemberCacheControlTest {
      * Tests operations on member sets, in particular the
      * {@link CacheControl#filter} method.
      */
-    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+    @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
         disabledReason = "edits members in the cache, which the bound tree refuses")
     @Test
     void testFilter(Context<?> context) {
@@ -322,7 +322,7 @@ class MemberCacheControlTest {
     /**
      * Tests that member operations fail if cache is enabled.
      */
-    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+    @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
         disabledReason = "edits members in the cache, which the bound tree refuses")
     @Test
     @RolapConfig(key = ConfigConstants.ENABLE_ROLAP_CUBE_MEMBER_CACHE, value = "true", type = Boolean.class)
@@ -947,7 +947,7 @@ class MemberCacheControlTest {
      * Tests a variety of negative cases including add/delete/move null members
      * add/delete/move members in parent-child hierarchies.
      */
-    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+    @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
         disabledReason = "edits members in the cache, which the bound tree refuses")
     @Test
     void testAddCommandNegative(Context<?> context) {

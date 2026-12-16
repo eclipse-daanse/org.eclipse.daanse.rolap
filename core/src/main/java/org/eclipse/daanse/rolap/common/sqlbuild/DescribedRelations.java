@@ -13,10 +13,18 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
+import org.eclipse.daanse.olap.common.ExecutionConfig;
+import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.metadata.relational.InlineTableDef;
 import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
 import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
@@ -93,7 +101,7 @@ public final class DescribedRelations {
      * The FROM restricted to the tables whose alias is included; a join side without one is dropped, {@code null}
      * when nothing is included.
      */
-    public static FromClause fromReferenced(RelationalSource relation, java.util.Set<String> included) {
+    public static FromClause fromReferenced(RelationalSource relation, Set<String> included) {
         return switch (relation) {
         case null -> throw new IllegalArgumentException("unsupported relation: null");
         case RelationalSource.Join join -> {
@@ -110,8 +118,8 @@ public final class DescribedRelations {
      * The aliases a member query joins for the given level tables: per alias the tables of its smallest subset, the
      * whole relation where none contains it.
      */
-    public static java.util.Set<String> memberFromTables(RelationalSource relation, java.util.Set<String> levelTables) {
-        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+    public static Set<String> memberFromTables(RelationalSource relation, Set<String> levelTables) {
+        Set<String> out = new LinkedHashSet<>();
         for (String table : levelTables) {
             RelationalSource subset = relationSubset(relation, table);
             collectTableAliases(subset == null ? relation : subset, out);
@@ -129,11 +137,11 @@ public final class DescribedRelations {
             if (right == null) {
                 return relationSubset(join.left().source(), alias);
             }
-            return org.eclipse.daanse.olap.common.ExecutionConfig.current().filterChildlessSnowflakeMembers() ? join
+            return ExecutionConfig.current().filterChildlessSnowflakeMembers() ? join
                     : right;
         }
         if (relation == null) {
-            throw org.eclipse.daanse.olap.common.Util.newInternal("bad relation type " + relation);
+            throw Util.newInternal("bad relation type " + relation);
         }
         return alias.equals(alias(relation)) ? relation : null;
     }
@@ -151,19 +159,19 @@ public final class DescribedRelations {
             return left == null ? relationSubsetInverse(join.right().source(), alias) : join;
         }
         if (relation == null) {
-            throw org.eclipse.daanse.olap.common.Util.newInternal("bad relation type " + relation);
+            throw Util.newInternal("bad relation type " + relation);
         }
         return alias.equals(alias(relation)) ? relation : null;
     }
 
     /** The aliases of the tables, views and inline tables a relation contributes to a FROM. */
-    public static java.util.Set<String> tableAliases(RelationalSource relation) {
-        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+    public static Set<String> tableAliases(RelationalSource relation) {
+        Set<String> out = new LinkedHashSet<>();
         collectTableAliases(relation, out);
         return out;
     }
 
-    private static void collectTableAliases(RelationalSource relation, java.util.Set<String> out) {
+    private static void collectTableAliases(RelationalSource relation, Set<String> out) {
         if (relation == null) {
             return; // DescribedRelations collects nothing for a missing relation
         }
@@ -185,11 +193,11 @@ public final class DescribedRelations {
      * ({@code DialectSqlRenderer} pushes slot filters into WHERE last), giving the wrong conjunct
      * order. Clearing the slot prevents the double emission.
      */
-    public static FromClause liftTableFilters(FromClause from, java.util.List<Predicate> sink) {
+    public static FromClause liftTableFilters(FromClause from, List<Predicate> sink) {
         if (from instanceof FromClause.FromTable t) {
             if (t.filter().isPresent()) {
                 sink.add(t.filter().get());
-                return new FromClause.FromTable(t.table(), t.alias(), java.util.Optional.empty(),
+                return new FromClause.FromTable(t.table(), t.alias(), Optional.empty(),
                         t.hints(), t.comment());
             }
             return t;
@@ -201,7 +209,7 @@ public final class DescribedRelations {
                     : new FromClause.FromJoin(left, j.kind(), right, j.on(), j.comment());
         }
         if (from instanceof FromClause.FromProduct p) {
-            java.util.List<FromClause> items = new java.util.ArrayList<>();
+            List<FromClause> items = new ArrayList<>();
             boolean changed = false;
             for (FromClause item : p.items()) {
                 FromClause lifted = liftTableFilters(item, sink);
@@ -280,7 +288,7 @@ public final class DescribedRelations {
 
     /** A table's optimisation hints by type, as TableUtil.getHintMap reads them. */
     public static Map<String, String> hintMap(RelationalSource.Table table) {
-        Map<String, String> hints = new java.util.HashMap<>();
+        Map<String, String> hints = new HashMap<>();
         for (RelationalSource.OptimizationHint hint : table.hints()) {
             if (hints.putIfAbsent(hint.type(), hint.value()) != null) {
                 throw new IllegalStateException("Duplicate key " + hint.type()); // Collectors.toMap's rule
@@ -306,11 +314,11 @@ public final class DescribedRelations {
     public static boolean equalsQuery(RelationalSource a, RelationalSource b) {
         if (a instanceof RelationalSource.Table t1 && b instanceof RelationalSource.Table t2) {
             return t1.table() != null && t2.table() != null && t1.table().name().equals(t2.table().name())
-                    && java.util.Objects.equals(t1.givenAlias(), t2.givenAlias())
-                    && java.util.Objects.equals(schemaName(t1), schemaName(t2));
+                    && Objects.equals(t1.givenAlias(), t2.givenAlias())
+                    && Objects.equals(schemaName(t1), schemaName(t2));
         }
         if (a instanceof RelationalSource.SqlSelect s1 && b instanceof RelationalSource.SqlSelect s2) {
-            return java.util.Objects.equals(s1.givenAlias(), s2.givenAlias()) && s1.sql().equals(s2.sql());
+            return Objects.equals(s1.givenAlias(), s2.givenAlias()) && s1.sql().equals(s2.sql());
         }
         if (a instanceof RelationalSource.Inline i1 && b instanceof RelationalSource.Inline i2) {
             return i1.givenAlias() != null && i1.givenAlias().equals(i2.givenAlias());

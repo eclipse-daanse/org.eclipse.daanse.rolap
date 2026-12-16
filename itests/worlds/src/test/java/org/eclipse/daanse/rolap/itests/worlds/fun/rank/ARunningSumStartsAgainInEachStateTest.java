@@ -15,6 +15,9 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.rank;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.olap.api.result.Result;
+
+import java.util.ArrayList;
+import java.util.List;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.ElementType;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target;
 import org.eclipse.daanse.olap.metadata.Olap;
@@ -119,7 +122,7 @@ class ARunningSumStartsAgainInEachStateTest {
                 """;
         Result result = ask(art, Ask.of(shortQuestion, longQuestion, typedQuestion, mdx));
         assertThat(SmallWorld.names(result, 1)).containsExactly("Munich", "Erfurt", "Jena", "Weimar");
-        java.util.List<Double> running = new java.util.ArrayList<>();
+        List<Double> running = new ArrayList<>();
         for (int row = 0; row < 4; row++) {
             running.add(SmallWorld.number(result, 0, row));
         }

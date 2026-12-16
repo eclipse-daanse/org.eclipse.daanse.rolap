@@ -24,10 +24,10 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Member;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
-import org.eclipse.emf.ecore.util.EcoreUtil;
+
 /**
  * EMF version of TestDefaultMeasureInVCForCaseSensitivityModifier from
  * VirtualCubeTest. Creates a virtual cube "Sales vs Warehouse" with Profit as
@@ -71,7 +71,7 @@ public class TestDefaultMeasureInVCForCaseSensitivityModifier implements Catalog
 
         // Set Profit as default measure (object reference, not string)
         VIRTUAL_CUBE_SALES_VS_WAREHOUSE
-                .setDefaultMeasure((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike) copier.get(CatalogSupplier.CALCULATED_MEMBER_PROFIT));
+                .setDefaultMeasure((MemberLike) copier.get(CatalogSupplier.CALCULATED_MEMBER_PROFIT));
 
         // Add dimension connector
         VIRTUAL_CUBE_SALES_VS_WAREHOUSE.getDimensionConnectors().add(CONNECTOR_PRODUCT);

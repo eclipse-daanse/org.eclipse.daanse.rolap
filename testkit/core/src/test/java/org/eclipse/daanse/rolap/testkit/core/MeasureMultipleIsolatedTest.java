@@ -9,9 +9,11 @@
  */
 package org.eclipse.daanse.rolap.testkit.core;
 
+import java.net.URL;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.Map;
 
 import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.cwm.testkit.api.DatabaseSupplier;
@@ -36,7 +38,7 @@ class MeasureMultipleIsolatedTest {
         DatabaseSupplier dbSupplier = instance.databaseSupplier();
         DataSupplier dataSupplier = new DataSupplier() {
             @Override
-            public java.util.Map<String, java.net.URL> csvResources() {
+            public Map<String, URL> csvResources() {
                 return instance.csvResources();
             }
         };

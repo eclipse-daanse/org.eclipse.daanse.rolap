@@ -26,16 +26,24 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
-import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.sql.AggPlan;
+import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Cube;
+
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
+import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 
 /**
  * TupleConstaint which restricts the result of a tuple sqlQuery to a
@@ -121,7 +129,7 @@ public class DescendantsConstraint implements TupleConstraint {
     }
 
     @Override
-    public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
+    public ContributionResult toContribution(
         Cube baseCube, AggStar aggStar)
     {
         return toContribution(baseCube, aggStar, false);
@@ -139,13 +147,13 @@ public class DescendantsConstraint implements TupleConstraint {
      * keep {@link #toContribution} (the cross-join tuple form). Single-parent and context
      * composition are identical to {@link #toContribution}.
      */
-    public org.eclipse.daanse.rolap.common.sql.ContributionResult
+    public ContributionResult
         toContributionFactoredMemberForm(Cube baseCube, AggStar aggStar)
     {
         return toContribution(baseCube, aggStar, true);
     }
 
-    private org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
+    private ContributionResult toContribution(
         Cube baseCube, AggStar aggStar, boolean factoredMemberForm)
     {
         if (parentMembers.size() == 1) {
@@ -167,21 +175,21 @@ public class DescendantsConstraint implements TupleConstraint {
             // WITHOUT a plan — the router keeps harvesting agg-unavailable:no-plan and the recorder
             // keeps the read.
             boolean aggMode = aggStar != null && !factoredMemberForm;
-            java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> cp =
+            Optional<ConstraintContribution.ColumnPredicate> cp =
                 factoredMemberForm
                     ? MemberConstraintWriter.memberConstraintContributionFactored(
                         baseCube, parentMembers, false, false)
                     : MemberConstraintWriter.memberConstraintContribution(
                         baseCube, aggMode ? aggStar : null, parentMembers, false, false);
-            java.util.Optional<AggStar.Table> aggMemberTable = aggMode && cp.isPresent()
+            Optional<AggStar.Table> aggMemberTable = aggMode && cp.isPresent()
                 ? MemberConstraintWriter.aggMemberTable(baseCube, aggStar, parentMembers.get(0).getLevel())
-                : java.util.Optional.empty();
+                : Optional.empty();
             if (aggMode && aggMemberTable.isEmpty()) {
                 aggMode = false;
                 cp = MemberConstraintWriter.memberConstraintContribution(baseCube, parentMembers, false, false);
             }
             if (cp.isEmpty()) {
-                return org.eclipse.daanse.rolap.common.sql.ContributionResult.unsupported(
+                return ContributionResult.unsupported(
                     "descendants parent set not expressible as a member IN");
             }
             // Compose the wrapped constraint's CONTEXT: the list-parents member constraint is
@@ -190,31 +198,31 @@ public class DescendantsConstraint implements TupleConstraint {
             // slicer WHERE (e.g. promotion_name = '…') and its joins are silently dropped.
             // Mirrors RolapNativeSet's composition.
             if (mcc instanceof SqlContextConstraint contextConstraint) {
-                org.eclipse.daanse.rolap.common.sql.ContributionResult base =
+                ContributionResult base =
                     contextConstraint.toContribution(baseCube, aggStar);
                 if (!base.isSupported()) {
                     return base;
                 }
-                org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = base.contribution();
-                java.util.List<org.eclipse.daanse.sql.statement.api.expression.Predicate> wheres =
-                    new java.util.ArrayList<>();
+                ConstraintContribution c = base.contribution();
+                List<Predicate> wheres =
+                    new ArrayList<>();
                 c.where().ifPresent(wheres::add);
                 // The parent-set conjunct is one parenthesised group; the mapper splits the top-level
                 // And, so the group must sit one level below the split (single-operand And wrap).
-                wheres.add(org.eclipse.daanse.sql.statement.api.Predicates.and(
-                    java.util.List.of(cp.get().predicate())));
-                java.util.List<org.eclipse.daanse.rolap.common.star.RolapStar.Table> joinTables =
-                    new java.util.ArrayList<>(c.joinTables());
+                wheres.add(Predicates.and(
+                    List.of(cp.get().predicate())));
+                List<RolapStar.Table> joinTables =
+                    new ArrayList<>(c.joinTables());
                 if (cp.get().table() != null) {
                     joinTables.add(cp.get().table());
                 }
-                java.util.List<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> ordered =
-                    new java.util.ArrayList<>(c.orderedPredicates());
+                List<ConstraintContribution.ColumnPredicate> ordered =
+                    new ArrayList<>(c.orderedPredicates());
                 ordered.add(cp.get());
-                org.eclipse.daanse.rolap.common.sql.ConstraintContribution composed =
-                    new org.eclipse.daanse.rolap.common.sql.ConstraintContribution(
-                        java.util.Optional.of(wheres.size() == 1 ? wheres.get(0)
-                            : org.eclipse.daanse.sql.statement.api.Predicates.and(wheres)),
+                ConstraintContribution composed =
+                    new ConstraintContribution(
+                        Optional.of(wheres.size() == 1 ? wheres.get(0)
+                            : Predicates.and(wheres)),
                         joinTables, ordered, c.memberKeyGroup()).withFactJoinRequired(c.factJoinRequired());
                 // AGG MODE: the composed plan is the context constraint's agg predicates (its own
                 // AggPlan — present whenever the agg-routed SCC translation succeeded) followed by
@@ -222,30 +230,30 @@ public class DescendantsConstraint implements TupleConstraint {
                 // the member IN — addContextConstraint → addMemberConstraint). A plan-less base
                 // (defensive; the SCC agg mode bails to an empty Optional instead) stays plan-less.
                 if (aggMode && c.aggPlan().isPresent()) {
-                    java.util.List<org.eclipse.daanse.rolap.common.sql.AggPlan.AggColumnPredicate> aggPredicates =
-                        new java.util.ArrayList<>(c.aggPlan().get().orderedAggPredicates());
-                    aggPredicates.add(new org.eclipse.daanse.rolap.common.sql.AggPlan.AggColumnPredicate(
+                    List<AggPlan.AggColumnPredicate> aggPredicates =
+                        new ArrayList<>(c.aggPlan().get().orderedAggPredicates());
+                    aggPredicates.add(new AggPlan.AggColumnPredicate(
                         aggMemberTable.get(), cp.get().predicate()));
                     composed = composed.withAggPlan(
-                        new org.eclipse.daanse.rolap.common.sql.AggPlan(aggStar, aggPredicates));
+                        new AggPlan(aggStar, aggPredicates));
                 }
-                return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(composed);
+                return ContributionResult.of(composed);
             }
-            org.eclipse.daanse.rolap.common.sql.ConstraintContribution flat =
-                new org.eclipse.daanse.rolap.common.sql.ConstraintContribution(
+            ConstraintContribution flat =
+                new ConstraintContribution(
                     // Single-operand And wrap: the parent-set group keeps its parentheses through the
                     // mapper's top-level And split.
-                    java.util.Optional.of(org.eclipse.daanse.sql.statement.api.Predicates.and(
-                        java.util.List.of(cp.get().predicate()))),
-                    cp.get().table() != null ? java.util.List.of(cp.get().table()) : java.util.List.of(),
-                    java.util.List.of(cp.get()));
+                    Optional.of(Predicates.and(
+                        List.of(cp.get().predicate()))),
+                    cp.get().table() != null ? List.of(cp.get().table()) : List.of(),
+                    List.of(cp.get()));
             if (aggMode) {
-                flat = flat.withAggPlan(new org.eclipse.daanse.rolap.common.sql.AggPlan(aggStar,
-                    java.util.List.of(new org.eclipse.daanse.rolap.common.sql.AggPlan.AggColumnPredicate(
+                flat = flat.withAggPlan(new AggPlan(aggStar,
+                    List.of(new AggPlan.AggColumnPredicate(
                         aggMemberTable.get(), cp.get().predicate()))));
             }
-            return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(flat);
+            return ContributionResult.of(flat);
         }
-        return org.eclipse.daanse.rolap.common.sql.ContributionResult.unsupported("descendants without parent members");
+        return ContributionResult.unsupported("descendants without parent members");
     }
 }

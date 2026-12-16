@@ -29,7 +29,6 @@ package org.eclipse.daanse.rolap.common.nativize;
 
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.olap.cache.CachePolicy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -37,8 +36,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.access.AccessHierarchy;
 import org.eclipse.daanse.olap.api.access.Role;
@@ -58,6 +58,7 @@ import org.eclipse.daanse.olap.common.DelegatingCatalogReader;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.exceptions.ResultStyleException;
 import org.eclipse.daanse.olap.fun.sort.Sorter;
+import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.SqlTupleReader;
 import org.eclipse.daanse.rolap.common.TupleReader;
@@ -83,12 +84,11 @@ import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.common.star.BitKeyExplain;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.MultiCardinalityDefaultMember;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+
+import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -128,8 +128,8 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
    * the two always wins. Covers every flush kind uniformly, including
    * cell flushes that bump no member registry.
    */
-  private final java.util.concurrent.atomic.AtomicLong flushEpoch =
-      new java.util.concurrent.atomic.AtomicLong();
+  private final AtomicLong flushEpoch =
+      new AtomicLong();
 
   protected RolapNativeSet( int maxTuples ) {
     this.cache = BoundedCache.weighted( maxTuples,
@@ -161,7 +161,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
   }
 
   /** Stats view of the tuple result cache. */
-  public com.github.benmanes.caffeine.cache.stats.CacheStats cacheStats() {
+  public CacheStats cacheStats() {
     return cache.stats();
   }
 
@@ -946,7 +946,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
 
   /** Whether a level belongs to the bound tree (its members are placed through the hierarchy's loader). */
   private static boolean isBound( Level level ) {
-    return level.getHierarchy() instanceof org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
+    return level.getHierarchy() instanceof RuntimeHierarchy;
   }
 
   /**
@@ -1009,7 +1009,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // appropriate LimitedRollupMember.
           contextMember =
             schemaReader.substitute( hierarchy.getAllMember() );
-        } else if ( !( hierarchy instanceof org.eclipse.daanse.rolap.element.RolapHierarchy ) ) {
+        } else if ( !( hierarchy instanceof RolapHierarchy ) ) {
           // the bound tree has no member reader to wrap a root of: its hidden All member stands there and
           // constrains nothing; the role reaches the read through the arguments, which its catalog reader already
           // cuts to the members the role sees (AccessControlTest testRollupPolicyWithNative*NoAll). A stand-in over

@@ -22,6 +22,7 @@ import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -120,7 +121,7 @@ public final class SqlLevelBinding implements StarLevelBinding {
 
     /** The table alias the key expression names, where it names one (RolapLevel.getTableName). */
     public String tableName() {
-        return keyExp instanceof org.eclipse.daanse.rolap.element.RolapColumn column ? column.getTable() : null;
+        return keyExp instanceof RolapColumn column ? column.getTable() : null;
     }
 
     @Override

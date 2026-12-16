@@ -21,19 +21,25 @@ package org.eclipse.daanse.rolap.common;
 import java.util.List;
 import java.util.Objects;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
+import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+
 
 public class Utils {
 
     private Utils() {
     }
 
-    public static boolean equalsQuery(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation, org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource q2) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource t1 && q2 instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource t2) {
+    public static boolean equalsQuery(RelationalSource relation, RelationalSource q2) {
+        if (relation instanceof TableSource t1 && q2 instanceof TableSource t2) {
             return t1.getTable() != null && t2.getTable() != null &&  t1.getTable().getName().equals(t2.getTable().getName()) &&
                 Objects.equals(t1.getAlias(), t2.getAlias()) &&
-                equalsSchema((org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema) t1.getTable().getNamespace(), (org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema) t2.getTable().getNamespace());
+                equalsSchema((Schema) t1.getTable().getNamespace(), (Schema) t2.getTable().getNamespace());
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource s1 && q2 instanceof org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource s2) {
+        if (relation instanceof SqlSelectSource s1 && q2 instanceof SqlSelectSource s2) {
             if (!Objects.equals(s1.getAlias(), s2.getAlias())) {
                 return false;
             }
@@ -63,13 +69,13 @@ public class Utils {
             }
             return true;
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource it1 && q2 instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource it2) {
+        if (relation instanceof InlineTableSource it1 && q2 instanceof InlineTableSource it2) {
             return it1.getAlias() != null && it1.getAlias().equals(it2.getAlias()); //old implementation
         }
         return false;
     }
 
-	private static boolean equalsSchema(org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema schema1, org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema schema2) {
+	private static boolean equalsSchema(Schema schema1, Schema schema2) {
         if (schema1 == null && schema2 == null) {
             return true;
         }

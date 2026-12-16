@@ -15,6 +15,10 @@ package org.eclipse.daanse.rolap.common.util;
 
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.element.RolapDimension;
+import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 
 public class DimensionUtil {
 
@@ -24,7 +28,7 @@ public class DimensionUtil {
         // constructor
     }
 
-    public static org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension getDimension(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog schema, org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimension) {
+    public static Dimension getDimension(Catalog schema, DimensionConnector dimension) {
     	/*
         if (dimension instanceof MappingDimensionUsage dimensionUsage) {
             Util.assertPrecondition(schema != null, SCHEMA_NULL);
@@ -78,7 +82,7 @@ public class DimensionUtil {
 //        throw Util.newInternal(new StringBuilder("Cannot find cube '").append(cubeName).append("'").toString());
 //    }
 
-    public static org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension getDimension(org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube, org.eclipse.daanse.rolap.mapping.model.catalog.Catalog schema, String dimensionName) {
+    public static Dimension getDimension(PhysicalCube cube, Catalog schema, String dimensionName) {
         for (int i = 0; i < cube.getDimensionConnectors().size(); i++) {
             if (RolapDimension.getDimensionName(cube.getDimensionConnectors().get(i)).equals(dimensionName)) {
                 return getDimension(schema, cube.getDimensionConnectors().get(i));

@@ -12,6 +12,10 @@
 */
 package org.eclipse.daanse.rolap.aggregator.countbased;
 
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
+
 /**
  * Aggregator used for aggregate tables implementing the average aggregator.
  *
@@ -29,7 +33,7 @@ package org.eclipse.daanse.rolap.aggregator.countbased;
 public class AvgFromAvgAggregator extends AbstractFactCountBasedAggregator {
 
     public AvgFromAvgAggregator(String factCountExpr,
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression factCountNode) {
+            SqlExpression factCountNode) {
         super("AvgFromAvg", factCountExpr, factCountNode);
     }
 
@@ -51,21 +55,21 @@ public class AvgFromAvgAggregator extends AbstractFactCountBasedAggregator {
     }
 
     @Override
-    public org.eclipse.daanse.sql.statement.api.expression.SqlExpression toNode(
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression inner) {
-        org.eclipse.daanse.sql.statement.api.expression.SqlExpression operand = nodeOperand(inner);
+    public SqlExpression toNode(
+            SqlExpression inner) {
+        SqlExpression operand = nodeOperand(inner);
         // sum(<operand> * <factCount>) * 1e0 / sum(<factCount>) — non-parenthesized;
         // see getExpression(CharSequence) for the 1e0 rationale.
         var fc = factCountNode;
-        return org.eclipse.daanse.sql.statement.api.Expressions.infix(
-            org.eclipse.daanse.sql.statement.api.Expressions.infix(
-                org.eclipse.daanse.sql.statement.api.Expressions.aggregate("sum",
-                    org.eclipse.daanse.sql.statement.api.Expressions.infix(
-                        operand, org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator.MULTIPLY, fc)),
-                org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator.MULTIPLY,
-                org.eclipse.daanse.sql.statement.api.Expressions.raw("1e0")),
-            org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator.DIVIDE,
-            org.eclipse.daanse.sql.statement.api.Expressions.aggregate("sum", fc));
+        return Expressions.infix(
+            Expressions.infix(
+                Expressions.aggregate("sum",
+                    Expressions.infix(
+                        operand, ArithmeticOperator.MULTIPLY, fc)),
+                ArithmeticOperator.MULTIPLY,
+                Expressions.raw("1e0")),
+            ArithmeticOperator.DIVIDE,
+            Expressions.aggregate("sum", fc));
     }
 
     @Override
@@ -80,8 +84,8 @@ public class AvgFromAvgAggregator extends AbstractFactCountBasedAggregator {
     }
 
     @Override
-    public org.eclipse.daanse.sql.statement.api.expression.SqlExpression getScalarNode(
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression operand) {
+    public SqlExpression getScalarNode(
+            SqlExpression operand) {
         throw new UnsupportedOperationException(
                 "This method should not be invoked if alwaysRequiresFactColumn() is false");
     }

@@ -17,7 +17,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
@@ -75,7 +78,7 @@ final class ExplicitRecognizerTestInstances {
     private static Column testStoreCostExpAggTest = createColumn("test_store_cost", SQLSimpleTypes.decimalType(18, 4), null, 10, 4);
     private static Column factCountExpAggTest = createColumn("fact_count", SQLSimpleTypes.Sql99.integerType(), null, null, null);
 
-    private static Table expAggTest = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    private static Table expAggTest = RelationalFactory.eINSTANCE.createTable();
     static {
         expAggTest.setName("exp_agg_test");
         expAggTest.getFeature().add(testyearExpAggTest);
@@ -105,7 +108,7 @@ final class ExplicitRecognizerTestInstances {
     private static Column unitSExpAggTestDistinctCount = createColumn("unit_s", SQLSimpleTypes.Sql99.integerType(), null, null, null);
     private static Column custCntExpAggTestDistinctCount = createColumn("cust_cnt", SQLSimpleTypes.Sql99.integerType(), null, null, null);
 
-    private static Table expAggTestDistinctCount = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    private static Table expAggTestDistinctCount = RelationalFactory.eINSTANCE.createTable();
     static {
         expAggTestDistinctCount.setName("exp_agg_test_distinct_count");
         expAggTestDistinctCount.getFeature().add(factCountExpAggTestDistinctCount);
@@ -120,8 +123,8 @@ final class ExplicitRecognizerTestInstances {
         expAggTestDistinctCount.getFeature().add(custCntExpAggTestDistinctCount);
     }
 
-    private static Column createColumn(String name, org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType dataType, Integer charOctetLength, Integer columnSize, Integer decimalDigits) {
-        Column column = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+    private static Column createColumn(String name, SQLSimpleType dataType, Integer charOctetLength, Integer columnSize, Integer decimalDigits) {
+        Column column = RelationalFactory.eINSTANCE.createColumn();
         column.setName(name);
         column.setType(dataType);
         return column;
@@ -148,7 +151,7 @@ final class ExplicitRecognizerTestInstances {
         // a copy: the FoodMart supplier hands out one catalog for the whole JVM, so adding to its schema in place
         // grew it by two tables per call -- duplicate tables, and a concurrent modification under the catalog
         // fingerprint of a test class running beside (chain 333)
-        Schema schema = EmfUtil.copyOf(org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages
+        Schema schema = EmfUtil.copyOf(Packages
                 .available(new CatalogSupplier().get(), Schema.class).get(0));
         schema.getOwnedElement().add(freshExpAggTestTable());
         schema.getOwnedElement().add(freshExpAggTestDistinctCountTable());
@@ -156,7 +159,7 @@ final class ExplicitRecognizerTestInstances {
     }
 
     private static Table freshExpAggTestTable() {
-        Table table = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        Table table = RelationalFactory.eINSTANCE.createTable();
         table.setName("exp_agg_test");
         table.getFeature().add(createColumn("testyear", SQLSimpleTypes.Sql99.integerType(), null, null, null));
         table.getFeature().add(createColumn("testqtr", SQLSimpleTypes.varcharType(255), 30, null, null));
@@ -173,7 +176,7 @@ final class ExplicitRecognizerTestInstances {
     }
 
     private static Table freshExpAggTestDistinctCountTable() {
-        Table table = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        Table table = RelationalFactory.eINSTANCE.createTable();
         table.setName("exp_agg_test_distinct_count");
         table.getFeature().add(createColumn("fact_count", SQLSimpleTypes.Sql99.integerType(), null, null, null));
         table.getFeature().add(createColumn("testyear", SQLSimpleTypes.Sql99.integerType(), null, null, null));

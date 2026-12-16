@@ -18,10 +18,13 @@
  */
 package org.eclipse.daanse.rolap.element;
 
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
+
 public class TestPublicRolapDimension extends RolapDimension{
 
-	TestPublicRolapDimension(RolapCatalog schema, RolapCube cube, org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension xmlDimension,
-			org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector xmlCubeDimension) {
+	TestPublicRolapDimension(RolapCatalog schema, RolapCube cube, Dimension xmlDimension,
+			DimensionConnector xmlCubeDimension) {
 		super(schema, cube, xmlDimension, xmlCubeDimension);
 	}
 

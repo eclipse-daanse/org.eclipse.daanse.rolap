@@ -31,6 +31,7 @@ import org.eclipse.daanse.rolap.aggmatch.aggmatch.AggregationMeasureMap;
 import org.eclipse.daanse.rolap.aggmatch.aggmatch.AggregationTableMatch;
 import org.eclipse.daanse.rolap.aggmatch.instance.basic.BasicAggMatchRulesSupplier;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
@@ -56,7 +57,7 @@ class EmfAggMatchXmiRoundtripTest {
 
     @BeforeAll
     static void registerEmf() throws IOException {
-        org.eclipse.emf.ecore.EPackage.Registry.INSTANCE.put(AggMatchPackage.eNS_URI, AggMatchPackage.eINSTANCE);
+        EPackage.Registry.INSTANCE.put(AggMatchPackage.eNS_URI, AggMatchPackage.eINSTANCE);
         Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put("xmi", new XMIResourceFactoryImpl());
 
         defaultRulesXmi = Files.createFile(tempDir.resolve("default-rules.xmi"));

@@ -387,7 +387,7 @@ public class SegmentLoader {
 
         final SegmentHeader header = segmentWithData.getHeader();
         final SegmentBody body =
-            segmentWithData.getData().createSegmentBody( new AbstractList<Pair<SortedSet<Comparable>, Boolean>>() {
+            segmentWithData.getData().createSegmentBody( new AbstractList<>() {
               @Override
 			public Pair<SortedSet<Comparable>, Boolean> get( int index ) {
                 return segmentWithData.axes[index].getValuesAndIndicator();

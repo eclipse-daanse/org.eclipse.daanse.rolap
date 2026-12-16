@@ -78,7 +78,7 @@ class MemberConstraintFactoredExcludeFormTest {
         RolapCubeLevel l = mock(RolapCubeLevel.class);
         when(l.isUnique()).thenReturn(unique);
         when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
-        when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starKeyColumn);
+        when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
         when(l.getDatatype()).thenReturn(datatype);
         when(l.keyDatatype()).thenReturn(datatype);
         return l;

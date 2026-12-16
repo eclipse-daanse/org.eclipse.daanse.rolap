@@ -65,19 +65,19 @@ import org.eclipse.daanse.olap.exceptions.QueryTimeoutException;
 import org.eclipse.daanse.olap.exceptions.ResourceLimitExceededException;
 import org.eclipse.daanse.olap.exceptions.ResultLimitExceededException;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
+import org.eclipse.daanse.olap.execution.StatementImpl;
 import org.eclipse.daanse.olap.query.component.QueryImpl;
 import org.eclipse.daanse.olap.query.component.TransactionCommandImpl;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.RolapUtil;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogCache;
-import org.eclipse.daanse.rolap.common.catalog.RolapCatalogReader;
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.result.RolapResult;
 import org.eclipse.daanse.olap.execution.InternalStatement;
 import org.eclipse.daanse.olap.execution.ReentrantInternalStatement;
 import org.eclipse.daanse.olap.result.NonEmptyResult;
 import org.eclipse.daanse.rolap.common.writeback.ScenarioImpl;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.olap.util.FauxMemoryMonitor;
 import org.eclipse.daanse.olap.util.MemoryMonitor;
 import org.eclipse.daanse.olap.util.NotificationMemoryMonitor;
@@ -93,7 +93,7 @@ public abstract class AbstractRolapConnection extends ConnectionBase {
   protected final ConnectionProps connectionProps;
 
   private RolapContext context = null;
-  protected final org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog;
+  protected final SqlCatalog catalog;
   private CatalogReader schemaReader;
   private Role role;
   private Locale locale = Locale.getDefault();   private Scenario scenario;
@@ -115,7 +115,7 @@ public abstract class AbstractRolapConnection extends ConnectionBase {
    * @param connectionProps  ConnectionProps
    *
    */
-    protected AbstractRolapConnection(RolapContext context, org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog, ConnectionProps connectionProps) {
+    protected AbstractRolapConnection(RolapContext context, SqlCatalog catalog, ConnectionProps connectionProps) {
         this.context = context;
         this.id = ID_GENERATOR.getAndIncrement();
 
@@ -179,7 +179,7 @@ public Catalog getCatalog() {
   }
 
   /** The pool entry this connection reads: the element tree and the family's bindings. */
-  public org.eclipse.daanse.rolap.common.catalog.SqlCatalog sqlCatalog() {
+  public SqlCatalog sqlCatalog() {
     return catalog;
   }
 
@@ -234,7 +234,7 @@ public Result execute( Query query ) {
       context.getResultShepherd()
         .shepherdExecution(
           execution,
-          new Callable<Result>() {
+          new Callable<>() {
             @Override
 			public Result call() throws Exception {
               return executeInternal( execution );
@@ -290,7 +290,7 @@ public Result execute( Query query ) {
 
       Result result = ExecutionContext.where(execution.asContext(), () -> {
         statement.start( execution );
-        org.eclipse.daanse.rolap.common.binding.Star.of( query.getCube() ).clearWorkingStores();
+        Star.of( query.getCube() ).clearWorkingStores();
         RolapResult  rolapResult = new RolapResult( execution, true );
         Result res = rolapResult;
         int i = 0;
@@ -300,7 +300,7 @@ public Result execute( Query query ) {
           }
           ++i;
         }
-        org.eclipse.daanse.rolap.common.binding.Star.of( query.getCube() ).clearWorkingStores();
+        Star.of( query.getCube() ).clearWorkingStores();
         return res;
       });
       statement.end( execution );
@@ -450,7 +450,7 @@ public Context<?> getContext() {
 
   //TODO: Extract a statement between connection and Resuolt without the query
   @Override
-  public org.eclipse.daanse.olap.api.execution.Statement createStatement() {
-    return new org.eclipse.daanse.olap.execution.StatementImpl(this);
+  public Statement createStatement() {
+    return new StatementImpl(this);
   }
 }

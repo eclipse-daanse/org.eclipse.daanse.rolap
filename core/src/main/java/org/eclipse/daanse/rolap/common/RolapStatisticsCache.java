@@ -27,17 +27,29 @@ package org.eclipse.daanse.rolap.common;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.From;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
+import org.eclipse.daanse.sql.statement.api.model.FromClause;
+import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.rolap.sql.SqlStatisticsProviderNew;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 
 /**
@@ -47,8 +59,8 @@ import org.eclipse.daanse.rolap.sql.SqlStatisticsProviderNew;
  * followed by a cache to store the results.
  */
 public class RolapStatisticsCache {
-    private static final org.slf4j.Logger LOGGER =
-        org.slf4j.LoggerFactory.getLogger(RolapStatisticsCache.class);
+    private static final Logger LOGGER =
+        LoggerFactory.getLogger(RolapStatisticsCache.class);
     private final RolapStar star;
     // probes run OUTSIDE the map: SQL inside computeIfAbsent held the CHM
     // bin lock for the probe's duration, coupling every same-bin reader -
@@ -61,11 +73,11 @@ public class RolapStatisticsCache {
     // in-flight probes per map: single-flight without a bin lock -
     // concurrent cold callers of the SAME key wait on the probe's future,
     // readers of other keys never wait at all
-    private final Map<List<String>, java.util.concurrent.CompletableFuture<Long>> columnInflight =
+    private final Map<List<String>, CompletableFuture<Long>> columnInflight =
         new ConcurrentHashMap<>();
-    private final Map<List<String>, java.util.concurrent.CompletableFuture<Long>> tableInflight =
+    private final Map<List<String>, CompletableFuture<Long>> tableInflight =
         new ConcurrentHashMap<>();
-    private final Map<String, java.util.concurrent.CompletableFuture<Long>> queryInflight =
+    private final Map<String, CompletableFuture<Long>> queryInflight =
         new ConcurrentHashMap<>();
 
     /** The single fallback provider; probes are cold-only, no per-call list. */
@@ -97,8 +109,8 @@ public class RolapStatisticsCache {
      * only a provider-returned -1 is cached (a dead target heals).
      */
     public static <K> long cached(Map<K, Long> map,
-            Map<K, java.util.concurrent.CompletableFuture<Long>> inflight, K key,
-            java.util.function.LongSupplier probe) {
+            Map<K, CompletableFuture<Long>> inflight, K key,
+            LongSupplier probe) {
         final Long existing = map.get(key);
         if (existing != null) {
             return existing;
@@ -106,14 +118,14 @@ public class RolapStatisticsCache {
         if (warnIfOnCacheManagerThread(key)) {
             return -1;
         }
-        final java.util.concurrent.CompletableFuture<Long> mine =
-            new java.util.concurrent.CompletableFuture<>();
-        final java.util.concurrent.CompletableFuture<Long> running =
+        final CompletableFuture<Long> mine =
+            new CompletableFuture<>();
+        final CompletableFuture<Long> running =
             inflight.putIfAbsent(key, mine);
         if (running != null) {
             try {
                 return running.join();
-            } catch (java.util.concurrent.CompletionException e) {
+            } catch (CompletionException e) {
                 // hand waiters the same exception type the prober saw
                 final Throwable cause = e.getCause();
                 if (cause instanceof RuntimeException runtime) {
@@ -162,18 +174,18 @@ public class RolapStatisticsCache {
     }
 
     public long getRelationCardinality(
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
+        RelationalSource relation,
         String alias,
         long approxRowCount)
     {
         if (approxRowCount >= 0) {
             return approxRowCount;
         }
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table && table.table() != null) {
-            return getTableCardinality(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.schemaOf(table), table.table().name());
+        if (relation instanceof RelationalSource.Table table && table.table() != null) {
+            return getTableCardinality(DescribedRelations.schemaOf(table), table.table().name());
         } else {
             SelectStatementBuilder q = SelectStatementBuilder.create();
-            org.eclipse.daanse.sql.statement.api.model.FromClause from = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(relation);
+            FromClause from = DescribedRelations.from(relation);
             // Diagnostic provenance (rendered only when comments are on; never part of the executed
             // SQL): this whole-relation read is the statistics cache's row-count probe input — the
             // provider wraps it as `select count(*) from (<this>)`.
@@ -227,22 +239,22 @@ public class RolapStatisticsCache {
     }
 
     public long getColumnCardinality(
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
+        RelationalSource relation,
         SqlExpression expression,
         long approxCardinality)
     {
         if (approxCardinality >= 0) {
             return approxCardinality;
         }
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table && table.table() != null
-            && expression instanceof org.eclipse.daanse.rolap.element.RolapColumn column)
+        if (relation instanceof RelationalSource.Table table && table.table() != null
+            && expression instanceof RolapColumn column)
         {
             return getColumnCardinality(
-                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.schemaOf(table), table.table().name(),
+                DescribedRelations.schemaOf(table), table.table().name(),
                 column.getName());
         } else {
             SelectStatementBuilder q = SelectStatementBuilder.create();
-            org.eclipse.daanse.sql.statement.api.model.FromClause from = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(relation);
+            FromClause from = DescribedRelations.from(relation);
             // Diagnostic provenance: the distinct-values read the statistics cache wraps as
             // `select count(*) from (<this>)` — a count-distinct probe for one column/expression.
             q.header("column cardinality " + columnName(expression, from));
@@ -279,19 +291,19 @@ public class RolapStatisticsCache {
 
     /** The provenance name for the row-count probe: the caller's alias, else the FROM base alias. */
     private static String relationName(String alias,
-            org.eclipse.daanse.sql.statement.api.model.FromClause from) {
+            FromClause from) {
         if (alias != null && !alias.isBlank()) {
             return alias;
         }
-        org.eclipse.daanse.sql.statement.api.model.TableAlias base =
-                org.eclipse.daanse.sql.statement.api.From.baseAlias(from);
+        TableAlias base =
+                From.baseAlias(from);
         return base != null ? base.name() : "relation";
     }
 
     /** The provenance name for the count-distinct probe: table.column for a plain column, else the base alias. */
     private static String columnName(SqlExpression expression,
-            org.eclipse.daanse.sql.statement.api.model.FromClause from) {
-        if (expression instanceof org.eclipse.daanse.rolap.element.RolapColumn column) {
+            FromClause from) {
+        if (expression instanceof RolapColumn column) {
             return column.getTable() != null
                     ? column.getTable() + "." + column.getName() : column.getName();
         }

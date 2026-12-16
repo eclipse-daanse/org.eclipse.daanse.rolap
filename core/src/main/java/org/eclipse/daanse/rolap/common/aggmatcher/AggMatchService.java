@@ -16,6 +16,7 @@ package org.eclipse.daanse.rolap.common.aggmatcher;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationCharacterCase;
@@ -129,7 +130,7 @@ public class AggMatchService {
             var nameExtractRegex = matcher.getNameExtractRegex();
             if (nameExtractRegex.isPresent()) {
                 Pattern baseNamePattern = Pattern.compile(nameExtractRegex.get());
-                java.util.regex.Matcher m = baseNamePattern.matcher(name);
+                Matcher m = baseNamePattern.matcher(name);
                 if (m.matches() && m.groupCount() > 0) {
                     n = m.group(1);
                 } else {

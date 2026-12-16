@@ -12,13 +12,20 @@
  *   Stefan Bischof (bipolis.org) - initial
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
-
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.rolap.common.RolapUtil;
+import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.sql.AggPlan;
+import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -26,12 +33,15 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
+import org.eclipse.daanse.rolap.element.RolapColumn;
+import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.statement.api.From;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.model.FromClause;
+import org.eclipse.daanse.sql.statement.api.model.JoinKind;
 import org.eclipse.daanse.sql.statement.api.model.NullOrder;
 import org.eclipse.daanse.sql.statement.api.model.ProjectionRef;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
@@ -147,26 +157,26 @@ public final class MemberSqlMapper {
         Hierarchy h =
                 level.getHierarchy();
         return Star.of(h).relation()
-                instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join
+                instanceof RelationalSource.Join join
                 && tableOrInlineLeaves(join) && containsInlineLeaf(join);
     }
 
     /** Every leaf of the relation tree is a plain table or an inline table (no view). */
-    private static boolean tableOrInlineLeaves(org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+    private static boolean tableOrInlineLeaves(RelationalSource relation) {
+        if (relation instanceof RelationalSource.Join join) {
             return tableOrInlineLeaves(join.left().source())
                     && tableOrInlineLeaves(join.right().source());
         }
-        return relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table || relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Inline;
+        return relation instanceof RelationalSource.Table || relation instanceof RelationalSource.Inline;
     }
 
     /** The relation tree contains at least one inline-table leaf. */
-    private static boolean containsInlineLeaf(org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+    private static boolean containsInlineLeaf(RelationalSource relation) {
+        if (relation instanceof RelationalSource.Join join) {
             return containsInlineLeaf(join.left().source())
                     || containsInlineLeaf(join.right().source());
         }
-        return relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Inline;
+        return relation instanceof RelationalSource.Inline;
     }
 
     /**
@@ -282,7 +292,7 @@ public final class MemberSqlMapper {
             // The fact joins INTO the dimension root on the dimension's own edge — the fact is the
             // joined table, the dimension stays the FROM root (the reference add order).
             for (Predicate on : JoinPlanner.joinChainFor(factAdjacent, fact, emitted)) {
-                q.join(org.eclipse.daanse.sql.statement.api.model.JoinKind.INNER,
+                q.join(JoinKind.INNER,
                         JoinPlanner.tableFromClause(fact), on, "fact join (context)");
             }
         }
@@ -291,7 +301,7 @@ public final class MemberSqlMapper {
         for (RolapStar.Table t : joinTables) {
             if (!dimAliases.contains(t.getAlias())) {
                 for (JoinPlanner.JoinStep s : JoinPlanner.joinStepsFor(t, fact, emitted)) {
-                    q.join(org.eclipse.daanse.sql.statement.api.model.JoinKind.INNER,
+                    q.join(JoinKind.INNER,
                             JoinPlanner.tableFromClause(s.table()), s.on(), "fact join (context)");
                 }
             }
@@ -325,7 +335,7 @@ public final class MemberSqlMapper {
                 TupleSqlMapper.baseTableComment(level, From.baseAlias(relationFrom))));
         items.add(JoinPlanner.tableFromClause(fact));
         Set<RolapStar.Table> referenced = new LinkedHashSet<>();
-        Set<String> addedAliases = new java.util.HashSet<>();
+        Set<String> addedAliases = new HashSet<>();
         addedAliases.add(fact.getAlias());
         for (RolapStar.Table t : joinTables) {
             referenced.add(t);
@@ -375,7 +385,7 @@ public final class MemberSqlMapper {
      */
     public static SelectStatement childMemberSql(Level level, boolean needsGroupBy,
             Optional<Predicate> where, List<RolapStar.Table> joinTables,
-            List<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> orderedPredicates,
+            List<ConstraintContribution.ColumnPredicate> orderedPredicates,
             Optional<Predicate> memberKeyGroup) {
         if (orderedPredicates.isEmpty()) {
             return childMemberSql(level, needsGroupBy, where, joinTables);
@@ -393,7 +403,7 @@ public final class MemberSqlMapper {
         List<Predicate> wheres = new ArrayList<>();
         // WHERE: per context column [its value constraint]; then the parenthesised parent-key group
         // (addMemberConstraint) as a trailing conjunct.
-        for (org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate cp
+        for (ConstraintContribution.ColumnPredicate cp
                 : orderedPredicates) {
             addChainSelfFirst(pendingJoins, cp.table(), fact);
             wheres.add(cp.predicate());
@@ -412,14 +422,14 @@ public final class MemberSqlMapper {
 
         // FROM = the fact (the join root) as a comma item, plus any queried-dimension relation leaf
         // tables needed only for the SELECT projection that are NOT already brought in as a join step.
-        Set<String> joinedAliases = new java.util.HashSet<>();
+        Set<String> joinedAliases = new HashSet<>();
         for (JoinPlanner.JoinStep s : joinSteps) {
             joinedAliases.add(s.table().getAlias());
         }
         List<FromClause> items = new ArrayList<>();
-        Set<String> addedAliases = new java.util.HashSet<>();
+        Set<String> addedAliases = new HashSet<>();
         // Base-FROM provenance: the FACT anchors this FROM (the dimension tables arrive as join steps).
-        String factComment = (level instanceof org.eclipse.daanse.rolap.element.RolapCubeLevel cl
+        String factComment = (level instanceof RolapCubeLevel cl
                 && cl.getCube() != null)
                         ? "fact table (cube " + cl.getCube().getName() + ")"
                         : "fact table " + fact.getTableName();
@@ -445,7 +455,7 @@ public final class MemberSqlMapper {
         q.header("children at " + level.getUniqueName());
         q.footerComment("member children (context constrained)");
         for (JoinPlanner.JoinStep s : joinSteps) {
-            q.join(org.eclipse.daanse.sql.statement.api.model.JoinKind.INNER,
+            q.join(JoinKind.INNER,
                     JoinPlanner.tableFromClause(s.table()), s.on(), "fact join (context)");
         }
         wheres.forEach(p -> q.where(p, "context"));
@@ -465,12 +475,12 @@ public final class MemberSqlMapper {
      * Builds the collapsed single-column aggStar member-children read directly.
      */
     public static SelectStatement collapsedSingleColumnSql(Level level,
-            org.eclipse.daanse.rolap.common.aggmatcher.AggStar aggStar, boolean needsGroupBy,
+            AggStar aggStar, boolean needsGroupBy,
             Optional<Predicate> where) {
         RolapStar.Column starColumn =
                 Star.of((level)).starKeyColumn();
         int bitPos = starColumn.getBitPosition();
-        org.eclipse.daanse.rolap.common.aggmatcher.AggStar.Table.Column aggColumn =
+        AggStar.Table.Column aggColumn =
                 aggStar.lookupColumn(bitPos);
         // The dialect-free agg column node ("aggAlias"."aggCol") — the SELECT / GROUP BY / ORDER BY
         // expression AND the FROM alias source.
@@ -558,19 +568,19 @@ public final class MemberSqlMapper {
      * {@code isJoinRequired()=false} shape never reaches the agg branches).
      */
     public static SelectStatement aggChildMemberSql(Level level,
-            org.eclipse.daanse.rolap.common.aggmatcher.AggStar aggStar,
+            AggStar aggStar,
             boolean needsGroupBy, Optional<Predicate> where,
-            List<org.eclipse.daanse.rolap.common.sql.AggPlan.AggColumnPredicate> orderedAggPredicates,
+            List<AggPlan.AggColumnPredicate> orderedAggPredicates,
             Optional<Predicate> memberKeyGroup) {
         Hierarchy hierarchy =
                 level.getHierarchy();
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation =
+        RelationalSource relation =
                 Star.of(hierarchy).relation();
 
         AggFromState st = new AggFromState();
         List<Predicate> wheres = new ArrayList<>();
         // 1. Context: per agg-substituted column its table chain, its restriction a WHERE conjunct.
-        for (org.eclipse.daanse.rolap.common.sql.AggPlan.AggColumnPredicate cp : orderedAggPredicates) {
+        for (AggPlan.AggColumnPredicate cp : orderedAggPredicates) {
             if (cp.table() != null) {
                 registerAggChain(st, cp.table());
             }
@@ -580,11 +590,11 @@ public final class MemberSqlMapper {
         registerRelation(st, relationSubsetFor(relation, Star.of(level).keyExp()));
         // The same collapsed test SqlMemberSource.isLevelCollapsed performs (not called directly:
         // member -> sqlbuild imports this class, the reverse call would cycle the packages).
-        org.eclipse.daanse.rolap.common.aggmatcher.AggStar.Table.Column levelAggColumn =
+        AggStar.Table.Column levelAggColumn =
                 aggStar.lookupColumn(Star.of(level)
                         .starKeyColumn().getBitPosition());
         boolean levelCollapsed = levelAggColumn.getTable()
-                instanceof org.eclipse.daanse.rolap.common.aggmatcher.AggStar.FactTable;
+                instanceof AggStar.FactTable;
         // 3. The level's own agg join (joinLevelTableToFactTable agg arm) — for a collapsed level
         // the chain is the agg fact alone (a FROM no-op when the context already registered it).
         registerAggChain(st, levelAggColumn.getTable());
@@ -600,7 +610,7 @@ public final class MemberSqlMapper {
                     level.getParentLevel();
             while (parentLevel != null && !parentLevel.isAll() && !isUnique) {
                 registerRelation(st, relationSubsetInverseFor(relation, Star.of(parentLevel).keyExp()));
-                org.eclipse.daanse.rolap.common.aggmatcher.AggStar.Table.Column parentAggColumn =
+                AggStar.Table.Column parentAggColumn =
                         aggStar.lookupColumn(Star.of(parentLevel).starKeyColumn().getBitPosition());
                 addAggEdge(st, Star.of(parentLevel).keyExp(), parentAggColumn,
                         AggJoinPlanner.dimToAggEdge(parentLevel, aggStar));
@@ -659,7 +669,7 @@ public final class MemberSqlMapper {
         record Edge(String a, String b, Predicate on) {
         }
 
-        final java.util.LinkedHashMap<String, FromClause> fromItems = new java.util.LinkedHashMap<>();
+        final LinkedHashMap<String, FromClause> fromItems = new LinkedHashMap<>();
         final List<Edge> edges = new ArrayList<>();
         /** ONs used by the FROM tree (and WHERE-folded edges) — the duplicate-edge dedup set. */
         final Set<Predicate> treeOns = new LinkedHashSet<>();
@@ -679,7 +689,7 @@ public final class MemberSqlMapper {
      * parent (the next chain element).
      */
     private static void registerAggChain(AggFromState st,
-            org.eclipse.daanse.rolap.common.aggmatcher.AggStar.Table table) {
+            AggStar.Table table) {
         List<AggJoinPlanner.AggJoinEdge> chain = AggJoinPlanner.aggTableChain(table);
         for (AggJoinPlanner.AggJoinEdge e : chain) {
             st.registerFrom(e.fromAlias(), e.from());
@@ -699,8 +709,8 @@ public final class MemberSqlMapper {
      * subset adds no duplicate edge, mirroring {@code addJoin}'s {@code addLeft || addRight} guard).
      */
     private static void registerRelation(AggFromState st,
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+            RelationalSource relation) {
+        if (relation instanceof RelationalSource.Join join) {
             int before = st.fromItems.size();
             registerRelation(st, join.left().source());
             registerRelation(st, join.right().source());
@@ -720,13 +730,13 @@ public final class MemberSqlMapper {
     /** {@code RolapHierarchy.addToFrom(query, expression)} subset semantics: the Filter-aware
      *  smallest subset for the expression's table, whole relation for a computed expression (no
      *  table alias) or when no subset resolves. */
-    private static org.eclipse.daanse.olap.metadata.relational.RelationalSource relationSubsetFor(
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
+    private static RelationalSource relationSubsetFor(
+            RelationalSource relation,
             SqlExpression expression) {
         String alias = SqlExpressionResolver.getTableAlias(expression);
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
+        if (relation instanceof RelationalSource.Join
                 && alias != null) {
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource sub =
+            RelationalSource sub =
                     DescribedRelations.relationSubset(relation, alias);
             return sub != null ? sub : relation;
         }
@@ -736,13 +746,13 @@ public final class MemberSqlMapper {
     /** {@code RolapHierarchy.addToFromInverse(query, expression)} subset semantics: the INVERSE
      *  (leaf-ward) subset for the expression's table, whole relation for a computed expression or
      *  when no subset resolves. */
-    private static org.eclipse.daanse.olap.metadata.relational.RelationalSource relationSubsetInverseFor(
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
+    private static RelationalSource relationSubsetInverseFor(
+            RelationalSource relation,
             SqlExpression expression) {
         String alias = SqlExpressionResolver.getTableAlias(expression);
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
+        if (relation instanceof RelationalSource.Join
                 && alias != null) {
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource sub =
+            RelationalSource sub =
                     DescribedRelations.relationSubsetInverse(relation, alias);
             return sub != null ? sub : relation;
         }
@@ -758,7 +768,7 @@ public final class MemberSqlMapper {
      * (the parent-walk guard).
      */
     private static void addAggEdge(AggFromState st, SqlExpression dimKeyExp,
-            org.eclipse.daanse.rolap.common.aggmatcher.AggStar.Table.Column aggColumn, Predicate on) {
+            AggStar.Table.Column aggColumn, Predicate on) {
         String dimAlias = SqlExpressionResolver.getTableAlias(dimKeyExp);
         String aggAlias = SqlExpressionResolver.getTableAlias(aggColumn.getExpression());
         if (dimAlias != null && aggAlias != null
@@ -771,7 +781,7 @@ public final class MemberSqlMapper {
             if (resolvable != null && !st.fromItems.containsKey(resolvable)) {
                 return; // parent-walk guard past the added relation subset
             }
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+            RolapUtil.SQL_GEN_LOGGER.debug(
                 "agg-join-dropped: join condition has a computed <SQL> side with no resolvable table "
                     + "alias (dimAlias={}, aggAlias={}); emitted as a WHERE predicate (legacy SqlQuery "
                     + "behavior) instead of being dropped.",
@@ -788,7 +798,7 @@ public final class MemberSqlMapper {
      * {@code st.treeOns} so the caller can WHERE-fold the duplicates.
      */
     private static void foldAggFrom(AggFromState st, SelectStatementBuilder q, Level level) {
-        List<java.util.Map.Entry<String, FromClause>> items = new ArrayList<>(st.fromItems.entrySet());
+        List<Map.Entry<String, FromClause>> items = new ArrayList<>(st.fromItems.entrySet());
         // Base-FROM provenance (render-only): the dimension's level-table label when the base is a
         // dimension table, the agg table's name when the context put the agg fact first.
         FromClause base = items.get(0).getValue();
@@ -799,15 +809,15 @@ public final class MemberSqlMapper {
                         ? TupleSqlMapper.baseTableComment(level, baseAlias)
                         : "agg table " + baseAlias;
         FromClause acc = From.commentBase(base, baseComment);
-        Set<String> placed = new java.util.HashSet<>();
+        Set<String> placed = new HashSet<>();
         placed.add(baseAlias);
-        List<java.util.Map.Entry<String, FromClause>> pending =
+        List<Map.Entry<String, FromClause>> pending =
                 new ArrayList<>(items.subList(1, items.size()));
         boolean progress = true;
         while (progress && !pending.isEmpty()) {
             progress = false;
-            List<java.util.Map.Entry<String, FromClause>> stillPending = new ArrayList<>();
-            for (java.util.Map.Entry<String, FromClause> item : pending) {
+            List<Map.Entry<String, FromClause>> stillPending = new ArrayList<>();
+            for (Map.Entry<String, FromClause> item : pending) {
                 Predicate on = null;
                 for (AggFromState.Edge e : st.edges) {
                     if (e.a().equals(item.getKey()) && placed.contains(e.b())
@@ -818,8 +828,8 @@ public final class MemberSqlMapper {
                 }
                 if (on != null) {
                     acc = new FromClause.FromJoin(acc,
-                            org.eclipse.daanse.sql.statement.api.model.JoinKind.INNER, item.getValue(),
-                            on, java.util.Optional.empty());
+                            JoinKind.INNER, item.getValue(),
+                            on, Optional.empty());
                     placed.add(item.getKey());
                     st.treeOns.add(on);
                     progress = true;
@@ -851,7 +861,7 @@ public final class MemberSqlMapper {
             return joinTables.get(0).getStar().getFactTable();
         }
         // through the binding seam: the ROLAP tree's cube level and the bound tree's level both answer
-        RolapStar.Column starKey = org.eclipse.daanse.rolap.common.binding.Star.of(level).starKeyColumn();
+        RolapStar.Column starKey = Star.of(level).starKeyColumn();
         if (starKey != null) {
             return starKey.getTable().getStar().getFactTable();
         }
@@ -948,13 +958,13 @@ public final class MemberSqlMapper {
     // ---- helpers ---------------------------------------------------------------
 
     private static boolean isPlainColumn(SqlExpression e) {
-        return e instanceof org.eclipse.daanse.rolap.element.RolapColumn;
+        return e instanceof RolapColumn;
     }
 
     /** Two expressions reference the same plain column (same table alias, same column name). */
     private static boolean sameColumn(SqlExpression a, SqlExpression b) {
-        return a instanceof org.eclipse.daanse.rolap.element.RolapColumn rc
-                && b instanceof org.eclipse.daanse.rolap.element.RolapColumn rc1
+        return a instanceof RolapColumn rc
+                && b instanceof RolapColumn rc1
                 && SqlExpressionResolver.getTableAlias(a) != null
                 && SqlExpressionResolver.getTableAlias(a).equals(SqlExpressionResolver.getTableAlias(b))
                 && rc.getName().equals(rc1.getName());

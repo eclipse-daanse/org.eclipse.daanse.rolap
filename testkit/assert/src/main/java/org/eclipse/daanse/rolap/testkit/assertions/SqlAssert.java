@@ -18,6 +18,10 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -198,8 +202,8 @@ public final class SqlAssert {
                                                   int expectedRows) {
 
         java.sql.Connection jdbcConn = null;
-        java.sql.Statement stmt = null;
-        java.sql.ResultSet rs = null;
+        Statement stmt = null;
+        ResultSet rs = null;
 
         try {
             jdbcConn = RelationalContext.of(connection.getContext()).getDataSource().getConnection();
@@ -231,7 +235,7 @@ public final class SqlAssert {
             }
 
             assertEquals(expectedRows, rows, "row count");
-        } catch (java.sql.SQLException e) {
+        } catch (SQLException e) {
             throw new RuntimeException(
                 "ERROR in SQL - invalid for database: "
                     + ""
@@ -444,7 +448,7 @@ public final class SqlAssert {
 
         private final String trigger;
         private boolean foundMatch;
-        private final List<String> seen = new java.util.ArrayList<>();
+        private final List<String> seen = new ArrayList<>();
 
         TriggerHook(String trigger) {
             this.trigger = trigger.replaceAll("\r\n", "").replaceAll("\r", "").replaceAll("\n", "");

@@ -16,18 +16,18 @@ package org.eclipse.daanse.rolap.common.connection;
 import org.eclipse.daanse.olap.api.access.Role;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
 import org.eclipse.daanse.rolap.api.RolapContext;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 
 public class InternalRolapConnection extends AbstractRolapConnection {
 
     /** A connection with the catalog's default role, the role of a caller that names none. */
-    public InternalRolapConnection(RolapContext context, org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog, ConnectionProps connectionProps) {
+    public InternalRolapConnection(RolapContext context, SqlCatalog catalog, ConnectionProps connectionProps) {
         super(context, catalog, connectionProps);
         setRole(this.catalog.getDefaultRole());
     }
 
     /** A connection with the given role, such as the root role of the catalog's own connection. */
-    public InternalRolapConnection(RolapContext context, org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog,
+    public InternalRolapConnection(RolapContext context, SqlCatalog catalog,
             ConnectionProps connectionProps, Role role) {
         super(context, catalog, connectionProps);
         setRole(role);

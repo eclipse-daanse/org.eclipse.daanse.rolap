@@ -32,11 +32,14 @@ package org.eclipse.daanse.rolap.element;
 
 
 import org.eclipse.daanse.olap.cache.CachePolicy;
+import org.eclipse.daanse.olap.common.ParameterTypes;
+
 import java.text.MessageFormat;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -48,8 +51,11 @@ import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
-
+import org.eclipse.daanse.olap.access.RoleBinder;
 import org.eclipse.daanse.olap.access.RoleImpl;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.DataType;
@@ -61,10 +67,6 @@ import org.eclipse.daanse.olap.api.access.AccessDimension;
 import org.eclipse.daanse.olap.api.access.AccessHierarchy;
 import org.eclipse.daanse.olap.api.access.AccessMember;
 import org.eclipse.daanse.olap.api.access.Role;
-import org.eclipse.daanse.olap.api.access.RollupPolicy;
-import org.eclipse.daanse.olap.api.access.db.AccessDatabaseColumn;
-import org.eclipse.daanse.olap.api.access.db.AccessDatabaseSchema;
-import org.eclipse.daanse.olap.api.access.db.AccessDatabaseTable;
 import org.eclipse.daanse.olap.api.query.Segment;
 import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
@@ -72,10 +74,7 @@ import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
 import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.olap.api.element.Dimension;
-import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.MetaData;
 import org.eclipse.daanse.olap.api.element.NamedSet;
 import org.eclipse.daanse.olap.api.element.OlapElement;
@@ -87,14 +86,16 @@ import org.eclipse.daanse.olap.api.query.IdentifierSegment;
 import org.eclipse.daanse.olap.api.query.Quoting;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.query.component.Formula;
-import org.eclipse.daanse.olap.api.type.MemberType;
-import org.eclipse.daanse.olap.api.type.NumericType;
-import org.eclipse.daanse.olap.api.type.StringType;
-import org.eclipse.daanse.olap.api.type.Type;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
-import org.eclipse.daanse.olap.exceptions.RoleUnionGrantsException;
-import org.eclipse.daanse.olap.exceptions.UnknownRoleException;
+import org.eclipse.daanse.olap.knowledge.CatalogKnowledge;
+import org.eclipse.daanse.olap.metadata.model.ParameterDef;
+import org.eclipse.daanse.olap.metadata.model.RoleDef;
+import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.CubeFacts;
+import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.olap.metadata.relational.TableDef;
 import org.eclipse.daanse.olap.query.component.FormulaImpl;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.olap.util.ByteString;
@@ -103,19 +104,24 @@ import org.eclipse.daanse.rolap.common.aggmatcher.AggTableManager;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogKey;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogParameter;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogReader;
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.connection.InternalRolapConnection;
-import org.eclipse.daanse.rolap.common.member.CacheMemberReader;
 import org.eclipse.daanse.rolap.common.member.MemberReader;
-import org.eclipse.daanse.rolap.common.member.MemberSource;
 import org.eclipse.daanse.rolap.common.member.NoCacheMemberReader;
 import org.eclipse.daanse.rolap.common.member.CachingMemberReader;
 import org.eclipse.daanse.rolap.common.member.SqlMemberSource;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeRegistry;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStarRegistry;
+import org.eclipse.daanse.rolap.connector.mapping.MappingConnector;
+import org.eclipse.daanse.rolap.connector.mapping.MappingKnowledge;
+import org.eclipse.daanse.rolap.connector.mapping.RelationalHalf;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Namespaces;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.ColumnSets;
-import org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -123,6 +129,9 @@ import org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole;
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.olap.element.db.DatabaseColumnImpl;
 import org.eclipse.daanse.olap.element.db.DatabaseSchemaImpl;
@@ -138,7 +147,7 @@ import org.eclipse.emf.ecore.resource.Resource;
  * @author jhyde
  * @since 26 July, 2001
  */
-public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.catalog.SqlCatalog {
+public class RolapCatalog implements Catalog, SqlCatalog {
 	public static final Logger LOGGER = LoggerFactory.getLogger(RolapCatalog.class);
 
 	private String name;
@@ -150,8 +159,8 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	 */
 	private Connection internalConnection;
 
-	private final java.util.concurrent.atomic.AtomicBoolean finalCleanUpDone =
-			new java.util.concurrent.atomic.AtomicBoolean();
+	private final AtomicBoolean finalCleanUpDone =
+			new AtomicBoolean();
 
 	private RolapStarRegistry rolapStarRegistry;
 
@@ -165,11 +174,11 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	 */
 	private final Map<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube, RolapCube> mapMappingToRolapCube = new LinkedHashMap<>();
 
-	private final Map<org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema, DatabaseSchemaImpl> mapMappingToRolapDatabaseSchema = new HashMap<>();
+	private final Map<Schema, DatabaseSchemaImpl> mapMappingToRolapDatabaseSchema = new HashMap<>();
 
-	private final Map<org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet, DatabaseTableImpl> mapMappingToRolapDatabaseTable = new HashMap<>();
+	private final Map<NamedColumnSet, DatabaseTableImpl> mapMappingToRolapDatabaseTable = new HashMap<>();
 
-	private final Map<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column, DatabaseColumnImpl> mapMappingToRolapDatabaseColumn = new HashMap<>();
+	private final Map<Column, DatabaseColumnImpl> mapMappingToRolapDatabaseColumn = new HashMap<>();
 
 	/**
 	 * Maps {@link String shared hierarchy name} to {@link MemberReader}. Shared
@@ -213,7 +222,7 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	/**
 	 * Maps {@link AccessRoleMapping} to {@link Role roles }.
 	 */
-	private final Map<org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole, Role> mapNameToRole = new HashMap<>();
+	private final Map<AccessRole, Role> mapNameToRole = new HashMap<>();
 
 	/**
 	 * Maps {@link String names of sets} to {@link NamedSet named sets}.
@@ -469,26 +478,26 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	}
 
 	/** What the catalog's model writes about it, read from the mapping when first asked for. */
-	private volatile org.eclipse.daanse.olap.knowledge.CatalogKnowledge knowledge;
+	private volatile CatalogKnowledge knowledge;
 
 	/** The knowledge as each role sees it, worked out once per role and kept with this catalog. */
-	private final Map<Role, org.eclipse.daanse.olap.knowledge.CatalogKnowledge> knowledgeSeen =
-			Collections.synchronizedMap(new java.util.WeakHashMap<>());
+	private final Map<Role, CatalogKnowledge> knowledgeSeen =
+			Collections.synchronizedMap(new WeakHashMap<>());
 
 	@Override
-	public org.eclipse.daanse.olap.knowledge.CatalogKnowledge getKnowledge() {
-		org.eclipse.daanse.olap.knowledge.CatalogKnowledge read = knowledge;
+	public CatalogKnowledge getKnowledge() {
+		CatalogKnowledge read = knowledge;
 		if (read == null) {
-			read = mappingCatalog == null ? org.eclipse.daanse.olap.knowledge.CatalogKnowledge.EMPTY
-					: org.eclipse.daanse.rolap.connector.mapping.MappingKnowledge.of(mappingCatalog);
+			read = mappingCatalog == null ? CatalogKnowledge.EMPTY
+					: MappingKnowledge.of(mappingCatalog);
 			knowledge = read;
 		}
 		return read;
 	}
 
 	/** The knowledge as a reader of {@code role} sees it, {@code sees} telling which elements it sees. */
-	public org.eclipse.daanse.olap.knowledge.CatalogKnowledge knowledgeSeenBy(Role role,
-			java.util.function.Predicate<org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target> sees) {
+	public CatalogKnowledge knowledgeSeenBy(Role role,
+			Predicate<CatalogKnowledge.Target> sees) {
 		if (role == null) {
 			return getKnowledge().seenBy(sees);
 		}
@@ -518,33 +527,33 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 		Set<String> parameterNames = new HashSet<>();
 		// from the description the connector makes, typed by the rule every art shares (common ParameterTypes):
 		// an integer, a truth value or a time is a value as in Mondrian, not a member parameter
-		for (org.eclipse.daanse.olap.metadata.model.ParameterDef parameter
-				: org.eclipse.daanse.rolap.connector.mapping.MappingConnector.parameters(mappingCatalog2)) {
+		for (ParameterDef parameter
+				: MappingConnector.parameters(mappingCatalog2)) {
 			String name = parameter.name();
 			if (!parameterNames.add(name)) {
 				throw new OlapRuntimeException(MessageFormat.format(duplicateSchemaParameter, name));
 			}
 			new RolapCatalogParameter(this, name, parameter.defaultValue(),
 					parameter.info().description() == null ? null : parameter.info().description().text(),
-					org.eclipse.daanse.olap.common.ParameterTypes.of(parameter.kind()), parameter.modifiable());
+					ParameterTypes.of(parameter.kind()), parameter.modifiable());
 		}
 
 		// Create cubes. Physical cubes first: virtual cubes resolve their
 		// base cubes by name during construction, and the exposure
 		// (owned + imported) is a set without a reliable declaration order.
-		java.util.List<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> cubeMappings =
-				new java.util.ArrayList<>(Packages.available(mappingCatalog2, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class));
-		cubeMappings.sort(java.util.Comparator.comparing(
-				c -> c instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube ? 1 : 0));
+		List<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> cubeMappings =
+				new ArrayList<>(Packages.available(mappingCatalog2, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class));
+		cubeMappings.sort(Comparator.comparing(
+				c -> c instanceof VirtualCube ? 1 : 0));
 		for (org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cubeMapping : cubeMappings) {
 //            if (cubeMapping.isEnabled()) {
 			RolapCube cube = null;
-			if (cubeMapping instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube physicalCubeMapping) {
+			if (cubeMapping instanceof PhysicalCube physicalCubeMapping) {
 				cube = new RolapPhysicalCube(this, mappingCatalog2, physicalCubeMapping, context);
 				// addCube(cubeMapping, cube);
 
 			}
-			if (cubeMapping instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube virtualCubeMapping) {
+			if (cubeMapping instanceof VirtualCube virtualCubeMapping) {
 				cube = new RolapVirtualCube(this, mappingCatalog2, virtualCubeMapping, context);
 				// addCube(cubeMapping, cube);
 			}
@@ -566,24 +575,24 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 			mapNameToSet.put(namedSetsMapping.getName(), createNamedSet(namedSetsMapping));
 		}
 
-	    for (org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema dbSchemaMapping : Packages.available(mappingCatalog2, Schema.class)) {
+	    for (Schema dbSchemaMapping : Packages.available(mappingCatalog2, Schema.class)) {
 	        DatabaseSchemaImpl rolapDbSchema = new DatabaseSchemaImpl();
 	        List<DatabaseTable> rolapDbTables = new ArrayList<>();
 	        rolapDbSchema.setName(dbSchemaMapping.getName());
 
-	        for (org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table : (Iterable<org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet>) Namespaces
-	                .ownedElementStream(dbSchemaMapping, org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class)::iterator) {
+	        for (NamedColumnSet table : (Iterable<NamedColumnSet>) Namespaces
+	                .ownedElementStream(dbSchemaMapping, NamedColumnSet.class)::iterator) {
 	            DatabaseTableImpl rolapDbTable = new DatabaseTableImpl();
 	            List<DatabaseColumn> rolapDbColumns = new ArrayList<>();
 	            rolapDbTable.setName(table.getName());
 
-	            for (org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column : ColumnSets.columns(table)) {
+	            for (Column column : ColumnSets.columns(table)) {
 	                DatabaseColumnImpl rolapDbColumn = new DatabaseColumnImpl();
 	                rolapDbColumn.setName(column.getName());
 	                rolapDbColumn.setType(column.getType() != null ? DataTypeJdbc.fromValue(column.getType().getName()) : null);
-	                org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType _st = column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType _s ? _s : null;
+	                SQLSimpleType _st = column.getType() instanceof SQLSimpleType _s ? _s : null;
 	                rolapDbColumn.setColumnSize(_st != null ? (int) _st.getCharacterMaximumLength() : null);
-	                rolapDbColumn.setNullable(column.getIsNullable() != null ? (Boolean)(column.getIsNullable().getValue() == 1) : null);
+	                rolapDbColumn.setNullable(column.getIsNullable() != null ? (column.getIsNullable().getValue() == 1) : null);
 	                rolapDbColumn.setDecimalDigits(_st != null ? (int) _st.getNumericScale() : null);
 	                rolapDbColumns.add(rolapDbColumn);
 	                mapMappingToRolapDatabaseColumn.put(column, rolapDbColumn);
@@ -599,10 +608,10 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 
 		// Create roles: the mapping connector translates them into the description, and the binder every art
 		// shares binds them to this catalog -- the same rules as the programmatic provider.
-		java.util.List<AccessRole> roleMappings = java.util.List.copyOf(Packages.available(mappingCatalog2, AccessRole.class));
-		java.util.List<org.eclipse.daanse.olap.metadata.model.RoleDef> roleDefs =
-				org.eclipse.daanse.rolap.connector.mapping.MappingConnector.roles(mappingCatalog2);
-		org.eclipse.daanse.olap.access.RoleBinder roleBinder = new org.eclipse.daanse.olap.access.RoleBinder(this,
+		List<AccessRole> roleMappings = List.copyOf(Packages.available(mappingCatalog2, AccessRole.class));
+		List<RoleDef> roleDefs =
+				MappingConnector.roles(mappingCatalog2);
+		RoleBinder roleBinder = new RoleBinder(this,
 				context.getConfig().ignoreInvalidMembers());
 		for (int i = 0; i < roleMappings.size(); i++) {
 			mapNameToRole.put(roleMappings.get(i), roleBinder.bind(roleDefs.get(i)));
@@ -743,12 +752,12 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	 * 'cubeName' or return null if no calculatedMember or xmlCube by those name
 	 * exists.
 	 */
-	public org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember lookupMappingCalculatedMember(final String calcMemberName, final String cubeName) {
+	public CalculatedMember lookupMappingCalculatedMember(final String calcMemberName, final String cubeName) {
 		for (final org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cube : Packages.available(mappingCatalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class)) {
 			if (!Util.equalName(cube.getName(), cubeName)) {
 				continue;
 			}
-			for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember mappingCalcMember : cube.getCalculatedMembers()) {
+			for (CalculatedMember mappingCalcMember : cube.getCalculatedMembers()) {
 				// FIXME: Since fully-qualified names are not unique, we
 				// should compare unique names. Also, the logic assumes that
 				// CalculatedMember.dimension is not quoted (e.g. "Time")
@@ -764,7 +773,7 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 		return null;
 	}
 
-	public static String calcMemberFqName(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember mappingCalcMember) {
+	public static String calcMemberFqName(CalculatedMember mappingCalcMember) {
 		if (mappingCalcMember.getHierarchy() != null) {
 			return Util.makeFqName(mappingCalcMember.getHierarchy().getName(), mappingCalcMember.getName());
 		}
@@ -822,7 +831,7 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 		return null;
 	}
 
-	public Role lookupRole(final org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole accessRoleMapping) {
+	public Role lookupRole(final AccessRole accessRoleMapping) {
 		return mapNameToRole.get(accessRoleMapping);
 	}
 
@@ -844,7 +853,7 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	}
 
 	public Set<String> roleNames() {
-		return mapNameToRole.keySet().stream().map(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole::getName).collect(Collectors.toSet());
+		return mapNameToRole.keySet().stream().map(AccessRole::getName).collect(Collectors.toSet());
 	}
 
 	@Override
@@ -883,7 +892,7 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 		}
 		for (RolapHierarchy underlying : underlyingHierarchies) {
 			boolean anyCubeCaches = getCubeList().stream().anyMatch(
-					cube -> org.eclipse.daanse.olap.cache.CachePolicy
+					cube -> CachePolicy
 							.membersFor(underlying.getMetaData(), cube.getCachePolicy())
 							&& cube.usesSharedHierarchy(underlying));
 			if (!anyCubeCaches && underlying.getMemberReader() instanceof CachingMemberReader caching) {
@@ -985,12 +994,12 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	 * the SQL side builds its FROM from it ({@code DescribedRelations}). Guarded by itself: its identity maps
 	 * are filled by concurrent queries.
 	 */
-	private final org.eclipse.daanse.rolap.connector.mapping.RelationalHalf relational =
-			new org.eclipse.daanse.rolap.connector.mapping.RelationalHalf();
+	private final RelationalHalf relational =
+			new RelationalHalf();
 
 	/** The description of a mapping table or view: the one the described relations name (identity). */
-	public org.eclipse.daanse.olap.metadata.relational.TableDef describeTable(
-			org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table) {
+	public TableDef describeTable(
+			NamedColumnSet table) {
 		synchronized (relational) {
 			return relational.table(table);
 		}
@@ -1000,8 +1009,8 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	 * The facts of a mapping cube as described: its source, aggregation tables, excludes and writeback table (the
 	 * rules the aggregate matcher reads, ExplicitRules.Group).
 	 */
-	public org.eclipse.daanse.olap.metadata.relational.CubeFacts describeFacts(
-			org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube) {
+	public CubeFacts describeFacts(
+			PhysicalCube cube) {
 		synchronized (relational) {
 			return relational.facts(cube, RolapDimension::getDimensionName);
 		}
@@ -1012,23 +1021,23 @@ public class RolapCatalog implements Catalog, org.eclipse.daanse.rolap.common.ca
 	 * identities the described relations of this catalog share.
 	 */
 	@Override
-	public java.util.List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef> describedSchemas() {
+	public List<DatabaseSchemaDef> describedSchemas() {
 		synchronized (relational) {
-			return Packages.available(mappingCatalog, org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema.class)
+			return Packages.available(mappingCatalog, Schema.class)
 					.stream().map(relational::schema).toList();
 		}
 	}
 
 	/** The description of a mapping column (identity). */
-	public org.eclipse.daanse.olap.metadata.relational.ColumnDef describeColumn(
-			org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
+	public ColumnDef describeColumn(
+			Column column) {
 		synchronized (relational) {
 			return relational.column(column);
 		}
 	}
 
 	/** The description of a mapping relation, as the SQL side reads it; {@code null} for none. */
-	public org.eclipse.daanse.olap.metadata.relational.RelationalSource describe(
+	public RelationalSource describe(
 			org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
 		if (relation == null) {
 			return null;

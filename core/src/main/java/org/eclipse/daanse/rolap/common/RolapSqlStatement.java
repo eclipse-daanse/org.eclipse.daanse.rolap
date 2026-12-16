@@ -15,7 +15,9 @@ package org.eclipse.daanse.rolap.common;
 
 import java.util.List;
 
-public class RolapSqlStatement implements org.eclipse.daanse.olap.api.SqlStatement {
+import org.eclipse.daanse.olap.api.SqlStatement;
+
+public class RolapSqlStatement implements SqlStatement {
 
     private List<String> dialects;
     private String sql;

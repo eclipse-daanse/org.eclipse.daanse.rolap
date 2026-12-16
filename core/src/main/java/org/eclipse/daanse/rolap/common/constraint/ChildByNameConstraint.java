@@ -27,14 +27,18 @@
 package org.eclipse.daanse.rolap.common.constraint;
 
 import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
+import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.eclipse.daanse.olap.api.query.NameSegment;
-import org.eclipse.daanse.rolap.element.RolapLevel;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 
 /**
  * Constraint which optimizes the search for a child by name. This is used
@@ -108,38 +112,38 @@ public class ChildByNameConstraint extends DefaultMemberChildrenConstraint {
      * inherited contribution carries a fact join.
      */
     @Override
-    public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
+    public ContributionResult toContribution(
         Cube baseCube,
-        org.eclipse.daanse.rolap.common.aggmatcher.AggStar aggStar,
+        AggStar aggStar,
         Member parent)
     {
-        org.eclipse.daanse.rolap.common.sql.ContributionResult base =
+        ContributionResult base =
             super.toContribution(baseCube, aggStar, parent);
         if (!base.isSupported() || !base.contribution().joinTables().isEmpty()) {
-            return org.eclipse.daanse.rolap.common.sql.ContributionResult.unsupported(
+            return ContributionResult.unsupported(
                 "child-by-name parent restriction outside the builder's scope");
         }
         // The level whose members are being read (the level the name filter applies to).
         if (parent == null || !(parent.getLevel().getChildLevel() instanceof Level childLevel)) {
-            return org.eclipse.daanse.rolap.common.sql.ContributionResult.unsupported(
+            return ContributionResult.unsupported(
                 "child-by-name without a resolvable child level");
         }
-        java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> namePred =
+        Optional<Predicate> namePred =
             LevelConstraintGenerator.constrainLevelPredicate(
                 childLevel, baseCube, aggStar, childNames.toArray(String[]::new), true);
         if (namePred.isEmpty()) {
-            return org.eclipse.daanse.rolap.common.sql.ContributionResult.unsupported(
+            return ContributionResult.unsupported(
                 "child-by-name filter column not expressible as a node");
         }
         // Parent key (a parenthesized group, when present) AND the name filter, as the WHERE.
-        org.eclipse.daanse.sql.statement.api.expression.Predicate where =
+        Predicate where =
             base.contribution().where().isPresent()
-            ? org.eclipse.daanse.sql.statement.api.Predicates.and(
-                java.util.List.of(base.contribution().where().get(), namePred.get()))
+            ? Predicates.and(
+                List.of(base.contribution().where().get(), namePred.get()))
             : namePred.get();
-        return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(
-            new org.eclipse.daanse.rolap.common.sql.ConstraintContribution(
-                java.util.Optional.of(where), java.util.List.of()));
+        return ContributionResult.of(
+            new ConstraintContribution(
+                Optional.of(where), List.of()));
     }
 
 }

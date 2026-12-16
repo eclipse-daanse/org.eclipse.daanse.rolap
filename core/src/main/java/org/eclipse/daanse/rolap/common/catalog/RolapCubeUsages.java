@@ -29,6 +29,8 @@ package org.eclipse.daanse.rolap.common.catalog;
 
 import java.util.List;
 
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeConnector;
+
 /**
  * Provides the base cubes that a virtual cube uses and
  * specifies if unrelated dimensions to measures from these cubes should be
@@ -38,9 +40,9 @@ import java.util.List;
  * @since Nov 22 2007
  */
 public class RolapCubeUsages {
-    private List<? extends org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeConnector> cubeUsages;
+    private List<? extends CubeConnector> cubeUsages;
 
-    public RolapCubeUsages(List<? extends org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeConnector> cubeUsage) {
+    public RolapCubeUsages(List<? extends CubeConnector> cubeUsage) {
         this.cubeUsages = cubeUsage;
     }
 
@@ -48,7 +50,7 @@ public class RolapCubeUsages {
         if (cubeUsages == null) {
             return false;
         }
-        for (org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeConnector usage : cubeUsages) {
+        for (CubeConnector usage : cubeUsages) {
             if (usage.getCube().getName().equals(baseCubeName)
                 && Boolean.TRUE.equals(usage.isIgnoreUnrelatedDimensions()))
             {

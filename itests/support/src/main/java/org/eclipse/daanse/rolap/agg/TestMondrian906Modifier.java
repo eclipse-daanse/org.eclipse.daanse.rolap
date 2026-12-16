@@ -39,9 +39,10 @@ import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.RollupPolicy;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Member;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+
 /**
  * EMF version of TestMondrian906Modifier from AggregationOnDistinctCountMeasuresTest.
  * Creates two virtual cubes "Warehouse and Sales2" and "Warehouse and Sales3" with access roles.
@@ -127,7 +128,7 @@ public class TestMondrian906Modifier implements CatalogMappingSupplier {
         // Create Virtual Cube 1: "Warehouse and Sales2"
         VIRTUAL_CUBE_WAREHOUSE_AND_SALES2 = CubeFactory.eINSTANCE.createVirtualCube();
         VIRTUAL_CUBE_WAREHOUSE_AND_SALES2.setName("Warehouse and Sales2");
-        VIRTUAL_CUBE_WAREHOUSE_AND_SALES2.setDefaultMeasure((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike) copier.get(CatalogSupplier.MEASURE_STORE_SALES));
+        VIRTUAL_CUBE_WAREHOUSE_AND_SALES2.setDefaultMeasure((MemberLike) copier.get(CatalogSupplier.MEASURE_STORE_SALES));
         VIRTUAL_CUBE_WAREHOUSE_AND_SALES2.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_GENDER));
         VIRTUAL_CUBE_WAREHOUSE_AND_SALES2.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_STORE));
         VIRTUAL_CUBE_WAREHOUSE_AND_SALES2.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_PRODUCT));

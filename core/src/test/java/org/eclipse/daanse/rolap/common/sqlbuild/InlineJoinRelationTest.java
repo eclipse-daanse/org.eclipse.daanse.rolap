@@ -20,16 +20,24 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Set;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
+import org.eclipse.daanse.rolap.element.RolapProperty;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
+import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.statement.api.model.FromClause;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Verifies the inline-join member-children shape — a level whose hierarchy relation is a JOIN
@@ -46,7 +54,7 @@ class InlineJoinRelationTest {
 
     /** A real (EMF) inline-table source — the {@code nation} leaf of the snowflake. */
     private static InlineTableSource inlineSource(String alias) {
-        org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable table =
+        InlineTable table =
                 RelationalFactory.eINSTANCE.createInlineTable();
         table.setName(alias);
         InlineTableSource source = SourceFactory.eINSTANCE.createInlineTableSource();
@@ -58,8 +66,8 @@ class InlineJoinRelationTest {
     private static TableSource tableSource(String name) {
         TableSource source = mock(TableSource.class);
         when(source.getAlias()).thenReturn(name);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn(name);
         when(source.getTable()).thenReturn(ncs);
         return source;
@@ -67,18 +75,18 @@ class InlineJoinRelationTest {
 
     /** {@code left join right on left.leftKey = right.rightKey} over arbitrary leaf sources. */
     private static JoinSource joinSource(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource leftSource,
+            RelationalSource leftSource,
             String leftKeyName,
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource rightSource,
+            RelationalSource rightSource,
             String rightKeyName) {
         JoinSource joinSource = mock(JoinSource.class);
         JoinedQueryElement left = mock(JoinedQueryElement.class);
         JoinedQueryElement right = mock(JoinedQueryElement.class);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column leftKey =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class);
+        Column leftKey =
+                mock(Column.class);
         when(leftKey.getName()).thenReturn(leftKeyName);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column rightKey =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class);
+        Column rightKey =
+                mock(Column.class);
         when(rightKey.getName()).thenReturn(rightKeyName);
         when(left.getSource()).thenReturn(leftSource);
         when(left.getKey()).thenReturn(leftKey);
@@ -98,8 +106,8 @@ class InlineJoinRelationTest {
     private static RolapLevel level(JoinSource relation, boolean parentChild) {
         RolapLevel level = mock(RolapLevel.class);
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
-        org.mockito.Mockito.doReturn(hierarchy).when(level).getHierarchy();
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        Mockito.doReturn(hierarchy).when(level).getHierarchy();
         when(level.isParentChild()).thenReturn(parentChild);
         return level;
     }
@@ -148,12 +156,12 @@ class InlineJoinRelationTest {
         // A lone inline relation is the exotic single-relation shape, not this one.
         RolapLevel loneInline = mock(RolapLevel.class);
         RolapHierarchy h = mock(RolapHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(inlineSource("nation")); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
-        org.mockito.Mockito.doReturn(h).when(loneInline).getHierarchy();
+        { var described = DescribedForTests.of(inlineSource("nation")); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+        Mockito.doReturn(h).when(loneInline).getHierarchy();
         assertThat(MemberSqlMapper.supportsInlineJoinRelation(loneInline)).isFalse();
         // A join containing a VIEW leaf stays declined.
-        org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource view =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource.class);
+        SqlSelectSource view =
+                mock(SqlSelectSource.class);
         when(view.getAlias()).thenReturn("v");
         assertThat(MemberSqlMapper.supportsInlineJoinRelation(
                 level(joinSource(tableSource("store"), "k", view, "k"), false))).isFalse();
@@ -164,13 +172,13 @@ class InlineJoinRelationTest {
     void existingGatesStillDeclineInlineJoin() {
         RolapLevel level = level(storeJoinInlineNation(), false);
         when(level.getKeyExp()).thenReturn(
-                new org.eclipse.daanse.rolap.element.RolapColumn("nation", "nation_name"));
+                new RolapColumn("nation", "nation_name"));
         when(level.keyExp()).thenReturn(
-                new org.eclipse.daanse.rolap.element.RolapColumn("nation", "nation_name"));
+                new RolapColumn("nation", "nation_name"));
         when(level.getOrdinalExps()).thenReturn(List.of());
         when(level.ordinalExps()).thenReturn(List.of());
-        when(level.getProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
-        when(level.starProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
+        when(level.getProperties()).thenReturn(new RolapProperty[0]);
+        when(level.starProperties()).thenReturn(new RolapProperty[0]);
 
         assertThat(MemberSqlMapper.supports(level)).isFalse();
         assertThat(MemberSqlMapper.supportsComputed(level)).isFalse();

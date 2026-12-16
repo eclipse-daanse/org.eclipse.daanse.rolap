@@ -70,6 +70,7 @@ import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentWithData;
 import org.eclipse.daanse.rolap.common.result.BatchLoader;
 import org.eclipse.daanse.rolap.common.result.BatchingCellReader;
+import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
@@ -78,6 +79,7 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTe
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
@@ -103,6 +105,7 @@ import org.junit.jupiter.api.Test;
 
 import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlPattern;
+
 /**
  * Test for <code>BatchingCellReader</code>.
  *
@@ -138,7 +141,7 @@ class BatchingCellReaderTest extends BatchTestCase {
     private void prepareContext(Context<?> context) {
         connection = context.getConnectionWithDefaultRole();
         connection.getCacheControl(null).flushSchemaCache();
-        final Statement statement = ((Connection) connection).getInternalStatement();
+        final Statement statement = connection.getInternalStatement();
         e = new ExecutionImpl(statement, Optional.empty());
         AbstractBasicContext<?> abc = (AbstractBasicContext) e.getDaanseStatement().getDaanseConnection().getContext();
         aggMgr = (AggregationManager) abc.getAggregationManager();
@@ -154,7 +157,7 @@ class BatchingCellReaderTest extends BatchTestCase {
             dialect = dialectWithGroupingSets(dialect, useGroupingSets);
         }
         return new BatchLoader(ExecutionContext.current(), aggMgr.getSegmentCacheManager(),
-            org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of(dialect), cube);
+            SqlQueryCapabilities.of(dialect), cube);
     }
 
     private Dialect dialectWithGroupingSets(final Dialect dialect, final boolean supportsGroupingSets) {
@@ -1281,7 +1284,7 @@ class BatchingCellReaderTest extends BatchTestCase {
                 measure1.setDistinct(true);
                 measure1.setFormatString("#,##0");
 
-                ExpressionColumn sqlCol1 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
+                ExpressionColumn sqlCol1 = RelationalFactory.eINSTANCE.createExpressionColumn();
                 addQuotedVariants(sqlCol1, warehouseClassSubselect("Large Owned", '"'),
                         warehouseClassSubselect("Large Owned", '`'));
                 measure1.setColumn(sqlCol1);
@@ -1292,7 +1295,7 @@ class BatchingCellReaderTest extends BatchTestCase {
                 measure2.setDistinct(true);
                 measure2.setFormatString("#,##0");
 
-                ExpressionColumn sqlCol2 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
+                ExpressionColumn sqlCol2 = RelationalFactory.eINSTANCE.createExpressionColumn();
                 addQuotedVariants(sqlCol2, warehouseClassSubselect("Large Independent", '"'),
                         warehouseClassSubselect("Large Independent", '`'));
                 measure2.setColumn(sqlCol2);
@@ -1303,7 +1306,7 @@ class BatchingCellReaderTest extends BatchTestCase {
                 measure3.setDistinct(false);
                 measure3.setFormatString("#,##0");
 
-                ExpressionColumn sqlCol3 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
+                ExpressionColumn sqlCol3 = RelationalFactory.eINSTANCE.createExpressionColumn();
                 addQuotedVariants(sqlCol3, warehouseClassSubselect("Large Independent", '"'),
                         warehouseClassSubselect("Large Independent", '`'));
                 measure3.setColumn(sqlCol3);
@@ -1314,7 +1317,7 @@ class BatchingCellReaderTest extends BatchTestCase {
                 measure4.setDistinct(true);
                 measure4.setFormatString("#,##0");
 
-                ExpressionColumn sqlCol4 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
+                ExpressionColumn sqlCol4 = RelationalFactory.eINSTANCE.createExpressionColumn();
                 addQuotedVariants(sqlCol4, storeIdPlusWarehouseId('"'), storeIdPlusWarehouseId('`'));
                 measure4.setColumn(sqlCol4);
 
@@ -1324,7 +1327,7 @@ class BatchingCellReaderTest extends BatchTestCase {
                 measure5.setDistinct(false);
                 measure5.setFormatString("#,##0");
 
-                ExpressionColumn sqlCol5 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
+                ExpressionColumn sqlCol5 = RelationalFactory.eINSTANCE.createExpressionColumn();
                 addQuotedVariants(sqlCol5, storeIdPlusWarehouseId('"'), storeIdPlusWarehouseId('`'));
                 measure5.setColumn(sqlCol5);
 

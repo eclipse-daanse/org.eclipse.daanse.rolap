@@ -15,6 +15,7 @@ package org.eclipse.daanse.rolap.aggmatcher;
 import java.util.List;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude;
@@ -36,7 +37,7 @@ public class AggMeasureFactCountTestModifiers {
     }
 
     private static Column notExistColumn() {
-        Column notExist = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column notExist = RelationalFactory.eINSTANCE.createColumn();
         notExist.setName("not_exist");
         notExist.setType(SQLSimpleTypes.Sql99.integerType());
         return notExist;

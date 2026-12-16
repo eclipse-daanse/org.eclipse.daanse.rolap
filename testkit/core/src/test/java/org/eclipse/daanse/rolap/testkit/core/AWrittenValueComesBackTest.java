@@ -21,7 +21,6 @@ import java.util.Map;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
@@ -48,7 +47,7 @@ class AWrittenValueComesBackTest {
         TableDatabaseSupplier database = new TableDatabaseSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), database.schema());
         TestContext context = new TestContext(db.dataSource(), db.dialect(), new CatalogSupplier());
-        connection = ((Context<?>) context).getConnectionWithDefaultRole();
+        connection = context.getConnectionWithDefaultRole();
         cube = connection.getCatalog().lookupCube("C").orElseThrow();
     }
 

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapProperty;
@@ -171,8 +172,8 @@ public final class AggJoinPlanner {
      * {@link DescribedRelations#from}.
      */
     public static FromClause aggTableFrom(AggStar.Table table) {
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation = table.getDescribedRelation();
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table ts) {
+        RelationalSource relation = table.getDescribedRelation();
+        if (relation instanceof RelationalSource.Table ts) {
             return From.table(From.tableRef(DescribedRelations.schemaOf(ts), ts.table().name()),
                     TableAlias.of(table.getName()), DescribedRelations.tableFilter(ts), Map.of());
         }

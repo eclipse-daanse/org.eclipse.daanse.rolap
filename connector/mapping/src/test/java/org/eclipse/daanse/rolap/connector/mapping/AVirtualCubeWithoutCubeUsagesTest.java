@@ -35,6 +35,10 @@ import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MeasureFactory;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.HierarchyFactory;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
+
 import org.junit.jupiter.api.Test;
 
 /**
@@ -68,16 +72,16 @@ class AVirtualCubeWithoutCubeUsagesTest {
         TableSource source = SourceFactory.eINSTANCE.createTableSource();
         source.setTable(fact);
 
-        var level = org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory.eINSTANCE
+        var level = LevelFactory.eINSTANCE
                 .createLevel();
         level.setName("Type");
         level.setColumn(key);
-        var hierarchy = org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.HierarchyFactory.eINSTANCE
+        var hierarchy = HierarchyFactory.eINSTANCE
                 .createExplicitHierarchy();
         hierarchy.setHasAll(true);
         hierarchy.setSource(source);
         hierarchy.getLevels().add(level);
-        var dimension = org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory.eINSTANCE
+        var dimension = DimensionFactory.eINSTANCE
                 .createStandardDimension();
         dimension.setName("Type");
         dimension.getHierarchies().add(hierarchy);
@@ -92,7 +96,7 @@ class AVirtualCubeWithoutCubeUsagesTest {
         sales.setName("Sales");
         sales.setSource(source);
         sales.getMeasureGroups().add(group);
-        var salesType = org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory.eINSTANCE
+        var salesType = DimensionFactory.eINSTANCE
                 .createDimensionConnector();
         salesType.setDimension(dimension);
         salesType.setForeignKey(key);
@@ -100,7 +104,7 @@ class AVirtualCubeWithoutCubeUsagesTest {
 
         VirtualCube shop = CubeFactory.eINSTANCE.createVirtualCube();
         shop.setName("Shop");
-        var shopType = org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory.eINSTANCE
+        var shopType = DimensionFactory.eINSTANCE
                 .createDimensionConnector();
         shopType.setDimension(dimension);
         shopType.setPhysicalCube(sales);

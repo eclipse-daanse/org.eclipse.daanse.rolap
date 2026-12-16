@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
@@ -78,7 +79,7 @@ class MemberConstraintCompoundNullParentNodeFormTest {
         RolapCubeLevel l = mock(RolapCubeLevel.class);
         when(l.isUnique()).thenReturn(false);
         when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
-        when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starKeyColumn);
+        when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
         when(l.getDatatype()).thenReturn(Datatype.VARCHAR);
         when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         return l;
@@ -100,7 +101,7 @@ class MemberConstraintCompoundNullParentNodeFormTest {
 
     /** Renders under a dialect that supports multi-value IN; dialects without it degrade the same
      *  InTuple node to an OR-of-ANDs at render. */
-    private static String render(org.eclipse.daanse.sql.statement.api.expression.Predicate p) {
+    private static String render(Predicate p) {
         return SqlRender.renderPredicate(p, new AnsiDialect() {
             @Override
             public boolean supportsMultiValueInExpr() {

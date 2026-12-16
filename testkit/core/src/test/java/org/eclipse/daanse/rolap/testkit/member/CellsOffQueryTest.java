@@ -19,7 +19,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
@@ -40,7 +39,7 @@ class CellsOffQueryTest {
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
         SharedOrdinalCatalogSupplier.insertRows(db.dataSource());
         TestContext ctx = new TestContext(db.dataSource(), db.dialect(), supplier);
-        Connection connection = ((Context<?>) ctx).getConnectionWithDefaultRole();
+        Connection connection = ctx.getConnectionWithDefaultRole();
 
         String mdx = """
                 SELECT {[Measures].[Val]} ON COLUMNS

@@ -17,10 +17,12 @@ package org.eclipse.daanse.rolap.aggmatcher;
 import java.util.List;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
+import org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude;
@@ -28,6 +30,7 @@ import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTa
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeFactory;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
@@ -44,6 +47,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
+
 public class AggMeasureFactCountTestModifierEmf implements CatalogMappingSupplier {
 
     public final Catalog catalog;
@@ -52,74 +56,74 @@ public class AggMeasureFactCountTestModifierEmf implements CatalogMappingSupplie
     // queries in this test never reference Store members, so only the
     // columns/levels needed to keep the cube's mapping structurally valid
     // are declared (no member properties).
-    public Column storeIdStore = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeCountryStore = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeStateStore = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeCityStore = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeNameStore = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Table storeTable = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    public Column storeIdStore = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeCountryStore = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeStateStore = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeCityStore = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeNameStore = RelationalFactory.eINSTANCE.createColumn();
+    public Table storeTable = RelationalFactory.eINSTANCE.createTable();
 
     // Time CSV table columns
-    public Column timeIdColumnInTimeCsv = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column theYearColumnInTimeCsv = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column monthOfYearColumnInTimeCsv = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column quarterColumnInTimeCsv = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column dayOfMonthColumnTimeCsv = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column weekOfYearColumnInTimeCsv = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Table timeCsvTable = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    public Column timeIdColumnInTimeCsv = RelationalFactory.eINSTANCE.createColumn();
+    public Column theYearColumnInTimeCsv = RelationalFactory.eINSTANCE.createColumn();
+    public Column monthOfYearColumnInTimeCsv = RelationalFactory.eINSTANCE.createColumn();
+    public Column quarterColumnInTimeCsv = RelationalFactory.eINSTANCE.createColumn();
+    public Column dayOfMonthColumnTimeCsv = RelationalFactory.eINSTANCE.createColumn();
+    public Column weekOfYearColumnInTimeCsv = RelationalFactory.eINSTANCE.createColumn();
+    public Table timeCsvTable = RelationalFactory.eINSTANCE.createTable();
 
     // Fact CSV 2016 table columns
-    public Column productIdColumnInFactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column timeIdColumnInFactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column customerIdColumnInFactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column promotionIdColumnInFactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeIdColumnInFactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeSalesColumnInFactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeCostColumnInFactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column unitSalesColumnInFactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Table factCsv2016Table = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    public Column productIdColumnInFactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column timeIdColumnInFactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column customerIdColumnInFactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column promotionIdColumnInFactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeIdColumnInFactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeSalesColumnInFactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeCostColumnInFactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column unitSalesColumnInFactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Table factCsv2016Table = RelationalFactory.eINSTANCE.createTable();
 
     // Aggregation table: agg_c_6_fact_csv_2016
-    public Column monthOfYearAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column quarterAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column theYearAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeSalesAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeCostAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column unitSalesAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column customerCountAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column factCountAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeSalesFactCountAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeCostFactCountAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column unitSalesFactCountAggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Table aggC6FactCsv2016 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    public Column monthOfYearAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column quarterAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column theYearAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeSalesAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeCostAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column unitSalesAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column customerCountAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column factCountAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeSalesFactCountAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeCostFactCountAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Column unitSalesFactCountAggC6FactCsv2016 = RelationalFactory.eINSTANCE.createColumn();
+    public Table aggC6FactCsv2016 = RelationalFactory.eINSTANCE.createTable();
 
     // Aggregation table: agg_csv_different_column_names
-    public Column monthOfYearAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column quarterAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column theYearAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeSalesAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeCostAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column unitSalesAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column customerCountAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column factCountAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column ssFcAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column scFcAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column usFcAggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Table aggCsvDifferentColumnNames = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    public Column monthOfYearAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column quarterAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column theYearAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeSalesAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeCostAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column unitSalesAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column customerCountAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column factCountAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column ssFcAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column scFcAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Column usFcAggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createColumn();
+    public Table aggCsvDifferentColumnNames = RelationalFactory.eINSTANCE.createTable();
 
     // Aggregation table: agg_csv_divide_by_zero
-    public Column monthOfYearAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column quarterAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column theYearAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeSalesAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeCostAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column unitSalesAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column customerCountAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column factCountAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeSalesFactCountAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column storeCostFactCountAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Column unitSalesFactCountAggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-    public Table aggCsvDivideByZero = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    public Column monthOfYearAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column quarterAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column theYearAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeSalesAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeCostAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column unitSalesAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column customerCountAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column factCountAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeSalesFactCountAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column storeCostFactCountAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Column unitSalesFactCountAggCsvDivideByZero = RelationalFactory.eINSTANCE.createColumn();
+    public Table aggCsvDivideByZero = RelationalFactory.eINSTANCE.createTable();
 
     // Dimensions
     public StandardDimension storeDimension;
@@ -703,10 +707,10 @@ public class AggMeasureFactCountTestModifierEmf implements CatalogMappingSupplie
 
         // Set catalog properties
         catalog.setName("FoodMart");
-        catalog.getOwnedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class::isInstance);
-        catalog.getImportedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class::isInstance);
-        catalog.getOwnedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole.class::isInstance);
-        catalog.getImportedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole.class::isInstance);
+        catalog.getOwnedElement().removeIf(Cube.class::isInstance);
+        catalog.getImportedElement().removeIf(Cube.class::isInstance);
+        catalog.getOwnedElement().removeIf(AccessRole.class::isInstance);
+        catalog.getImportedElement().removeIf(AccessRole.class::isInstance);
         catalog.getImportedElement().add(cube);
     }
 

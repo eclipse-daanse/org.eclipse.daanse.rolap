@@ -35,13 +35,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 
-import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.olap.common.ConfigConstants;
@@ -50,11 +48,11 @@ import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.daanse.rolap.testkit.junit.api.Roles;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
+import org.eclipse.daanse.sql.dialect.api.DialectInitData;
 import org.eclipse.daanse.sql.dialect.db.common.AbstractJdbcDialect;
 import org.junit.jupiter.api.Test;
 
@@ -62,6 +60,7 @@ import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
 import org.eclipse.daanse.rolap.SchemaModifiersEmf;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlPattern;
 import org.eclipse.daanse.test.FoodmartData;
+
 /**
  * Test for <code>QueryRecorder</code>.
  *
@@ -474,7 +473,7 @@ class SqlQueryTest {
             groupingsetsList.add("gs1");
             groupingsetsList.add("gs2");
             groupingsetsList.add("gs3");
-            sqlQuery.addGroupingSet(new ArrayList<String>());
+            sqlQuery.addGroupingSet(new ArrayList<>());
             sqlQuery.addGroupingSet(groupingsetsList);
             String expected;
             if (b) {
@@ -788,7 +787,7 @@ class SqlQueryTest {
     public class AbstractJdbcDialectForTest extends AbstractJdbcDialect{
 
         public AbstractJdbcDialectForTest() {
-            super(org.eclipse.daanse.sql.dialect.api.DialectInitData.ansiDefaults());
+            super(DialectInitData.ansiDefaults());
         }
 
         @Override

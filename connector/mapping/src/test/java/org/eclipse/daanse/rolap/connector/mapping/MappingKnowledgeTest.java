@@ -53,6 +53,8 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
+
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -116,8 +118,8 @@ class MappingKnowledgeTest {
         assertThat(MappingKnowledge.of(harbour).terms()).as("the terms of the glossary Abbreviations")
                 .filteredOn(term -> "Abbreviations".equals(term.glossary()))
                 .extracting(CatalogKnowledge.Term::id, CatalogKnowledge.Term::abbreviation)
-                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("pier", true),
-                        org.assertj.core.groups.Tuple.tuple("pr.", true));
+                .containsExactlyInAnyOrder(Tuple.tuple("pier", true),
+                        Tuple.tuple("pr.", true));
     }
 
     @Test
@@ -182,8 +184,8 @@ class MappingKnowledgeTest {
         assertThat(read.terms()).as("the synonyms and what they stand for")
                 .filteredOn(t -> t.preferred() != null)
                 .extracting(CatalogKnowledge.Term::id, CatalogKnowledge.Term::preferred)
-                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("pax", "passenger"),
-                        org.assertj.core.groups.Tuple.tuple("px", "passenger"));
+                .containsExactlyInAnyOrder(Tuple.tuple("pax", "passenger"),
+                        Tuple.tuple("px", "passenger"));
     }
 
     @Test

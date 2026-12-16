@@ -16,6 +16,7 @@ package org.eclipse.daanse.rolap.common.util;
 import java.util.List;
 import java.util.Objects;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.ColumnSet;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.Columns;
@@ -24,6 +25,9 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 
 public class LevelUtil {
 
@@ -31,12 +35,12 @@ public class LevelUtil {
         // constructor
     }
 
-    public static SqlExpression getKeyExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level) {
+    public static SqlExpression getKeyExp(Level level) {
         return getKeyExp(level, null);
     }
 
-    public static SqlExpression getKeyExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level, RolapHierarchy hierarchy) {
-        if (level.getColumn() instanceof org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn sec) {
+    public static SqlExpression getKeyExp(Level level, RolapHierarchy hierarchy) {
+        if (level.getColumn() instanceof ExpressionColumn sec) {
             return new RolapSqlExpression(sec);
         } else if (level.getColumn() != null) {
             return new RolapColumn(levelAlias(hierarchy, level), level.getColumn().getName());
@@ -45,12 +49,12 @@ public class LevelUtil {
         }
     }
 
-    public static RolapSqlExpression getNameExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level) {
+    public static RolapSqlExpression getNameExp(Level level) {
         return getNameExp(level, null);
     }
 
-    public static RolapSqlExpression getNameExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level, RolapHierarchy hierarchy) {
-        if (level.getNameColumn() instanceof org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn sec) {
+    public static RolapSqlExpression getNameExp(Level level, RolapHierarchy hierarchy) {
+        if (level.getNameColumn() instanceof ExpressionColumn sec) {
             return new RolapSqlExpression(sec);
         } else if (level.getNameColumn() != null && !Objects.equals(level.getNameColumn(), level.getColumn())) {
             return new RolapColumn(levelAlias(hierarchy, level), level.getNameColumn().getName());
@@ -59,7 +63,7 @@ public class LevelUtil {
         }
     }
 
-    private static String getTableName(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table) {
+    private static String getTableName(NamedColumnSet table) {
         if (table != null) {
             return table.getName();
         }
@@ -72,7 +76,7 @@ public class LevelUtil {
      * hierarchy context is available or when the owner is not found in the tree.
      */
     private static String ownerAlias(RolapHierarchy hierarchy,
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
+            Column column) {
         ColumnSet owner = Columns.owner(column).orElse(null);
         if (hierarchy != null && owner instanceof NamedColumnSet named) {
             return hierarchy.findAliasForOwner(named);
@@ -88,7 +92,7 @@ public class LevelUtil {
      * appears under multiple aliases.
      */
     private static String levelAlias(RolapHierarchy hierarchy,
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level) {
+            Level level) {
         var source = level.getRelationalSource();
         if (source != null && source.getAlias() != null) {
             return source.getAlias();
@@ -96,12 +100,12 @@ public class LevelUtil {
         return ownerAlias(hierarchy, level.getColumn());
     }
 
-	public static RolapSqlExpression getCaptionExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level) {
+	public static RolapSqlExpression getCaptionExp(Level level) {
         return getCaptionExp(level, null);
     }
 
-    public static RolapSqlExpression getCaptionExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level, RolapHierarchy hierarchy) {
-	    if (level.getCaptionColumn() instanceof org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn sec) {
+    public static RolapSqlExpression getCaptionExp(Level level, RolapHierarchy hierarchy) {
+	    if (level.getCaptionColumn() instanceof ExpressionColumn sec) {
             return new RolapSqlExpression(sec);
         } else if (level.getCaptionColumn() != null) {
             return new RolapColumn(levelAlias(hierarchy, level), level.getCaptionColumn().getName());
@@ -110,14 +114,14 @@ public class LevelUtil {
         }
     }
 
-    public static List<? extends SqlExpression> getOrdinalExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level) {
+    public static List<? extends SqlExpression> getOrdinalExp(Level level) {
         return getOrdinalExp(level, null);
     }
 
-    public static List<? extends SqlExpression> getOrdinalExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level, RolapHierarchy hierarchy) {
+    public static List<? extends SqlExpression> getOrdinalExp(Level level, RolapHierarchy hierarchy) {
         if (level.getOrdinalColumns() != null && !level.getOrdinalColumns().isEmpty()) {
             return level.getOrdinalColumns().stream().filter(oc -> oc.getColumn() != null).map(oc -> {
-                if (oc.getColumn() instanceof org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn sec) {
+                if (oc.getColumn() instanceof ExpressionColumn sec) {
                     return new RolapSqlExpression(sec, SortingDirection.valueOf(oc.getDirection().name()));
                 }
                 return new RolapColumn(levelAlias(hierarchy, level), oc.getColumn().getName(), SortingDirection.valueOf(oc.getDirection().getName()));
@@ -127,12 +131,12 @@ public class LevelUtil {
         }
     }
 
-    public static RolapSqlExpression getParentExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy hierarchy) {
+    public static RolapSqlExpression getParentExp(ParentChildHierarchy hierarchy) {
         return getParentExp(hierarchy, null);
     }
 
-    public static RolapSqlExpression getParentExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy hierarchy, RolapHierarchy rolapHierarchy) {
-        if (hierarchy.getParentColumn() instanceof org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn sec) {
+    public static RolapSqlExpression getParentExp(ParentChildHierarchy hierarchy, RolapHierarchy rolapHierarchy) {
+        if (hierarchy.getParentColumn() instanceof ExpressionColumn sec) {
             return new RolapSqlExpression(sec);
         } else if (hierarchy.getParentColumn() != null) {
             return new RolapColumn(ownerAlias(rolapHierarchy, hierarchy.getParentColumn()), hierarchy.getParentColumn().getName());
@@ -141,11 +145,11 @@ public class LevelUtil {
         }
     }
 
-    public static RolapSqlExpression getPropertyExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level, int i) {
+    public static RolapSqlExpression getPropertyExp(Level level, int i) {
         return getPropertyExp(level, i, null);
     }
 
-    public static RolapSqlExpression getPropertyExp(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level, int i, RolapHierarchy hierarchy) {
+    public static RolapSqlExpression getPropertyExp(Level level, int i, RolapHierarchy hierarchy) {
         return new RolapColumn(levelAlias(hierarchy, level), level.getMemberProperties().get(i).getColumn().getName());
     }
 }

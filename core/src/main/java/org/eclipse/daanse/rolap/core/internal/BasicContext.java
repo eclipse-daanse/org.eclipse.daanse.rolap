@@ -32,14 +32,21 @@ import static org.osgi.service.component.annotations.ReferenceCardinality.OPTION
 import static org.osgi.service.component.annotations.ReferencePolicy.DYNAMIC;
 import static org.osgi.service.component.annotations.ServiceScope.SINGLETON;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
@@ -50,7 +57,6 @@ import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.dialect.api.DialectFactory;
 import org.eclipse.daanse.dmv.parser.api.DmvParserProvider;
 import org.eclipse.daanse.mdx.parser.api.MdxParserProvider;
-import org.eclipse.daanse.olap.api.calc.compiler.ExpressionCompiler;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.agg.AggregationFactory;
 import org.eclipse.daanse.olap.api.aggregator.CustomAggregatorFactory;
@@ -59,13 +65,21 @@ import org.eclipse.daanse.olap.api.connection.ConnectionProps;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.execution.Statement;
 import org.eclipse.daanse.olap.api.function.FunctionService;
+import org.eclipse.daanse.olap.api.monitor.EventBus;
 import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
 import org.eclipse.daanse.olap.core.LoggingEventBus;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
+import org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier;
+import org.eclipse.daanse.olap.metadata.model.CatalogDef;
+import org.eclipse.daanse.olap.metadata.model.LocalizedText;
+import org.eclipse.daanse.olap.metadata.model.RoleDef;
+import org.eclipse.daanse.olap.spi.SegmentCache;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationMatchRulesSupplier;
 import org.eclipse.daanse.rolap.common.AbstractRolapContext;
+import org.eclipse.daanse.rolap.common.CacheStatsReport;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
+import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.aggregator.AggregationFactoryImpl;
 import org.eclipse.daanse.rolap.common.catalog.ContentIdentity;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogCache;
@@ -76,12 +90,14 @@ import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluatorRoot;
 import org.eclipse.daanse.rolap.common.result.RolapResult;
 import org.eclipse.daanse.olap.result.ResultShepherdImpl;
 import org.eclipse.daanse.rolap.core.api.BasicContextOCD;
+import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.sql.guard.api.SqlGuardFactory;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
+import org.osgi.service.component.annotations.ReferencePolicyOption;
 import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,6 +106,7 @@ import org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole;
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
+
 @Designate(ocd = BasicContextOCD.class, factory = true)
 @Component(service = Context.class, scope = SINGLETON, configurationPid = BASIC_CONTEXT_PID)
 public class BasicContext extends AbstractRolapContext implements RolapContext {
@@ -104,14 +121,14 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     private CatalogMappingSupplier catalogMappingSupplier;
 
-    private volatile org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cachedCatalogMapping;
+    private volatile Catalog cachedCatalogMapping;
 
     // a catalog described without a mapping, and the identity it stands for in the pool when its source names none
-    private org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier catalogDescriptionSupplier;
+    private CatalogDescriptionSupplier catalogDescriptionSupplier;
 
     private byte[] supplierInstanceIdentity;
 
-    private volatile org.eclipse.daanse.olap.metadata.model.CatalogDef cachedCatalogDescription;
+    private volatile CatalogDef cachedCatalogDescription;
 
     private volatile byte[] cachedContentIdentitySha256;
 
@@ -133,7 +150,7 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     private Semaphore queryLimitSemaphore;
 
-    private List<CustomAggregatorFactory> customAggregators = new ArrayList<CustomAggregatorFactory>();
+    private List<CustomAggregatorFactory> customAggregators = new ArrayList<>();
 
     public BasicContext() {
     }
@@ -151,7 +168,7 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
      * daemon thread logs {@code CacheStatsReport.capture(this)} at INFO on
      * that period. Default off - the report stays a pull-only seam.
      */
-    private java.util.concurrent.ScheduledExecutorService cacheStatsLogger;
+    private ScheduledExecutorService cacheStatsLogger;
 
     /** Component-config key for the optional periodic stats log. */
     static final String CACHE_STATS_LOG_SECONDS = "cacheStatsLogSeconds";
@@ -169,18 +186,18 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
         if (seconds <= 0) {
             return;
         }
-        cacheStatsLogger = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(runnable -> {
+        cacheStatsLogger = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "daanse.rolap.cacheStatsLogger");
             thread.setDaemon(true);
             return thread;
         });
         cacheStatsLogger.scheduleAtFixedRate(() -> {
             try {
-                LOGGER.info(org.eclipse.daanse.rolap.common.CacheStatsReport.capture(this).formatted());
+                LOGGER.info(CacheStatsReport.capture(this).formatted());
             } catch (RuntimeException e) {
                 LOGGER.debug("cache stats capture failed", e);
             }
-        }, seconds, seconds, java.util.concurrent.TimeUnit.SECONDS);
+        }, seconds, seconds, TimeUnit.SECONDS);
     }
 
     /**
@@ -194,30 +211,30 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
     // as the segment caches below); with none bound the logging default
     // keeps the engine observable. Dispatch reads the live list, so a bus
     // arriving or leaving after activation takes effect immediately.
-    private final List<org.eclipse.daanse.olap.api.monitor.EventBus> eventBuses =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<EventBus> eventBuses =
+            new CopyOnWriteArrayList<>();
 
-    @Reference(cardinality = MULTIPLE, policy = DYNAMIC, policyOption = org.osgi.service.component.annotations.ReferencePolicyOption.GREEDY)
-    protected void bindEventBus(org.eclipse.daanse.olap.api.monitor.EventBus bus) {
+    @Reference(cardinality = MULTIPLE, policy = DYNAMIC, policyOption = ReferencePolicyOption.GREEDY)
+    protected void bindEventBus(EventBus bus) {
         eventBuses.add(bus);
     }
 
-    protected void unbindEventBus(org.eclipse.daanse.olap.api.monitor.EventBus bus) {
+    protected void unbindEventBus(EventBus bus) {
         eventBuses.remove(bus);
     }
 
     // external segment caches bind as whiteboard services; the provider owns
     // their lifecycle, unbind never tears a cache down
-    private final List<org.eclipse.daanse.olap.spi.SegmentCache> segmentCaches =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<SegmentCache> segmentCaches =
+            new CopyOnWriteArrayList<>();
 
     // synchronized with the activate replay loop: a bind racing activate must
     // either land in the pre-activation buffer or see the manager — never
     // neither. Attach order is bind order; service ranking is not consulted.
     // Services marked daanse.segmentcache.hidden=true stay unbound; they
     // feed a decorating cache that republishes itself without the marker.
-    @Reference(cardinality = MULTIPLE, policy = DYNAMIC, policyOption = org.osgi.service.component.annotations.ReferencePolicyOption.GREEDY, target = "(!(daanse.segmentcache.hidden=true))")
-    protected void bindSegmentCache(org.eclipse.daanse.olap.spi.SegmentCache segmentCache) {
+    @Reference(cardinality = MULTIPLE, policy = DYNAMIC, policyOption = ReferencePolicyOption.GREEDY, target = "(!(daanse.segmentcache.hidden=true))")
+    protected void bindSegmentCache(SegmentCache segmentCache) {
         synchronized (segmentCaches) {
             segmentCaches.add(segmentCache);
             if (aggMgr != null) {
@@ -226,7 +243,7 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
         }
     }
 
-    protected void unbindSegmentCache(org.eclipse.daanse.olap.spi.SegmentCache segmentCache) {
+    protected void unbindSegmentCache(SegmentCache segmentCache) {
         synchronized (segmentCaches) {
             segmentCaches.remove(segmentCache);
             if (aggMgr != null) {
@@ -235,8 +252,8 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
         }
     }
 
-    private org.eclipse.daanse.rolap.common.agg.SegmentCacheManager sharedCacheManager() {
-        return (org.eclipse.daanse.rolap.common.agg.SegmentCacheManager) aggMgr.getSegmentCacheManager();
+    private SegmentCacheManager sharedCacheManager() {
+        return (SegmentCacheManager) aggMgr.getSegmentCacheManager();
     }
 
     @Reference(name = BASIC_CONTEXT_REF_NAME_CONNECTION_POOL, target = UNRESOLVABLE_FILTER)
@@ -284,16 +301,16 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
      * org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier#contentSha256()}) is a catalog of its own.
      */
     protected void setCatalogDescriptionSupplier(
-            org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier catalogDescriptionSupplier) {
+            CatalogDescriptionSupplier catalogDescriptionSupplier) {
         this.catalogDescriptionSupplier = catalogDescriptionSupplier;
-        this.supplierInstanceIdentity = java.util.UUID.randomUUID().toString()
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        this.supplierInstanceIdentity = UUID.randomUUID().toString()
+                .getBytes(StandardCharsets.UTF_8);
         this.cachedCatalogDescription = null;
         this.cachedContentIdentitySha256 = null;
     }
 
     protected void unsetCatalogDescriptionSupplier(
-            org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier catalogDescriptionSupplier) {
+            CatalogDescriptionSupplier catalogDescriptionSupplier) {
         if (this.catalogDescriptionSupplier == catalogDescriptionSupplier) {
             this.catalogDescriptionSupplier = null;
             this.cachedCatalogDescription = null;
@@ -302,13 +319,13 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
     }
 
     @Override
-    public Optional<org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier> getCatalogDescriptionSupplier() {
+    public Optional<CatalogDescriptionSupplier> getCatalogDescriptionSupplier() {
         return catalogMappingSupplier == null ? Optional.ofNullable(catalogDescriptionSupplier) : Optional.empty();
     }
 
     /** The description the context serves without a mapping, built once. */
-    private org.eclipse.daanse.olap.metadata.model.CatalogDef catalogDescription() {
-        org.eclipse.daanse.olap.metadata.model.CatalogDef description = cachedCatalogDescription;
+    private CatalogDef catalogDescription() {
+        CatalogDef description = cachedCatalogDescription;
         if (description == null) {
             description = catalogDescriptionSupplier.get();
             cachedCatalogDescription = description;
@@ -393,13 +410,13 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     private void activate1() throws Exception {
 
-        final org.eclipse.daanse.olap.api.monitor.EventBus loggingFallback = new LoggingEventBus();
+        final EventBus loggingFallback = new LoggingEventBus();
         this.eventBus = event -> {
             if (eventBuses.isEmpty()) {
                 loggingFallback.accept(event);
                 return;
             }
-            for (org.eclipse.daanse.olap.api.monitor.EventBus bus : eventBuses) {
+            for (EventBus bus : eventBuses) {
                 // per-bus isolation: emission sites sit on hot paths
                 // (statement execution, the cache actor) - a buggy
                 // third-party bus must neither break the query nor
@@ -430,7 +447,7 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
                 getConfig().rolapConnectionShepherdNbThreads());
         synchronized (segmentCaches) {
             aggMgr = new AggregationManager(this);
-            for (org.eclipse.daanse.olap.spi.SegmentCache segmentCache : segmentCaches) {
+            for (SegmentCache segmentCache : segmentCaches) {
                 sharedCacheManager().addExternalCache(segmentCache);
             }
         }
@@ -476,32 +493,32 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     @Override
     public String getName() {
-        org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping = getCatalogMapping();
+        Catalog mapping = getCatalogMapping();
         return mapping != null ? mapping.getName() : catalogDescription().name();
     }
 
     @Override
     public Optional<String> getDescription() {
-        org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping = getCatalogMapping();
+        Catalog mapping = getCatalogMapping();
         if (mapping == null) {
-            org.eclipse.daanse.olap.metadata.model.LocalizedText text = catalogDescription().info().description();
+            LocalizedText text = catalogDescription().info().description();
             return Optional.ofNullable(text == null ? null : text.text());
         }
         return Optional.ofNullable(Descriptions.localizedBody(mapping, CwmHelper.TYPE_DOCUMENTATION, null).orElse(null));
     }
 
     @Override
-    public Optional<String> getDescription(java.util.Locale language) {
-        org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping = getCatalogMapping();
+    public Optional<String> getDescription(Locale language) {
+        Catalog mapping = getCatalogMapping();
         if (mapping == null) {
-            org.eclipse.daanse.olap.metadata.model.LocalizedText text = catalogDescription().info().description();
+            LocalizedText text = catalogDescription().info().description();
             return Optional.ofNullable(text == null ? null : text.resolve(language));
         }
         return Descriptions.localizedBody(mapping, CwmHelper.TYPE_DOCUMENTATION, language);
     }
 
     @Override
-    public org.eclipse.daanse.rolap.mapping.model.catalog.Catalog getCatalogMapping() {
+    public Catalog getCatalogMapping() {
         if (cachedCatalogMapping == null && catalogMappingSupplier != null) {
             cachedCatalogMapping = catalogMappingSupplier.get();
         }
@@ -585,12 +602,12 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     @Override
     public List<String> getAccessRoles() {
-    	org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping = getCatalogMapping();
+    	Catalog catalogMapping = getCatalogMapping();
         if (catalogMapping != null) {
-            return Packages.available(catalogMapping, AccessRole.class).stream().map(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole::getName).toList();
+            return Packages.available(catalogMapping, AccessRole.class).stream().map(AccessRole::getName).toList();
         }
         if (catalogDescriptionSupplier != null) {
-            return catalogDescription().roles().stream().map(org.eclipse.daanse.olap.metadata.model.RoleDef::name).toList();
+            return catalogDescription().roles().stream().map(RoleDef::name).toList();
         }
         return List.of();// may take from mapping
     }

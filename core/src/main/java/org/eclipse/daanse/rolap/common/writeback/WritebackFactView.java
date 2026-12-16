@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.daanse.rolap.common.SqlRender;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.Expressions;
@@ -77,15 +78,15 @@ public final class WritebackFactView {
         List<Statement> arms = new ArrayList<>();
         arms.add(columnsArm(writebackTable, factSchema, factTable));
         arms.addAll(unionArms(writebackTable, sessionValues));
-        return org.eclipse.daanse.rolap.common.SqlRender.render(SetOperation.unionAll(arms), dialect).sql();
+        return SqlRender.render(SetOperation.unionAll(arms), dialect).sql();
     }
 
     /** The rendered {@code " union all ..."} tail appended to an existing view-fact body. */
     public static String unionTail(Dialect dialect, RolapWritebackTable writebackTable,
             List<Map<String, Map.Entry<Datatype, Object>>> sessionValues) {
         List<Statement> arms = unionArms(writebackTable, sessionValues);
-        String rendered = arms.size() == 1 ? org.eclipse.daanse.rolap.common.SqlRender.render(arms.get(0), dialect).sql()
-                : org.eclipse.daanse.rolap.common.SqlRender.render(SetOperation.unionAll(arms), dialect).sql();
+        String rendered = arms.size() == 1 ? SqlRender.render(arms.get(0), dialect).sql()
+                : SqlRender.render(SetOperation.unionAll(arms), dialect).sql();
         return " union all " + rendered;
     }
 }

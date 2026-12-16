@@ -15,7 +15,6 @@ package org.eclipse.daanse.test;
 
 
 import static org.eclipse.daanse.rolap.mapping.model.provider.util.Expressions.mdx;
-import java.util.Collection;
 import java.util.List;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
@@ -27,6 +26,7 @@ import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationEx
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
@@ -54,6 +54,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
+
 /**
  * EMF-based version of MyFoodmartModifier.
  * This class demonstrates the conversion from POJO builder patterns to EMF factory methods.
@@ -68,9 +69,9 @@ import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
  */
 public class MyFoodmartModifierEmf implements CatalogMappingSupplier {
 
-    private final org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog;
+    private final Catalog catalog;
 
-    public MyFoodmartModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping) {
+    public MyFoodmartModifierEmf(Catalog catalogMapping) {
         // Copy the original catalog
         this.catalog = CatalogFactory.eINSTANCE.createCatalog();
         this.catalog.setName("FoodMart");
@@ -88,12 +89,12 @@ public class MyFoodmartModifierEmf implements CatalogMappingSupplier {
         storeDimension.setName("Store");
 
         storeHierarchy = HierarchyFactory.eINSTANCE.createExplicitHierarchy();
-        ((ExplicitHierarchy) storeHierarchy).setHasAll(true);
-        ((ExplicitHierarchy) storeHierarchy).setPrimaryKey(CatalogSupplier.COLUMN_STORE_ID_STORE);
+        storeHierarchy.setHasAll(true);
+        storeHierarchy.setPrimaryKey(CatalogSupplier.COLUMN_STORE_ID_STORE);
 
         TableSource storeTableQuery = SourceFactory.eINSTANCE.createTableSource();
         storeTableQuery.setTable(CatalogSupplier.TABLE_STORE);
-        ((ExplicitHierarchy) storeHierarchy).setSource(storeTableQuery);
+        storeHierarchy.setSource(storeTableQuery);
 
         // Store Hierarchy Levels
         storeCountryLevel = LevelFactory.eINSTANCE.createLevel();
@@ -160,7 +161,7 @@ public class MyFoodmartModifierEmf implements CatalogMappingSupplier {
             frozenSqftProp, meatSqftProp, coffeeBarProp, streetAddressProp
         ));
 
-        ((ExplicitHierarchy) storeHierarchy).getLevels().addAll(List.of(
+        storeHierarchy.getLevels().addAll(List.of(
             storeCountryLevel, storeStateLevel, storeCityLevel, storeNameLevel
         ));
 
@@ -226,7 +227,7 @@ public class MyFoodmartModifierEmf implements CatalogMappingSupplier {
         yearLevel.setType(LevelDefinition.TIME_YEARS);
 
         // Year Caption Expression with SQL dialects
-        ExpressionColumn yearCaptionExpr = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
+        ExpressionColumn yearCaptionExpr = RelationalFactory.eINSTANCE.createExpressionColumn();
         yearCaptionExpr.setType(SQLSimpleTypes.varcharType(255));
 
         SqlStatement accessSql = SourceFactory.eINSTANCE.createSqlStatement();
@@ -496,7 +497,7 @@ public class MyFoodmartModifierEmf implements CatalogMappingSupplier {
         customerNameLevel.setUniqueMembers(true);
 
         // Customer Name Key Expression (multi-dialect SQL)
-        ExpressionColumn customerNameKeyExpr = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
+        ExpressionColumn customerNameKeyExpr = RelationalFactory.eINSTANCE.createExpressionColumn();
         customerNameKeyExpr.setType(SQLSimpleTypes.varcharType(255));
 
         SqlStatement oracleSql = SourceFactory.eINSTANCE.createSqlStatement();

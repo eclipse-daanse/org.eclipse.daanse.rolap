@@ -16,6 +16,7 @@ package org.eclipse.daanse.rolap.agg;
 import java.util.List;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
@@ -36,6 +37,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
+
 /**
  * EMF version of TestMultiLevelsMixedNullNonNullChildModifier from AggregationOnDistinctCountMeasuresTest.
  * Creates a cube "Warehouse2" with custom Warehouse dimension having address3, address2, and fax levels.
@@ -95,15 +97,15 @@ public class TestMultiLevelsMixedNullNonNullChildModifier implements CatalogMapp
 
     static {
         // Create columns not available in CatalogSupplier
-        COLUMN_WA_ADDRESS3 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        COLUMN_WA_ADDRESS3 = RelationalFactory.eINSTANCE.createColumn();
         COLUMN_WA_ADDRESS3.setName("wa_address3");
         COLUMN_WA_ADDRESS3.setType(SQLSimpleTypes.varcharType(255));
 
-        COLUMN_WA_ADDRESS2 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        COLUMN_WA_ADDRESS2 = RelationalFactory.eINSTANCE.createColumn();
         COLUMN_WA_ADDRESS2.setName("wa_address2");
         COLUMN_WA_ADDRESS2.setType(SQLSimpleTypes.varcharType(255));
 
-        COLUMN_WAREHOUSE_FAX = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        COLUMN_WAREHOUSE_FAX = RelationalFactory.eINSTANCE.createColumn();
         COLUMN_WAREHOUSE_FAX.setName("warehouse_fax");
         COLUMN_WAREHOUSE_FAX.setType(SQLSimpleTypes.varcharType(255));
 

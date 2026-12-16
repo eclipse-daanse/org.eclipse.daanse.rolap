@@ -14,6 +14,9 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.udf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.olap.api.result.Result;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.ElementType;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target;
 import org.eclipse.daanse.olap.metadata.Olap;
@@ -118,7 +121,7 @@ class LastNonEmptyAnswersTheLastWithAValueTest {
         }
         mdx.append(" SELECT {").append(columns).append("} ON 0 FROM [Sales]").append(where);
         Result result = ask(world, art, mdx.toString());
-        java.util.Map<Object, String> wrong = new java.util.LinkedHashMap<>();
+        Map<Object, String> wrong = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
             Object value = SmallWorld.value(result, i / 2);
             Object expected = pairs[i + 1];

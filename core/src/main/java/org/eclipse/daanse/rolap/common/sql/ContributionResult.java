@@ -13,6 +13,8 @@
  */
 package org.eclipse.daanse.rolap.common.sql;
 
+import java.util.Objects;
+
 /**
  * The outcome of a constraint's {@code toContribution(...)}: either the translated
  * {@link ConstraintContribution} or the PRODUCER-OWNED decline reason. Replaces the former
@@ -28,14 +30,14 @@ public sealed interface ContributionResult {
 
     record Supported(ConstraintContribution contribution) implements ContributionResult {
         public Supported {
-            java.util.Objects.requireNonNull(contribution, "contribution");
+            Objects.requireNonNull(contribution, "contribution");
         }
     }
 
     /** @param reason grep-stable decline reason, logged verbatim by the routing census. */
     record Unsupported(String reason) implements ContributionResult {
         public Unsupported {
-            java.util.Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, "reason");
         }
     }
 

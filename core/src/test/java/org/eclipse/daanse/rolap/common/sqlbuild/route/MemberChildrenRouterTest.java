@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.HideMemberCondition;
 import org.eclipse.daanse.olap.api.element.LevelType;
@@ -30,13 +31,17 @@ import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
+import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Pins the member-children routing decisions: a mapper-supported level with a translating,
@@ -48,16 +53,16 @@ class MemberChildrenRouterTest {
 
     /** (all) &gt; Country &gt; State Province (unique) &gt; City on the single table customer. */
     private static List<RolapLevel> customerLevels() {
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource customerSource =
-            mock(org.eclipse.daanse.rolap.mapping.model.database.source.TableSource.class);
+        TableSource customerSource =
+            mock(TableSource.class);
         when(customerSource.getAlias()).thenReturn("customer");
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-            mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+            mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn("customer");
         when(customerSource.getTable()).thenReturn(ncs);
 
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getUniqueName()).thenReturn("[Customer]");
         when(hierarchy.getDimension()).thenReturn(mock(Dimension.class));
         when(hierarchy.tableExists("customer")).thenReturn(true);
@@ -77,7 +82,7 @@ class MemberChildrenRouterTest {
             SqlExpression keyExp, int flags) {
         return new RolapLevel(hierarchy, name, null, true, null, depth, keyExp, null, null,
             null, null, null, null, RolapProperty.emptyArray, flags,
-            org.eclipse.daanse.sql.model.type.Datatype.VARCHAR, null,
+            Datatype.VARCHAR, null,
             HideMemberCondition.NEVER, LevelType.REGULAR, "",
             OlapMetaDataBase.empty());
     }

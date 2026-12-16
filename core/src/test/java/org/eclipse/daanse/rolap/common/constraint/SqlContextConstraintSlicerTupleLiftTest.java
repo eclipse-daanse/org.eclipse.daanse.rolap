@@ -24,19 +24,20 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.rolap.common.constraint.TupleConstraintStruct;
 import org.eclipse.daanse.olap.key.BitKey;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -85,7 +86,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
             stubSeams(writer, agg, structWith(disjoined), new RolapStar.Column[0], new Object[0]);
             stubTuplePredicate(writer, translator, cube, disjoined, tuplePredicate1, 3);
 
-            org.eclipse.daanse.rolap.common.sql.ContributionResult c = scc.toContribution(cube, null);
+            ContributionResult c = scc.toContribution(cube, null);
             assertThat(c.isSupported())
                 .as("executed reads now replay the disjoined tuple lists (no more bail)")
                 .isTrue();
@@ -121,9 +122,9 @@ class SqlContextConstraintSlicerTupleLiftTest {
             stubTuplePredicate(writer, translator, cube, list1, tuplePredicate1, 3);
             stubTuplePredicate(writer, translator, cube, list2, tuplePredicate2, 4);
             joinPlanner.when(() -> JoinPlanner.expressionFor(statusColumn))
-                .thenReturn(org.eclipse.daanse.sql.statement.api.Expressions.star());
+                .thenReturn(Expressions.star());
 
-            org.eclipse.daanse.rolap.common.sql.ContributionResult lifted = scc.toContribution(cube, null);
+            ContributionResult lifted = scc.toContribution(cube, null);
 
             assertThat(lifted.isSupported()).isTrue();
             ConstraintContribution c = lifted.contribution();
@@ -161,7 +162,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
                 new RolapStar.Column[] {coveredColumn}, new Object[] {"1997"});
             stubTuplePredicate(writer, translator, cube, list1, tuplePredicate1, 3);
 
-            org.eclipse.daanse.rolap.common.sql.ContributionResult lifted = scc.toContribution(cube, null);
+            ContributionResult lifted = scc.toContribution(cube, null);
 
             assertThat(lifted.isSupported()).isTrue();
             // Only the tuple predicate: the covered column is constrained BY it, never twice.
@@ -197,7 +198,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
             stubTuplePredicate(writer, translator, cube, disjoined, tuplePredicate1, 3);
             stubTuplePredicate(writer, translator, cube, optimized, tuplePredicate2, 4);
 
-            org.eclipse.daanse.rolap.common.sql.ContributionResult lifted = scc.toContribution(cube, null);
+            ContributionResult lifted = scc.toContribution(cube, null);
 
             assertThat(lifted.isSupported()).isTrue();
             assertThat(lifted.contribution().orderedPredicates()).hasSize(2);
@@ -287,13 +288,13 @@ class SqlContextConstraintSlicerTupleLiftTest {
         when(column.getBitPosition()).thenReturn(bit);
         RolapCubeLevel level = mock(RolapCubeLevel.class);
         when(level.getBaseStarKeyColumn(cube)).thenReturn(column);
-        when(level.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) cube)).thenReturn(column);
+        when(level.starKeyColumn(cube)).thenReturn(column);
         when(level.isUnique()).thenReturn(true);
         RolapMember member = mock(RolapMember.class);
         when(member.getLevel()).thenReturn(level);
         TupleList list = mock(TupleList.class);
         when(list.iterator()).thenAnswer(
-            inv -> java.util.List.of(java.util.List.<Member>of(member)).iterator());
+            inv -> List.of(List.<Member>of(member)).iterator());
         return list;
     }
 

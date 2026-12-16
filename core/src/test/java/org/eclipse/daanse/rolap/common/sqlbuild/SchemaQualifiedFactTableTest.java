@@ -22,6 +22,9 @@ import java.util.Optional;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
+import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.olap.metadata.relational.TableDef;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
@@ -38,6 +41,7 @@ import org.eclipse.daanse.sql.statement.api.model.FromClause;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 /**
  * Verifies that every fact-table FROM emitted by the builder fast paths carries the schema of the
@@ -77,11 +81,11 @@ class SchemaQualifiedFactTableTest {
         when(t.getParentTable()).thenReturn(parent);
         when(t.getJoinCondition()).thenReturn(join);
         // the same table as the description has it, which the FROM is built from
-        org.eclipse.daanse.olap.metadata.relational.TableDef described = schemaName == null
-                ? org.eclipse.daanse.olap.metadata.relational.TableDef.build(name, columns -> { })
-                : org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef
+        TableDef described = schemaName == null
+                ? TableDef.build(name, columns -> { })
+                : DatabaseSchemaDef
                         .build(schemaName, s -> s.table(name, columns -> { })).table(name).orElseThrow();
-        when(t.getDescribedRelation()).thenReturn(org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table.of(described));
+        when(t.getDescribedRelation()).thenReturn(RelationalSource.Table.of(described));
         return t;
     }
 
@@ -98,7 +102,7 @@ class SchemaQualifiedFactTableTest {
         when(idCol.getInternalType()).thenReturn(BestFitColumnType.INT);
 
         SqlNodeAggregator sum = mock(SqlNodeAggregator.class);
-        when(sum.getExpression(org.mockito.ArgumentMatchers.any()))
+        when(sum.getExpression(ArgumentMatchers.any()))
                 .thenAnswer(inv -> new StringBuilder("sum(" + inv.getArgument(0) + ")"));
         RolapStar.Measure measure = mock(RolapStar.Measure.class);
         when(measure.getTable()).thenReturn(fact);

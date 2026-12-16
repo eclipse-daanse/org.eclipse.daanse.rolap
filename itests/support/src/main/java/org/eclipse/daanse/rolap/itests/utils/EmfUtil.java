@@ -48,7 +48,7 @@ public class EmfUtil {
         Set<EObject> allRefs = collectAllReachableRecursive(catalog);
         EcoreUtil.Copier copier = new EcoreUtil.Copier(true, false);
 
-        List<EObject> l = new ArrayList<EObject>(allRefs);
+        List<EObject> l = new ArrayList<>(allRefs);
         for(int i = (l.size()-1); i>=0; i--) {
             copier.copy(l.get(i));
         }
@@ -77,7 +77,7 @@ public class EmfUtil {
         Set<EObject> allRefs = collectAllReachableRecursive(catalog);
         EcoreUtil.Copier copier = new EcoreUtil.Copier(true, false);
 
-        List<EObject> l = new ArrayList<EObject>(allRefs);
+        List<EObject> l = new ArrayList<>(allRefs);
         for(int i = (l.size()-1); i>=0; i--) {
             copier.copy(l.get(i));
         }
@@ -119,7 +119,7 @@ public class EmfUtil {
                 continue;
             }
             if (ref.isMany()) {
-                for (Object o : new java.util.ArrayList<>((List<?>) val)) {
+                for (Object o : new ArrayList<>((List<?>) val)) {
                     if (o instanceof EObject object) {
                         dfs(object, visited);
 

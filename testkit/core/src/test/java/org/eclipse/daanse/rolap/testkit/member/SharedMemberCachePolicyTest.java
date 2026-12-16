@@ -12,7 +12,6 @@
  */
 package org.eclipse.daanse.rolap.testkit.member;
 
-import org.eclipse.daanse.olap.cache.CachePolicy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -22,7 +21,6 @@ import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.cache.CacheControl;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.result.Result;
@@ -31,6 +29,7 @@ import org.eclipse.daanse.rolap.common.member.NoCacheMemberReader;
 import org.eclipse.daanse.rolap.element.RolapCubeMember;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 
 /**
  * {@code daanse:cache.members} down to the SHARED member reader: a shared
@@ -39,7 +38,7 @@ import org.junit.jupiter.api.Test;
  * refused only while a cube USING the affected hierarchy caches members —
  * unrelated cubes with members=on do not block them.
  */
-@org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+@DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
         disabledReason = "ROLAP member reader internals (RolapCubeMember and its member cache); they go with the reader")
 class SharedMemberCachePolicyTest {
 
@@ -134,6 +133,6 @@ class SharedMemberCachePolicyTest {
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
         SharedOrdinalCatalogSupplier.insertRows(db.dataSource());
         TestContext ctx = new TestContext(db.dataSource(), db.dialect(), supplier);
-        return ((Context<?>) ctx).getConnectionWithDefaultRole();
+        return ctx.getConnectionWithDefaultRole();
     }
 }

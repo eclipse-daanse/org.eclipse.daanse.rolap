@@ -19,19 +19,23 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.eclipse.daanse.olap.common.ExecutionConfig;
+import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
+import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 /**
  * Pins {@code AbstractQuerySpec.generateSql} per shape: countOnly, ordered and grouping-sets specs
@@ -111,13 +115,13 @@ class AbstractQuerySpecShapeTest {
         }
 
         @Override
-        protected void addGroupingFunction(org.eclipse.daanse.rolap.common.sql.QueryRecorder query) {
+        protected void addGroupingFunction(QueryRecorder query) {
             // These shapes carry no grouping functions.
         }
 
         @Override
-        protected void addGroupingSets(org.eclipse.daanse.rolap.common.sql.QueryRecorder query,
-                java.util.Map<RolapStar.Column, String> groupingSetsAliases) {
+        protected void addGroupingSets(QueryRecorder query,
+                Map<RolapStar.Column, String> groupingSetsAliases) {
             // These shapes carry no grouping sets.
         }
     }
@@ -152,7 +156,7 @@ class AbstractQuerySpecShapeTest {
         when(idCol.getInternalType()).thenReturn(BestFitColumnType.INT);
 
         SqlNodeAggregator sum = mock(SqlNodeAggregator.class);
-        when(sum.getExpression(org.mockito.ArgumentMatchers.any()))
+        when(sum.getExpression(ArgumentMatchers.any()))
                 .thenAnswer(inv -> new StringBuilder("sum(" + inv.getArgument(0) + ")"));
         RolapStar.Measure measure = mock(RolapStar.Measure.class);
         when(measure.getTable()).thenReturn(fact);
@@ -171,7 +175,7 @@ class AbstractQuerySpecShapeTest {
         // Only the distinct-subquery rewrite constructs a QueryRecorder; the builder-rendered
         // shapes never call this.
         when(star.newQueryRecorder()).thenAnswer(
-                inv -> new org.eclipse.daanse.rolap.common.sql.QueryRecorder(false));
+                inv -> new QueryRecorder(false));
         return new Fixture(star, idCol, measure);
     }
 
@@ -239,7 +243,7 @@ class AbstractQuerySpecShapeTest {
         Fixture f = fixture(dialect);
         when(f.measure().getAggregator().isDistinct()).thenReturn(true);
         SqlNodeAggregator count = mock(SqlNodeAggregator.class);
-        when(count.getExpression(org.mockito.ArgumentMatchers.any(CharSequence.class)))
+        when(count.getExpression(ArgumentMatchers.any(CharSequence.class)))
                 .thenAnswer(inv -> new StringBuilder("count(" + inv.getArgument(0) + ")"));
         when(f.measure().getAggregator().getNonDistinctAggregator()).thenReturn(count);
         TestSpec spec = new TestSpec(f.star(), f.idCol(), f.measure(), false, false,
@@ -261,7 +265,7 @@ class AbstractQuerySpecShapeTest {
         };
         Fixture f = fixture(dialect);
         when(f.measure().getAggregator())
-                .thenReturn(org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator.INSTANCE);
+                .thenReturn(DistinctCountAggregator.INSTANCE);
         TestSpec spec = new TestSpec(f.star(), f.idCol(), f.measure(), false, false,
                 List.of(), List.of());
 
@@ -284,7 +288,7 @@ class AbstractQuerySpecShapeTest {
         };
         Fixture f = fixture(dialect);
         when(f.measure().getAggregator())
-                .thenReturn(org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator.INSTANCE);
+                .thenReturn(DistinctCountAggregator.INSTANCE);
         TestSpec spec = new TestSpec(f.star(), f.idCol(), f.measure(), true, false,
                 List.of(), List.of());
 

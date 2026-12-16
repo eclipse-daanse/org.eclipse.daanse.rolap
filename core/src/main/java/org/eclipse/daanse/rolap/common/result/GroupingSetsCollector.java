@@ -29,6 +29,7 @@ package org.eclipse.daanse.rolap.common.result;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.eclipse.daanse.rolap.common.agg.GroupingSet;
 
@@ -62,7 +63,7 @@ public class GroupingSetsCollector {
         // data-shape guard must hold in production too, so throw, never
         // assert.
         if (!groupingSets.isEmpty()) {
-            var detailed = java.util.Set.of(groupingSets.getFirst().getColumns());
+            var detailed = Set.of(groupingSets.getFirst().getColumns());
             for (var column : aggInfo.getColumns()) {
                 if (!detailed.contains(column)) {
                     throw new IllegalStateException(

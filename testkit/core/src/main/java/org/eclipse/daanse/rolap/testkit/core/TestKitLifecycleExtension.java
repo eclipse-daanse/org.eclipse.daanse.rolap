@@ -12,6 +12,8 @@
  */
 package org.eclipse.daanse.rolap.testkit.core;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -49,15 +51,15 @@ public class TestKitLifecycleExtension implements AfterAllCallback, AfterEachCal
         scopeFromTags(context).ifPresent(CatalogTestHarness::releaseScope);
     }
 
-    private static java.util.Optional<String> scopeFromTags(ExtensionContext context) {
+    private static Optional<String> scopeFromTags(ExtensionContext context) {
         for (String tag : context.getTags()) {
             if (tag.startsWith(TAG_PREFIX)) {
                 String name = tag.substring(TAG_PREFIX.length());
                 if (!name.isBlank()) {
-                    return java.util.Optional.of(name);
+                    return Optional.of(name);
                 }
             }
         }
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 }

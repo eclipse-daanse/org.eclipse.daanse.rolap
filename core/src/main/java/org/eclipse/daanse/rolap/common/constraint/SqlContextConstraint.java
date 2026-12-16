@@ -31,28 +31,31 @@ import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
-
+import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.LimitedMember;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.query.component.MemberExpression;
 import org.eclipse.daanse.olap.api.query.component.Query;
-import org.eclipse.daanse.rolap.common.constraint.TupleConstraintStruct;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.key.BitKey;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
-import org.eclipse.daanse.rolap.common.agg.MemberColumnPredicate;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -63,9 +66,15 @@ import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.element.MultiCardinalityDefaultMember;
-import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapVirtualCube;
+import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * limits the result of a Member SQL query to the current evaluation context.
@@ -93,15 +102,15 @@ public class SqlContextConstraint
     private boolean strict;
 
     /** Diagnostic: why a context contribution bailed to the recorder (reference) path. */
-    private static final org.slf4j.Logger BAIL_LOG =
-        org.slf4j.LoggerFactory.getLogger("daanse.sql.gen.bail");
+    private static final Logger BAIL_LOG =
+        LoggerFactory.getLogger("daanse.sql.gen.bail");
 
     private ContributionResult bail(String reason) {
         if (BAIL_LOG.isDebugEnabled()) {
             try {
                 BAIL_LOG.debug("contextContribution bail reason={} cube={} members={} slicer={}",
                     reason, evaluator.getCube().getName(),
-                    java.util.Arrays.toString(evaluator.getMembers()),
+                    Arrays.toString(evaluator.getMembers()),
                     evaluator.getSlicerMembers());
             } catch (RuntimeException ignore) {
                 BAIL_LOG.debug("contextContribution bail reason={}", reason);
@@ -120,7 +129,7 @@ public class SqlContextConstraint
         String ctx;
         try {
             ctx = "cube=" + evaluator.getCube().getName()
-                + " members=" + java.util.Arrays.toString(evaluator.getMembers())
+                + " members=" + Arrays.toString(evaluator.getMembers())
                 + " slicer=" + evaluator.getSlicerMembers();
         } catch (RuntimeException ignore) {
             ctx = "<context-unavailable>";
@@ -364,7 +373,7 @@ public class SqlContextConstraint
         // The member-children form takes no set composition (mirrored by the lifted parent twin),
         // so the class's executed calc mode is applied to the plain context leg directly: LIFTED
         // for EVERY family (plain context, Filter, TopCount and the SetConstraint/NECJ family).
-        return contextContribution(baseCube, aggStar, java.util.Optional.of(parent),
+        return contextContribution(baseCube, aggStar, Optional.of(parent),
             executedCalcLift());
     }
 
@@ -439,7 +448,7 @@ public class SqlContextConstraint
     protected ContributionResult toContribution(
         Cube baseCube, AggStar aggStar, CalcLift lift)
     {
-        return contextContribution(baseCube, aggStar, java.util.Optional.empty(), lift);
+        return contextContribution(baseCube, aggStar, Optional.empty(), lift);
     }
 
     /**
@@ -459,7 +468,7 @@ public class SqlContextConstraint
      * role-access restriction (not reproduced here), a column with no agg node, or an unresolvable
      * parent-key column.
      */
-    public java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate>
+    public Optional<Predicate>
         collapsedAggWhere(AggStar aggStar, Member parent)
     {
         return collapsedAggWhereState(aggStar, parent).where();
@@ -476,20 +485,20 @@ public class SqlContextConstraint
      */
     public record AggWhereResult(
             boolean bailed,
-            java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> where)
+            Optional<Predicate> where)
     {
         /** Shape not reproduced — the recorder MUST stay. Public for the candidate twin
          *  ({@code RolapNativeSet.SetConstraint.levelMembersAggWhereCandidateState}). */
         public static final AggWhereResult BAIL =
-            new AggWhereResult(true, java.util.Optional.empty());
+            new AggWhereResult(true, Optional.empty());
         /** Genuinely unconstrained — an empty WHERE is the faithful translation. */
         public static final AggWhereResult UNCONSTRAINED =
-            new AggWhereResult(false, java.util.Optional.empty());
+            new AggWhereResult(false, Optional.empty());
 
         public static AggWhereResult of(
-                org.eclipse.daanse.sql.statement.api.expression.Predicate predicate)
+                Predicate predicate)
         {
-            return new AggWhereResult(false, java.util.Optional.of(predicate));
+            return new AggWhereResult(false, Optional.of(predicate));
         }
     }
 
@@ -516,12 +525,12 @@ public class SqlContextConstraint
             Cube cube = evaluator.getCube();
             // The parenthesised parent-key group (addMemberConstraint), agg-substituted. A null return
             // signals an unresolvable / missing-agg column -> recorder path.
-            java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> parentGroup =
+            Optional<Predicate> parentGroup =
                 aggMemberKeyGroup(aggStar, cube, parent);
             if (parentGroup == null) {
                 return AggWhereResult.BAIL;
             }
-            List<org.eclipse.daanse.sql.statement.api.expression.Predicate> all = new ArrayList<>();
+            List<Predicate> all = new ArrayList<>();
             for (AggPlan.AggColumnPredicate acp : predicates) {
                 all.add(acp.predicate());
             }
@@ -532,7 +541,7 @@ public class SqlContextConstraint
                 return AggWhereResult.UNCONSTRAINED;
             }
             return AggWhereResult.of(
-                org.eclipse.daanse.sql.statement.api.Predicates.and(all));
+                Predicates.and(all));
         } catch (RuntimeException e) {
             return AggWhereResult.BAIL;
         }
@@ -552,7 +561,7 @@ public class SqlContextConstraint
      * classes {@link #collapsedAggWhere} bails on) OR the context contributes no column (a
      * fully unconstrained read has no WHERE).
      */
-    public java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate>
+    public Optional<Predicate>
         levelMembersAggWhere(AggStar aggStar)
     {
         return levelMembersAggWhereState(aggStar).where();
@@ -579,12 +588,12 @@ public class SqlContextConstraint
         if (predicates.isEmpty()) {
             return AggWhereResult.UNCONSTRAINED;
         }
-        List<org.eclipse.daanse.sql.statement.api.expression.Predicate> conjuncts = new ArrayList<>();
+        List<Predicate> conjuncts = new ArrayList<>();
         for (AggPlan.AggColumnPredicate acp : predicates) {
             conjuncts.add(acp.predicate());
         }
         return AggWhereResult.of(
-            org.eclipse.daanse.sql.statement.api.Predicates.and(conjuncts));
+            Predicates.and(conjuncts));
     }
 
     /**
@@ -616,10 +625,10 @@ public class SqlContextConstraint
      * non-null aggStar ({@code aggStar-mapper-has-no-agg-column-projection}). Reproduces the recorder's
      * HAVING that the WHERE-only route would otherwise drop.
      */
-    public java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate>
+    public Optional<Predicate>
         levelMembersAggHaving(AggStar aggStar)
     {
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 
     /**
@@ -636,14 +645,14 @@ public class SqlContextConstraint
      * filter references a dim-table caption/name.
      */
     public AggHaving levelMembersAggHavingWithJoins(AggStar aggStar) {
-        return new AggHaving(levelMembersAggHaving(aggStar), java.util.List.of());
+        return new AggHaving(levelMembersAggHaving(aggStar), List.of());
     }
 
     /** The result pair of {@link #levelMembersAggHavingWithJoins}: the compiled HAVING predicate
      *  (empty when the constraint carries none) plus the FROM registrations its compile performed. */
     public record AggHaving(
-        java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> having,
-        java.util.List<org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries.HavingJoin> joins) {
+        Optional<Predicate> having,
+        List<AggTupleQueries.HavingJoin> joins) {
     }
 
     /**
@@ -653,10 +662,10 @@ public class SqlContextConstraint
      * ({@code RolapNativeTopCount.TopCountConstraint}) overrides it to compile its order expression
      * against the agg columns.
      */
-    public java.util.Optional<ConstraintContribution.NativeOrder>
+    public Optional<ConstraintContribution.NativeOrder>
         levelMembersAggOrder(AggStar aggStar)
     {
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 
     /**
@@ -676,16 +685,16 @@ public class SqlContextConstraint
      * must render as {@code IS NULL}, never leak as a literal) — matching
      * {@code StarPredicateTranslator}.
      */
-    private static org.eclipse.daanse.sql.statement.api.expression.Predicate contextValuePredicate(
-        org.eclipse.daanse.sql.statement.api.expression.SqlExpression col, Object value,
-        org.eclipse.daanse.sql.model.type.Datatype datatype)
+    private static Predicate contextValuePredicate(
+        SqlExpression col, Object value,
+        Datatype datatype)
     {
         return (value == null || value == Util.sqlNullValue)
-            ? org.eclipse.daanse.sql.statement.api.Predicates.isNull(col)
-            : org.eclipse.daanse.sql.statement.api.Predicates.comparison(
+            ? Predicates.isNull(col)
+            : Predicates.comparison(
                 col,
-                org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.EQ,
-                org.eclipse.daanse.sql.statement.api.Expressions.literal(value, datatype));
+                ComparisonOperator.EQ,
+                Expressions.literal(value, datatype));
     }
 
     /**
@@ -755,7 +764,7 @@ public class SqlContextConstraint
             }
             // Slicer tuples (disjoint / multi-level) and their per-column IN factoring are NOT reproduced
             // in this collapsed twin — bail if any are present.
-            org.eclipse.daanse.olap.api.calc.tuple.TupleList slicerTuples =
+            TupleList slicerTuples =
                 ev.getOptimizedSlicerTuples(cube != null);
             if (slicerTuples != null && !slicerTuples.isEmpty()) {
                 return null;
@@ -822,15 +831,15 @@ public class SqlContextConstraint
      * single-member restriction is exactly this agg-substituted single-parent form (the recorder's
      * {@code MemberConstraintWriter.addMemberConstraint} for one member).
      */
-    protected java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate>
+    protected Optional<Predicate>
         aggMemberKeyGroup(AggStar aggStar, Cube cube, Member parent)
     {
-        List<org.eclipse.daanse.sql.statement.api.expression.Predicate> equalities = new ArrayList<>();
+        List<Predicate> equalities = new ArrayList<>();
         for (Member m = parent; m != null && !m.isAll(); m = m.getParentMember()) {
             if (m.isNull()) {
                 // Always-false (1 = 0) — a null member has no children.
-                return java.util.Optional.of(
-                    org.eclipse.daanse.sql.statement.api.Predicates.or(List.of()));
+                return Optional.of(
+                    Predicates.or(List.of()));
             }
             Level level = m.getLevel();
             RolapStar.Column column = Star.of( level ).starKeyColumn( cube );
@@ -841,24 +850,24 @@ public class SqlContextConstraint
             if (aggColumn == null) {
                 return null;
             }
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression col = aggColumn.toSqlExpression();
+            SqlExpression col = aggColumn.toSqlExpression();
             if (col == null) {
                 return null;
             }
             if (Star.keyOf(m).key() == Util.sqlNullValue) {
-                equalities.add(org.eclipse.daanse.sql.statement.api.Predicates.isNull(col));
+                equalities.add(Predicates.isNull(col));
             } else {
-                equalities.add(org.eclipse.daanse.sql.statement.api.Predicates.comparison(
+                equalities.add(Predicates.comparison(
                     col,
-                    org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.EQ,
-                    org.eclipse.daanse.sql.statement.api.Expressions.literal(Star.keyOf(m).key(), Star.of(level).keyDatatype())));
+                    ComparisonOperator.EQ,
+                    Expressions.literal(Star.keyOf(m).key(), Star.of(level).keyDatatype())));
             }
             if (level.isUnique()) {
                 break;
             }
         }
-        return equalities.isEmpty() ? java.util.Optional.empty()
-            : java.util.Optional.of(org.eclipse.daanse.sql.statement.api.Predicates.and(equalities));
+        return equalities.isEmpty() ? Optional.empty()
+            : Optional.of(Predicates.and(equalities));
     }
 
     /**
@@ -875,7 +884,7 @@ public class SqlContextConstraint
      * ({@code calc-context-member-*} / {@code calc-slicer-member-*}) distinct. Static +
      * package-visible for the unit pin.
      */
-    static java.util.Optional<String> calcGateBailReason(
+    static Optional<String> calcGateBailReason(
         Iterable<? extends Member> members, String kind, CalcLift lift, boolean strict)
     {
         for (Member m : members) {
@@ -886,16 +895,16 @@ public class SqlContextConstraint
                         // the lifted twin lets it fall through into the same expansion.
                         continue;
                     }
-                    return java.util.Optional.of(
+                    return Optional.of(
                         "calc-" + kind + "-member-unsupported:" + m.getUniqueName());
                 }
                 if (lift == CalcLift.COMPOSED) {
-                    return java.util.Optional.of(
+                    return Optional.of(
                         "calc-" + kind + "-member-supported:" + m.getUniqueName());
                 }
             }
         }
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 
     /**
@@ -921,7 +930,7 @@ public class SqlContextConstraint
     private ContributionResult contextContribution(
         Cube baseCube,
         AggStar aggStar,
-        java.util.Optional<Member> parent,
+        Optional<Member> parent,
         CalcLift lift)
     {
         // AGG MODE: a non-null aggStar does not blanket-bail. The context columns are
@@ -950,7 +959,7 @@ public class SqlContextConstraint
             }
         }
         // Tuple / disjoint slicers and role-based access are out of the simple scope.
-        org.eclipse.daanse.olap.api.calc.tuple.TupleList slicerTuples =
+        TupleList slicerTuples =
             evaluator.getOptimizedSlicerTuples(cube != null);
         // A slicer tuple list — single OR multi-level — is reproduced below as the
         // addContextConstraintTuples Or(And(...)) predicate, which StarPredicateTranslator collapses to a
@@ -993,7 +1002,7 @@ public class SqlContextConstraint
         // executed LIFTED mode drops the -supported: bail and, on a
         // non-strict constraint, the -unsupported: bail too (writer parity); COMPOSED keeps both.
         Member[] ctxMembers = evaluator.getMembers();
-        java.util.Optional<String> calcBail =
+        Optional<String> calcBail =
             calcGateBailReason(
                 Arrays.asList(ctxMembers).subList(1, ctxMembers.length), "context", lift, strict)
             .or(() -> calcGateBailReason(
@@ -1029,7 +1038,7 @@ public class SqlContextConstraint
             // TupleList). They are reproduced
             // below as one addContextConstraintTuples replay per list
             // (slicerTupleListsContribution).
-            List<org.eclipse.daanse.olap.api.calc.tuple.TupleList> disjoinedTupleLists =
+            List<TupleList> disjoinedTupleLists =
                 expanded.getDisjoinedTupleLists();
             Member[] members = expanded.getMembersArray();
             if (members.length > 0 && !Star.isStored(members[0])) {
@@ -1085,19 +1094,19 @@ public class SqlContextConstraint
                 // tuple routing is active (addContextConstraint's exact composition), then one
                 // addContextConstraintTuples replay per list. The factored per-column loop below
                 // is NOT taken on that recorder branch.
-                List<org.eclipse.daanse.olap.api.calc.tuple.TupleList> slicerTupleLists =
+                List<TupleList> slicerTupleLists =
                     new ArrayList<>(disjoinedTupleLists);
                 if (useSlicerTuplePred) {
                     slicerTupleLists.add(slicerTuples);
                 }
                 return slicerTupleListsContribution(cube, slicerTupleLists, request, parent);
             }
-            org.eclipse.daanse.rolap.common.star.StarPredicate slicerTuplePred =
+            StarPredicate slicerTuplePred =
                 useSlicerTuplePred ? ContextConstraintWriter.getSlicerTuplesPredicatePure(slicerTuples, cube) : null;
-            org.eclipse.daanse.olap.key.BitKey slicerBitKey =
+            BitKey slicerBitKey =
                 (slicerTuplePred != null) ? slicerTuplePred.getConstrainedColumnBitKey() : null;
 
-            List<org.eclipse.daanse.sql.statement.api.expression.Predicate> predicates = new ArrayList<>();
+            List<Predicate> predicates = new ArrayList<>();
             List<RolapStar.Table> joinTables = new ArrayList<>();
             List<ConstraintContribution.ColumnPredicate> ordered = new ArrayList<>();
             // The agg-join channel: the SAME conjuncts with their aggregate-table
@@ -1115,7 +1124,7 @@ public class SqlContextConstraint
                     slicerMap = SlicerAnalyzer.getSlicerMemberMap(ev);
                 }
                 if (slicerMap.containsKey(column.getExpression())) {
-                    java.util.List<Member> colSlicerMembers =
+                    List<Member> colSlicerMembers =
                         ContextConstraintWriter.getNonAllMembers(slicerMap.get(column.getExpression()));
                     if (colSlicerMembers.size() > 1) {
                         // Multi-valued slicer column => the per-column factored IN, via the pure twin
@@ -1132,8 +1141,8 @@ public class SqlContextConstraint
                                 throw dead("agg-missing-column");
                             }
                         }
-                        java.util.Optional<java.util.List<
-                            org.eclipse.daanse.sql.statement.api.expression.Predicate>> inParts =
+                        Optional<List<
+                            Predicate>> inParts =
                             MemberConstraintWriter.generateSingleValueInPredicatePure(
                                 cube, aggStar, colSlicerMembers,
                                 colSlicerMembers.get(0).getLevel(),
@@ -1141,7 +1150,7 @@ public class SqlContextConstraint
                         if (inParts.isEmpty()) {
                             throw dead("multi-value-slicer-pure:" + column.getExpression());
                         }
-                        for (org.eclipse.daanse.sql.statement.api.expression.Predicate p : inParts.get()) {
+                        for (Predicate p : inParts.get()) {
                             predicates.add(p);
                             joinTables.add(column.getTable());
                             ordered.add(new ConstraintContribution.ColumnPredicate(column.getTable(), p));
@@ -1154,7 +1163,7 @@ public class SqlContextConstraint
                     }
                 }
                 Object value = values[i];
-                org.eclipse.daanse.sql.statement.api.expression.Predicate p;
+                Predicate p;
                 if (aggStar != null) {
                     // AGG MODE: the agg node in place of the base column node (the shared
                     // aggContextColumnPredicate rule) — provenance collected for the AggPlan.
@@ -1177,9 +1186,9 @@ public class SqlContextConstraint
             // tables joined. The whole predicate attaches to its first column's table for the mapper's
             // [join, where] interleaving (single-dimension slicers — the common case — are one table).
             if (slicerTuplePred != null) {
-                org.eclipse.daanse.sql.statement.api.expression.Predicate slicerWhere =
-                    org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator.toPredicate(slicerTuplePred);
-                java.util.LinkedHashSet<RolapStar.Table> slicerTables =
+                Predicate slicerWhere =
+                    StarPredicateTranslator.toPredicate(slicerTuplePred);
+                LinkedHashSet<RolapStar.Table> slicerTables =
                     slicerTupleJoinTables(slicerTuples, cube);
                 if (slicerTables.isEmpty()) {
                     throw dead("slicer-tuple-no-columns");
@@ -1190,7 +1199,7 @@ public class SqlContextConstraint
                     slicerTables.iterator().next(), slicerWhere));
             }
             // Role-based access (addRoleAccessConstraints, applied after the context columns).
-            java.util.Optional<String> roleBail =
+            Optional<String> roleBail =
                 appendRoleAccessParts(cube, aggStar, predicates, joinTables, ordered, aggPredicates);
             if (roleBail.isPresent()) {
                 throw dead(roleBail.get());
@@ -1200,11 +1209,11 @@ public class SqlContextConstraint
             // AGG MODE: the parenthesised parent-key group built on the AGG column nodes — the
             // existing aggMemberKeyGroup twin of JoinPlanner.memberKeyConstraint (its null return is
             // a BAIL signal, distinct from the empty all-member group).
-            java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> parentPredicate;
+            Optional<Predicate> parentPredicate;
             if (aggStar != null) {
                 parentPredicate = parent.isPresent()
                     ? aggMemberKeyGroup(aggStar, cube, parent.get())
-                    : java.util.Optional.empty();
+                    : Optional.empty();
                 if (parentPredicate == null) {
                     throw dead("agg-parent-key");
                 }
@@ -1241,8 +1250,8 @@ public class SqlContextConstraint
             // top-level And into separate WHERE conjuncts, so a single GROUPED conjunct (the
             // parenthesised parent-key/member-set And) must sit one level below the split or it
             // loses its parentheses. A plain single comparison is unaffected (split unwraps it).
-            org.eclipse.daanse.sql.statement.api.expression.Predicate where =
-                org.eclipse.daanse.sql.statement.api.Predicates.and(predicates);
+            Predicate where =
+                Predicates.and(predicates);
             // Per-column ordering lets the mapper interleave [join, that table's where(s)] exactly like
             // the recorded path. The parent-key restriction (member-children) is redundant in the
             // fact-join case: it is added both via addContextConstraint (after setContext(parent), so
@@ -1255,7 +1264,7 @@ public class SqlContextConstraint
             // duplicate of the unparenthesised context columns and survives as a trailing WHERE conjunct.
             // The member mapper appends it after the interleaved context (tuple path: empty parent).
             return ContributionResult.of(withAggPlanIfRouted(
-                new ConstraintContribution(java.util.Optional.of(where), joinTables, orderedToUse,
+                new ConstraintContribution(Optional.of(where), joinTables, orderedToUse,
                     parentPredicate).withFactJoinRequired(isJoinRequired()),
                 aggStar, aggPredicates));
         } catch (RuntimeException e) {
@@ -1292,43 +1301,43 @@ public class SqlContextConstraint
      */
     private ContributionResult slicerTupleListsContribution(
         Cube cube,
-        List<org.eclipse.daanse.olap.api.calc.tuple.TupleList> slicerTupleLists,
+        List<TupleList> slicerTupleLists,
         CellRequest request,
-        java.util.Optional<Member> parent)
+        Optional<Member> parent)
     {
-        List<org.eclipse.daanse.sql.statement.api.expression.Predicate> predicates = new ArrayList<>();
+        List<Predicate> predicates = new ArrayList<>();
         List<RolapStar.Table> joinTables = new ArrayList<>();
         List<ConstraintContribution.ColumnPredicate> ordered = new ArrayList<>();
         RolapStar.Column[] columns = request.getConstrainedColumns();
         Object[] values = request.getSingleValues();
-        for (org.eclipse.daanse.olap.api.calc.tuple.TupleList tupleList : slicerTupleLists) {
-            org.eclipse.daanse.rolap.common.star.StarPredicate listPred =
+        for (TupleList tupleList : slicerTupleLists) {
+            StarPredicate listPred =
                 ContextConstraintWriter.getSlicerTuplesPredicatePure(tupleList, cube);
-            org.eclipse.daanse.olap.key.BitKey listBitKey = listPred.getConstrainedColumnBitKey();
+            BitKey listBitKey = listPred.getConstrainedColumnBitKey();
             for (int i = 0; i < columns.length; i++) {
                 RolapStar.Column column = columns[i];
                 if (listBitKey.get(column.getBitPosition())) {
                     // constrained by this list's tuple predicate (added below) — skip here.
                     continue;
                 }
-                org.eclipse.daanse.sql.statement.api.expression.Predicate p = contextValuePredicate(
+                Predicate p = contextValuePredicate(
                     JoinPlanner.expressionFor(column), values[i], column.getDatatype());
                 predicates.add(p);
                 joinTables.add(column.getTable());
                 ordered.add(new ConstraintContribution.ColumnPredicate(column.getTable(), p));
             }
-            java.util.LinkedHashSet<RolapStar.Table> listTables =
+            LinkedHashSet<RolapStar.Table> listTables =
                 slicerTupleJoinTables(tupleList, cube);
             if (listTables.isEmpty()) {
                 throw dead("slicer-tuple-no-columns");
             }
-            org.eclipse.daanse.sql.statement.api.expression.Predicate listWhere =
-                org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator.toPredicate(listPred);
+            Predicate listWhere =
+                StarPredicateTranslator.toPredicate(listPred);
             predicates.add(listWhere);
             joinTables.addAll(listTables);
             ordered.add(new ConstraintContribution.ColumnPredicate(
                 listTables.iterator().next(), listWhere));
-            java.util.Optional<String> roleBail =
+            Optional<String> roleBail =
                 appendRoleAccessParts(cube, null, predicates, joinTables, ordered, null);
             if (roleBail.isPresent()) {
                 throw dead(roleBail.get());
@@ -1336,13 +1345,13 @@ public class SqlContextConstraint
         }
         // Tail parity with contextContribution (non-agg): the parent-key group, the And wrap
         // (predicates are never empty here — each list contributed its tuple predicate).
-        java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> parentPredicate =
+        Optional<Predicate> parentPredicate =
             parent.flatMap(p -> JoinPlanner.memberKeyConstraint(p));
         parentPredicate.ifPresent(predicates::add);
-        org.eclipse.daanse.sql.statement.api.expression.Predicate where =
-            org.eclipse.daanse.sql.statement.api.Predicates.and(predicates);
+        Predicate where =
+            Predicates.and(predicates);
         return ContributionResult.of(
-            new ConstraintContribution(java.util.Optional.of(where), joinTables, ordered,
+            new ConstraintContribution(Optional.of(where), joinTables, ordered,
                 parentPredicate).withFactJoinRequired(isJoinRequired()));
     }
 
@@ -1353,10 +1362,10 @@ public class SqlContextConstraint
      * list is differently ordered, which renders the joins in the wrong sequence for
      * multi-dimension tuples.
      */
-    private static java.util.LinkedHashSet<RolapStar.Table> slicerTupleJoinTables(
-        org.eclipse.daanse.olap.api.calc.tuple.TupleList slicerTuples, Cube cube)
+    private static LinkedHashSet<RolapStar.Table> slicerTupleJoinTables(
+        TupleList slicerTuples, Cube cube)
     {
-        java.util.LinkedHashSet<RolapStar.Table> slicerTables = new java.util.LinkedHashSet<>();
+        LinkedHashSet<RolapStar.Table> slicerTables = new LinkedHashSet<>();
         for (List<Member> tuple : slicerTuples) {
             for (Member tupleMember : tuple) {
                 for (Member m = tupleMember; m != null; m = m.getParentMember()) {
@@ -1388,39 +1397,39 @@ public class SqlContextConstraint
      * grep-stable {@code agg-role-access} reason. Returns a present BAIL REASON when a role shape
      * is not expressible; empty = all parts appended.
      */
-    private java.util.Optional<String> appendRoleAccessParts(
+    private Optional<String> appendRoleAccessParts(
         Cube cube,
         AggStar aggStar,
-        List<org.eclipse.daanse.sql.statement.api.expression.Predicate> predicates,
+        List<Predicate> predicates,
         List<RolapStar.Table> joinTables,
         List<ConstraintContribution.ColumnPredicate> ordered,
         List<AggPlan.AggColumnPredicate> aggPredicates)
     {
-        java.util.Map<Level, List<Member>> roleMembers =
+        Map<Level, List<Member>> roleMembers =
             ContextConstraintWriter.getRoleConstraintMembers(
                 getEvaluator().getCatalogReader(), getEvaluator().getMembers());
-        for (java.util.Map.Entry<Level, List<Member>> entry : roleMembers.entrySet()) {
+        for (Map.Entry<Level, List<Member>> entry : roleMembers.entrySet()) {
             Level roleLevel = entry.getKey();
             if (!Star.isCubeLevel(roleLevel)) {
-                return java.util.Optional.of("role-level-not-cube-level");
+                return Optional.of("role-level-not-cube-level");
             }
             RolapStar.Column roleKey = Star.of(roleLevel).starKeyColumn(cube);
             AggStar.Table.Column roleAggColumn = null;
             if (aggStar != null) {
                 roleAggColumn = (roleKey == null) ? null : resolvedAggColumn(aggStar, roleKey);
                 if (roleAggColumn == null) {
-                    return java.util.Optional.of("agg-role-access");
+                    return Optional.of("agg-role-access");
                 }
             }
-            java.util.Optional<List<org.eclipse.daanse.sql.statement.api.expression.Predicate>> roleParts =
+            Optional<List<Predicate>> roleParts =
                 MemberConstraintWriter.generateSingleValueInPredicatePure(
                     cube, aggStar, entry.getValue(), roleLevel, strict, false, true);
             if (roleParts.isEmpty() || roleKey == null) {
-                return java.util.Optional.of(
+                return Optional.of(
                     "role-constraint-unresolved:" + roleLevel.getUniqueName());
             }
             RolapStar.Table roleTable = roleKey.getTable();
-            for (org.eclipse.daanse.sql.statement.api.expression.Predicate part : roleParts.get()) {
+            for (Predicate part : roleParts.get()) {
                 predicates.add(part);
                 joinTables.add(roleTable);
                 ordered.add(new ConstraintContribution.ColumnPredicate(roleTable, part));
@@ -1432,7 +1441,7 @@ public class SqlContextConstraint
                 }
             }
         }
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 
     /**
@@ -1448,7 +1457,7 @@ public class SqlContextConstraint
         // members[0] is the Measure, so loop starts at 1
         for (int i = 1; i < members.length; i++) {
             if (!members[i].isAll()
-                || members[i] instanceof org.eclipse.daanse.olap.api.element.LimitedMember
+                || members[i] instanceof LimitedMember
                 || members[i] instanceof MultiCardinalityDefaultMember)
             {
                 return true;

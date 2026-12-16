@@ -31,6 +31,7 @@ import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
@@ -41,6 +42,8 @@ import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
+import org.eclipse.daanse.olap.api.query.component.FunctionCall;
+import org.eclipse.daanse.olap.api.query.component.Literal;
 import org.eclipse.daanse.olap.api.query.component.MemberExpression;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.common.Util;
@@ -49,8 +52,15 @@ import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.constraint.CalculatedMemberExpander;
 import org.eclipse.daanse.rolap.common.constraint.ContextConstraintWriter;
 import org.eclipse.daanse.rolap.common.constraint.SlicerAnalyzer;
+import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.rolap.common.sql.AggPlan;
+import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
+import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
+import org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 
 /**
  * Computes a Filter(set, condition) in SQL.
@@ -128,24 +138,24 @@ public class RolapNativeFilter extends RolapNativeSet {
      * expressible, or the condition compiler fails outright.
      */
     @Override
-    protected org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
+    protected ContributionResult toContribution(
         Cube baseCube, AggStar aggStar, CalcLift lift ) {
-      java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> having;
+      Optional<Predicate> having;
       try {
         // Compile against a scratch seam: the emitted node is self-contained (columns carry their table
         // aliases; a HAVING-alias dialect resolves the SELECT alias at render time), and the FROM side
         // effects are owned by the contribution (joinTables / factJoinRequired below).
         RolapNativeSql sql = new RolapNativeSql(
-            NativeSqlContext.scratch( org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of(
+            NativeSqlContext.scratch( SqlQueryCapabilities.of(
                 RelationalContext.of(getEvaluator().getCatalogReader().getContext()).getDialect() ) ),
             aggStar, getEvaluator(), args[0].getLevel() );
-        having = java.util.Optional.ofNullable( sql.generateFilterPredicate( filterExpr ) );
+        having = Optional.ofNullable( sql.generateFilterPredicate( filterExpr ) );
       } catch ( RuntimeException e ) {
         LOGGER.debug( "FilterConstraint condition compile failed", e );
         return bail( "filter-condition-error" );
       }
       if ( getEvaluator().isNonEmpty() || isJoinRequired() ) {
-        org.eclipse.daanse.rolap.common.sql.ContributionResult base =
+        ContributionResult base =
             super.toContribution( baseCube, aggStar, lift );
         if ( !base.isSupported() ) {
           return bail( "filter-base-context-empty" );
@@ -153,18 +163,18 @@ public class RolapNativeFilter extends RolapNativeSet {
         // withNativeHaving carries everything else — incl. factJoinRequired (dropping it would let
         // the mapper's same-dimension gate skip the fact join the measure HAVING references) and the
         // agg-join channel of an agg-routed base contribution.
-        return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(
+        return ContributionResult.of(
             base.contribution().withNativeHaving( having ) );
       }
       // No context: just the condition HAVING over the plain level-members snowflake. Under an agg
       // routing the HAVING above was compiled agg-substituted (RolapNativeSql + aggStar), so the
       // translation is complete with no context predicates — a PRESENT, empty-predicates AggPlan
       // (the valid unconstrained plan), never an absent one.
-      org.eclipse.daanse.rolap.common.sql.ConstraintContribution pureHaving =
-          org.eclipse.daanse.rolap.common.sql.ConstraintContribution.EMPTY.withNativeHaving( having );
-      return org.eclipse.daanse.rolap.common.sql.ContributionResult.of( aggStar == null ? pureHaving
-          : pureHaving.withAggPlan( new org.eclipse.daanse.rolap.common.sql.AggPlan(
-              aggStar, java.util.List.of() ) ) );
+      ConstraintContribution pureHaving =
+          ConstraintContribution.EMPTY.withNativeHaving( having );
+      return ContributionResult.of( aggStar == null ? pureHaving
+          : pureHaving.withAggPlan( new AggPlan(
+              aggStar, List.of() ) ) );
     }
 
     /**
@@ -174,10 +184,10 @@ public class RolapNativeFilter extends RolapNativeSet {
      * {@link #levelMembersAggHaving} instead).
      */
     @Override
-    public org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint.AggWhereResult
+    public SqlContextConstraint.AggWhereResult
         levelMembersAggWhereCandidateState( AggStar aggStar ) {
       if ( !( getEvaluator().isNonEmpty() || isJoinRequired() ) ) {
-        return org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint
+        return SqlContextConstraint
             .AggWhereResult.UNCONSTRAINED;
       }
       return super.levelMembersAggWhereCandidateState( aggStar );
@@ -190,7 +200,7 @@ public class RolapNativeFilter extends RolapNativeSet {
      * that call it directly. A null condition predicate yields {@link java.util.Optional#empty()}.
      */
     @Override
-    public java.util.Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate>
+    public Optional<Predicate>
         levelMembersAggHaving( AggStar aggStar ) {
       return levelMembersAggHavingWithJoins( aggStar ).having();
     }
@@ -204,26 +214,26 @@ public class RolapNativeFilter extends RolapNativeSet {
      * A failed compile yields the empty pair.
      */
     @Override
-    public org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint.AggHaving
+    public SqlContextConstraint.AggHaving
         levelMembersAggHavingWithJoins( AggStar aggStar ) {
-      final java.util.List<org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries.HavingJoin> joins =
-          new java.util.ArrayList<>();
+      final List<AggTupleQueries.HavingJoin> joins =
+          new ArrayList<>();
       try {
         RolapNativeSql sql = new RolapNativeSql(
             NativeSqlContext.scratchCollecting(
-                org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of(
+                SqlQueryCapabilities.of(
                     RelationalContext.of(getEvaluator().getCatalogReader().getContext()).getDialect() ),
                 ( hierarchy, expression ) -> joins.add(
-                    new org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries.HavingJoin(
+                    new AggTupleQueries.HavingJoin(
                         hierarchy, expression ) ) ),
             aggStar, getEvaluator(), args[0].getLevel() );
-        return new org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint.AggHaving(
-            java.util.Optional.ofNullable( sql.generateFilterPredicate( filterExpr ) ),
-            java.util.List.copyOf( joins ) );
+        return new SqlContextConstraint.AggHaving(
+            Optional.ofNullable( sql.generateFilterPredicate( filterExpr ) ),
+            List.copyOf( joins ) );
       } catch ( RuntimeException e ) {
         LOGGER.debug( "FilterConstraint agg HAVING compile failed", e );
-        return new org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint.AggHaving(
-            java.util.Optional.empty(), java.util.List.of() );
+        return new SqlContextConstraint.AggHaving(
+            Optional.empty(), List.of() );
       }
     }
 
@@ -246,7 +256,7 @@ public class RolapNativeFilter extends RolapNativeSet {
      * </p>
      */
     public boolean isSupported( Context<?> context ) {
-      if ( org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of( RelationalContext.of(context).getDialect() ).unlimitedValueList() ) {
+      if ( SqlQueryCapabilities.of( RelationalContext.of(context).getDialect() ).unlimitedValueList() ) {
         // The single limit producer cannot fire on an unlimited-value-list dialect.
         return true;
       }
@@ -289,7 +299,7 @@ public class RolapNativeFilter extends RolapNativeSet {
       key.add( getEvaluator().isNonEmpty() );
 
       if ( this.getEvaluator() instanceof RolapEvaluator ) {
-        key.add( ( (RolapEvaluator) this.getEvaluator() ).getSlicerMembers() );
+        key.add( this.getEvaluator().getSlicerMembers() );
       }
 
       return key;
@@ -321,7 +331,7 @@ protected boolean restrictMemberTypes() {
    * potentially true by the caller.
    */
   private static EmptyVerdict conditionMayAcceptEmpty( Expression exp ) {
-    if ( !( exp instanceof org.eclipse.daanse.olap.api.query.component.FunctionCall call ) ) {
+    if ( !( exp instanceof FunctionCall call ) ) {
       return EmptyVerdict.UNKNOWN;
     }
     String name = call.getOperationAtom().name();
@@ -352,8 +362,8 @@ protected boolean restrictMemberTypes() {
     case ">", "<", ">=", "<=", "=", "<>": {
       // false on empty as soon as one operand reads a cell; a pure
       // literal-vs-literal comparison is constant and stays UNKNOWN
-      boolean cellDependent = !( callArgs[0] instanceof org.eclipse.daanse.olap.api.query.component.Literal )
-          || !( callArgs[1] instanceof org.eclipse.daanse.olap.api.query.component.Literal );
+      boolean cellDependent = !( callArgs[0] instanceof Literal )
+          || !( callArgs[1] instanceof Literal );
       return cellDependent ? EmptyVerdict.FALSE : EmptyVerdict.UNKNOWN;
     }
     default:
@@ -407,7 +417,7 @@ protected NativeEvaluator createEvaluator( RolapEvaluator evaluator, FunctionDef
     // convertibility; the node is discarded (the real HAVING is regenerated in
     // FilterConstraint.toContribution).
     RolapNativeSql sql = new RolapNativeSql(
-        NativeSqlContext.scratch( org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of( RelationalContext.of(context).getDialect() ) ),
+        NativeSqlContext.scratch( SqlQueryCapabilities.of( RelationalContext.of(context).getDialect() ) ),
         null, evaluator, cjArgs[0].getLevel() );
     final Expression filterExpr = args[1];
     if ( sql.generateFilterPredicate( filterExpr ) == null ) {

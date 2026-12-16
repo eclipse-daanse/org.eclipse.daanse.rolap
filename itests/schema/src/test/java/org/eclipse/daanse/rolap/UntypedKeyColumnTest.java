@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.connection.Connection;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.result.Position;
@@ -83,7 +84,7 @@ class UntypedKeyColumnTest {
     }
 
     private static Level level(Connection connection, String name) {
-        org.eclipse.daanse.olap.api.element.Cube cube = connection.getCatalog()
+        Cube cube = connection.getCatalog()
                 .lookupCube(UntypedKeyColumnInstance.CUBE_NAME)
                 .orElseThrow();
         Hierarchy hierarchy = cube.getHierarchies().stream()

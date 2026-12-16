@@ -30,23 +30,35 @@
 package org.eclipse.daanse.rolap.common.star;
 
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias;
-import static org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias;
 
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.rolap.common.Utils;
+import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.HierarchyRows;
+import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.UsageJoin;
+import org.eclipse.daanse.rolap.common.RolapRuntimeException;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.element.RolapDimension;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -93,7 +105,7 @@ public class HierarchyUsage {
      * identifies the usage, and determines which join conditions need to be
      * used.
      */
-    protected final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource fact;
+    protected final RelationalSource fact;
 
     /**
      * This matches the hierarchy - may not be unique.
@@ -124,7 +136,7 @@ public class HierarchyUsage {
      * the {@link #fact} table.
      */
     /** The fact column the usage joins by, as described ({@link org.eclipse.daanse.olap.metadata.relational.UsageJoin}); identity. */
-    private final org.eclipse.daanse.olap.metadata.relational.ColumnDef foreignKey;
+    private final ColumnDef foreignKey;
 
     /**
      * not NULL for DimensionUsage
@@ -165,7 +177,7 @@ public class HierarchyUsage {
     public HierarchyUsage(
         RolapCube cube,
         RolapHierarchy hierarchy,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDim)
+        DimensionConnector cubeDim)
     {
         assert cubeDim != null : "precondition: cubeDim != null";
 
@@ -176,7 +188,7 @@ public class HierarchyUsage {
         // foreignKey
         this.name = RolapDimension.getDimensionName(cubeDim);
         this.foreignKey = cube.getCatalog().describeColumn(cubeDim.getForeignKey());
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension du = cubeDim.getDimension();
+        Dimension du = cubeDim.getDimension();
 
         this.kind = Kind.SHARED;
 
@@ -320,10 +332,10 @@ public class HierarchyUsage {
         String sourceDimension,
         Hierarchy hierarchy,
         org.eclipse.daanse.olap.metadata.relational.RelationalSource hierarchyRelation,
-        org.eclipse.daanse.olap.metadata.relational.UsageJoin join,
-        org.eclipse.daanse.olap.metadata.relational.HierarchyRows rows,
-        java.util.function.Function<Level, SqlExpression> keyExpOf,
-        java.util.function.UnaryOperator<String> sharedAliasOf)
+        UsageJoin join,
+        HierarchyRows rows,
+        Function<Level, SqlExpression> keyExpOf,
+        UnaryOperator<String> sharedAliasOf)
     {
         this.fact = null;
         this.name = name;
@@ -355,11 +367,11 @@ public class HierarchyUsage {
         } else if (rows != null && rows.primaryKey() != null) {
             // 2. a "primaryKey" attribute of <Hierarchy>, with "primaryKeyTable" where the hierarchy is a join
             String pkTable = rows.primaryKeyTable() != null ? rows.primaryKeyTable()
-                    : rows.primaryKey() instanceof org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef physical
+                    : rows.primaryKey() instanceof PhysicalColumnDef physical
                             && physical.table() != null ? physical.table().name() : null;
             this.joinTable = findJoinTable(hierarchy, hierarchyRelation, pkTable);
-            this.joinExp = new org.eclipse.daanse.rolap.element.RolapColumn(
-                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(this.joinTable),
+            this.joinExp = new RolapColumn(
+                    DescribedRelations.alias(this.joinTable),
                     rows.primaryKey().name());
         } else {
             // 3. neither: the join is to the key of the last level
@@ -370,7 +382,7 @@ public class HierarchyUsage {
         }
         // Unless this hierarchy is drawing from the fact table, we need a join expression and a foreign key.
         final boolean inFactTable =
-                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(this.joinTable, fact);
+                DescribedRelations.equalsQuery(this.joinTable, fact);
         if (!inFactTable) {
             if (this.joinExp == null) {
                 throw new OlapRuntimeException(MessageFormat.format(
@@ -433,7 +445,7 @@ public class HierarchyUsage {
     public String getName() {
         return this.name;
     }
-    public org.eclipse.daanse.olap.metadata.relational.ColumnDef getForeignKey() {
+    public ColumnDef getForeignKey() {
         return this.foreignKey;
     }
     public String getSource() {
@@ -506,7 +518,7 @@ public class HierarchyUsage {
     void init(
         RolapCube cube,
         RolapHierarchy hierarchy,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDim)
+        DimensionConnector cubeDim)
     {
         // Three ways that a hierarchy can be joined to the fact table.
         if (cubeDim != null && cubeDim.getLevel() != null) {
@@ -540,11 +552,11 @@ public class HierarchyUsage {
                 findJoinTable(
                     hierarchy,
                     hierarchy.getHierarchyMapping().getPrimaryKey().getOwner()
-                        instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet named
+                        instanceof NamedColumnSet named
                         ? named : null);
             this.joinExp =
-                new org.eclipse.daanse.rolap.element.RolapColumn(
-                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(this.joinTable),
+                new RolapColumn(
+                    DescribedRelations.alias(this.joinTable),
                     hierarchy.getHierarchyMapping().getPrimaryKey().getName());
         } else {
             // 3. If neither of the above, the join is assumed to be to key of
@@ -564,7 +576,7 @@ public class HierarchyUsage {
 
         // Unless this hierarchy is drawing from the fact table, we need
         // a join expresion and a foreign key.
-        final boolean inFactTable = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(this.joinTable, cube.getCatalog().describe(cube.getFact()));
+        final boolean inFactTable = DescribedRelations.equalsQuery(this.joinTable, cube.getCatalog().describe(cube.getFact()));
         if (!inFactTable) {
             if (this.joinExp == null) {
                 throw new OlapRuntimeException(MessageFormat.format(
@@ -591,7 +603,7 @@ public class HierarchyUsage {
      */
     private org.eclipse.daanse.olap.metadata.relational.RelationalSource findJoinTable(
         RolapHierarchy hierarchy,
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet tab)
+        NamedColumnSet tab)
     {
         final org.eclipse.daanse.olap.metadata.relational.RelationalSource table;
         if (tab == null || tab.getName() == null) {
@@ -651,7 +663,7 @@ public class HierarchyUsage {
             org.eclipse.daanse.olap.metadata.relational.RelationalSource found = find(join.left().source(), tableName);
             yield found != null ? found : find(join.right().source(), tableName);
         }
-        case null -> throw new org.eclipse.daanse.rolap.common.RolapRuntimeException("Rlation: find error");
+        case null -> throw new RolapRuntimeException("Rlation: find error");
         };
     }
 }

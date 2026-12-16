@@ -12,6 +12,10 @@
 */
 package org.eclipse.daanse.rolap.aggregator.countbased;
 
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
+
 /**
  * This is an aggregator used for aggregate tables implementing the sum
  * aggregator. It uses the aggregate table fact_count column and an average
@@ -28,7 +32,7 @@ package org.eclipse.daanse.rolap.aggregator.countbased;
 public class SumFromAvgAggregator extends AbstractFactCountBasedAggregator {
 
     public SumFromAvgAggregator(String factCountExpr,
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression factCountNode) {
+            SqlExpression factCountNode) {
         super("SumFromAvg", factCountExpr, factCountNode);
     }
 
@@ -44,14 +48,14 @@ public class SumFromAvgAggregator extends AbstractFactCountBasedAggregator {
     }
 
     @Override
-    public org.eclipse.daanse.sql.statement.api.expression.SqlExpression toNode(
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression inner) {
-        org.eclipse.daanse.sql.statement.api.expression.SqlExpression operand = nodeOperand(inner);
+    public SqlExpression toNode(
+            SqlExpression inner) {
+        SqlExpression operand = nodeOperand(inner);
         // sum(<operand> * <factCount>) — the multiply is non-parenthesized (inside sum(...))
-        return org.eclipse.daanse.sql.statement.api.Expressions.aggregate("sum",
-            org.eclipse.daanse.sql.statement.api.Expressions.infix(
+        return Expressions.aggregate("sum",
+            Expressions.infix(
                 operand,
-                org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator.MULTIPLY,
+                ArithmeticOperator.MULTIPLY,
                 factCountNode));
     }
 
@@ -67,13 +71,13 @@ public class SumFromAvgAggregator extends AbstractFactCountBasedAggregator {
     }
 
     @Override
-    public org.eclipse.daanse.sql.statement.api.expression.SqlExpression getScalarNode(
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression operand) {
+    public SqlExpression getScalarNode(
+            SqlExpression operand) {
         // (<operand>) * (<factCount>) — each side individually parenthesized (empty-name Function renders
         // exactly "(x)"), joined by a NON-parenthesized infix "*".
-        return org.eclipse.daanse.sql.statement.api.Expressions.infix(
-            org.eclipse.daanse.sql.statement.api.Expressions.function("", operand),
-            org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator.MULTIPLY,
-            org.eclipse.daanse.sql.statement.api.Expressions.function("", factCountNode));
+        return Expressions.infix(
+            Expressions.function("", operand),
+            ArithmeticOperator.MULTIPLY,
+            Expressions.function("", factCountNode));
     }
 }

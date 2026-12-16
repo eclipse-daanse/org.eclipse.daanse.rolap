@@ -12,6 +12,7 @@ package org.eclipse.daanse.rolap.aggmatch.emf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import org.eclipse.daanse.rolap.aggmatch.aggmatch.AggMatchFactory;
 import org.eclipse.daanse.rolap.aggmatch.aggmatch.AggregationCharacterCase;
@@ -314,7 +315,7 @@ class EmfAggMatchConverterTest {
         return r;
     }
 
-    private static AggregationMatchRules rulesWith(java.util.function.Consumer<AggregationMatchRule> configurator) {
+    private static AggregationMatchRules rulesWith(Consumer<AggregationMatchRule> configurator) {
         AggregationMatchRules rules = F.createAggregationMatchRules();
         rules.setTag("test");
         AggregationMatchRule rule = F.createAggregationMatchRule();

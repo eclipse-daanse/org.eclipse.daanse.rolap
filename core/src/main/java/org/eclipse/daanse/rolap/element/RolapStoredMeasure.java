@@ -28,9 +28,19 @@
 
 package org.eclipse.daanse.rolap.element;
 
+import java.util.Optional;
+import java.util.Set;
+
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
+import org.eclipse.daanse.olap.api.element.Dimension;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.StoredMeasure;
+import org.eclipse.daanse.rolap.common.binding.StarMeasureBinding;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
+import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.rolap.common.updateable.SumLikeAggregators;
 
 /**
  * A measure which is implemented by a SQL column or SQL expression (as opposed
@@ -43,17 +53,17 @@ import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
  * @since 10 August, 2001
  */
 public interface RolapStoredMeasure extends RolapMeasure, StoredMeasure,
-        org.eclipse.daanse.rolap.common.binding.StarMeasureBinding {
+        StarMeasureBinding {
 
     // the measure's binding in the SQL family: the SQL side reads these through Star.of(measure)
 
     @Override
-    default org.eclipse.daanse.rolap.common.star.RolapStar.Measure starMeasure() {
-        return getStarMeasure() instanceof org.eclipse.daanse.rolap.common.star.RolapStar.Measure measure ? measure : null;
+    default RolapStar.Measure starMeasure() {
+        return getStarMeasure() instanceof RolapStar.Measure measure ? measure : null;
     }
 
     @Override
-    default org.eclipse.daanse.rolap.common.star.RolapSqlExpression definition() {
+    default RolapSqlExpression definition() {
         return getDaanseDefExpression();
     }
 
@@ -91,8 +101,8 @@ public interface RolapStoredMeasure extends RolapMeasure, StoredMeasure,
      * measure says nothing about.
      */
     @Override
-    default java.util.Set<org.eclipse.daanse.olap.api.element.Dimension> dimensionsNotReached(
-            org.eclipse.daanse.olap.api.element.Member[] tuple) {
+    default Set<Dimension> dimensionsNotReached(
+            Member[] tuple) {
         return getCube().nonJoiningDimensions(tuple);
     }
 
@@ -102,13 +112,13 @@ public interface RolapStoredMeasure extends RolapMeasure, StoredMeasure,
      */
     @Override
     default boolean addsUp() {
-        return org.eclipse.daanse.rolap.common.updateable.SumLikeAggregators.contains(getAggregator());
+        return SumLikeAggregators.contains(getAggregator());
     }
 
     /** The cube behind this measure counts its facts. */
     @Override
-    default java.util.Optional<org.eclipse.daanse.olap.api.element.Member> factCount() {
-        return java.util.Optional.ofNullable(getCube().getFactCountMeasure());
+    default Optional<Member> factCount() {
+        return Optional.ofNullable(getCube().getFactCountMeasure());
     }
 
     /**
@@ -116,8 +126,8 @@ public interface RolapStoredMeasure extends RolapMeasure, StoredMeasure,
      * cube where the catalog names none.
      */
     @Override
-    default java.util.Optional<String> measureGroup() {
-        return java.util.Optional.of(getCube().getName());
+    default Optional<String> measureGroup() {
+        return Optional.of(getCube().getName());
     }
 
     /**
@@ -125,7 +135,7 @@ public interface RolapStoredMeasure extends RolapMeasure, StoredMeasure,
      * of one cube say nothing about the dimensions only another cube joins.
      */
     @Override
-    default boolean varies(org.eclipse.daanse.olap.api.element.Dimension dimension) {
+    default boolean varies(Dimension dimension) {
         return dimension.isMeasures() || getCube().getDimensions().stream()
                 .anyMatch(own -> own.getUniqueName().equals(dimension.getUniqueName()));
     }
@@ -135,22 +145,22 @@ public interface RolapStoredMeasure extends RolapMeasure, StoredMeasure,
      * at a level above its lowest; empty where they join at the lowest level.
      */
     @Override
-    default java.util.Optional<org.eclipse.daanse.olap.api.element.Level> granularityIn(
-            org.eclipse.daanse.olap.api.element.Dimension dimension) {
-        for (org.eclipse.daanse.olap.api.element.Dimension own : getCube().getDimensions()) {
+    default Optional<Level> granularityIn(
+            Dimension dimension) {
+        for (Dimension own : getCube().getDimensions()) {
             if (own.getUniqueName().equals(dimension.getUniqueName()) && own instanceof RolapCubeDimension use
                     && use.getDimensionConnector() != null && use.getDimensionConnector().getLevel() != null) {
                 String joinedAt = use.getDimensionConnector().getLevel().getName();
-                for (org.eclipse.daanse.olap.api.element.Hierarchy hierarchy : dimension.getHierarchies()) {
-                    for (org.eclipse.daanse.olap.api.element.Level level : hierarchy.getLevels()) {
+                for (Hierarchy hierarchy : dimension.getHierarchies()) {
+                    for (Level level : hierarchy.getLevels()) {
                         if (level.getName().equals(joinedAt)) {
-                            return java.util.Optional.of(level);
+                            return Optional.of(level);
                         }
                     }
                 }
             }
         }
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 
     /**
@@ -161,12 +171,12 @@ public interface RolapStoredMeasure extends RolapMeasure, StoredMeasure,
      * the measure does not reach it, rather than a failure.
      */
     @Override
-    default java.util.Optional<org.eclipse.daanse.olap.api.element.Level> levelReached(
-            org.eclipse.daanse.olap.api.element.Level level) {
-        if (!(level instanceof org.eclipse.daanse.rolap.element.RolapCubeLevel ofACube)) {
-            return java.util.Optional.empty();
+    default Optional<Level> levelReached(
+            Level level) {
+        if (!(level instanceof RolapCubeLevel ofACube)) {
+            return Optional.empty();
         }
-        return java.util.Optional.ofNullable(getCube().findBaseCubeLevel(ofACube));
+        return Optional.ofNullable(getCube().findBaseCubeLevel(ofACube));
     }
 
 }

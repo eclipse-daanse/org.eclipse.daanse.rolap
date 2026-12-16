@@ -13,17 +13,26 @@
 package org.eclipse.daanse.rolap.testkit.worlds;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javax.sql.DataSource;
 
@@ -33,6 +42,7 @@ import org.eclipse.daanse.mdx.parser.ccc.CCCMdxParserProvider;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.result.Position;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge;
@@ -46,6 +56,7 @@ import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
 import org.eclipse.daanse.olap.metadata.relational.TableDef;
 import org.eclipse.daanse.olap.provider.core.OlapProvider;
 import org.eclipse.daanse.olap.provider.memory.MemoryStore;
+import org.eclipse.daanse.olap.testkit.result.QueryOutcome;
 import org.eclipse.daanse.olap.testkit.world.Ask;
 import org.eclipse.daanse.olap.testkit.world.Quizzes;
 import org.eclipse.daanse.olap.testkit.world.WorldLedger;
@@ -69,7 +80,7 @@ public final class SmallWorld {
     }
 
     /** The answers of a quiz, run on the connection its question was asked on, as the question was run. */
-    private static java.util.function.Function<String, org.eclipse.daanse.olap.testkit.result.QueryOutcome> again(
+    private static Function<String, QueryOutcome> again(
             Connection connection) {
         return mdx -> Quizzes.outcome(mdx, () -> connection.execute(connection.parseQuery(mdx)));
     }
@@ -163,8 +174,8 @@ public final class SmallWorld {
     public record Rows(List<String> labels, List<List<Object>> values) {
 
         static Rows read(Connection connection, String mdx) {
-            try (java.sql.ResultSet found = connection.createStatement().executeQuery(connection.parseStatement(mdx),
-                    java.util.Optional.empty(), null)) {
+            try (ResultSet found = connection.createStatement().executeQuery(connection.parseStatement(mdx),
+                    Optional.empty(), null)) {
                 int columns = found.getMetaData().getColumnCount();
                 List<String> labels = new ArrayList<>();
                 for (int i = 1; i <= columns; i++) {
@@ -176,17 +187,17 @@ public final class SmallWorld {
                     for (int i = 1; i <= columns; i++) {
                         row.add(found.getObject(i));
                     }
-                    values.add(java.util.Collections.unmodifiableList(row));
+                    values.add(Collections.unmodifiableList(row));
                 }
-                return new Rows(List.copyOf(labels), java.util.Collections.unmodifiableList(values));
-            } catch (java.sql.SQLException e) {
+                return new Rows(List.copyOf(labels), Collections.unmodifiableList(values));
+            } catch (SQLException e) {
                 throw new IllegalStateException(e.getMessage(), e);
             }
         }
 
         /** The rows as the ledger writes them: the labels, then the values. */
-        java.util.Map<String, Object> asLedger() {
-            java.util.Map<String, Object> rows = new java.util.LinkedHashMap<>();
+        Map<String, Object> asLedger() {
+            Map<String, Object> rows = new LinkedHashMap<>();
             rows.put("labels", labels);
             rows.put("values", values);
             return rows;
@@ -242,7 +253,7 @@ public final class SmallWorld {
     private static void glossary(CatalogKnowledge.Builder words, String id, String name, String... termsAndMeanings) {
         List<String> items = new ArrayList<>();
         for (int i = 0; i < termsAndMeanings.length; i += 2) {
-            String term = id + "." + termsAndMeanings[i].toLowerCase(java.util.Locale.ROOT).replace(' ', '-');
+            String term = id + "." + termsAndMeanings[i].toLowerCase(Locale.ROOT).replace(' ', '-');
             words.term(new Term(term, termsAndMeanings[i], "en", name, termsAndMeanings[i + 1]));
             items.add(term);
         }
@@ -313,7 +324,7 @@ public final class SmallWorld {
         case NUMERIC -> new BigDecimal(field.trim());
         case BOOLEAN -> Boolean.valueOf(field.trim());
         case DATE -> LocalDate.parse(field.trim());
-        case TIME -> java.time.LocalTime.parse(field.trim());
+        case TIME -> LocalTime.parse(field.trim());
         case TIMESTAMP -> LocalDateTime.parse(field.trim().replace(' ', 'T'));
         };
     }
@@ -464,10 +475,10 @@ public final class SmallWorld {
 
     private static Object jdbcValue(Object value) {
         if (value instanceof LocalDate date) {
-            return java.sql.Date.valueOf(date);
+            return Date.valueOf(date);
         }
         if (value instanceof LocalDateTime time) {
-            return java.sql.Timestamp.valueOf(time);
+            return Timestamp.valueOf(time);
         }
         return value;
     }
@@ -503,7 +514,7 @@ public final class SmallWorld {
 
     /** The message of the cell at {@code coordinates} if it is an error, {@code null} otherwise. */
     public static String error(Result result, int... coordinates) {
-        org.eclipse.daanse.olap.api.result.Cell cell = result.getCell(coordinates);
+        Cell cell = result.getCell(coordinates);
         if (!cell.isError()) {
             return null;
         }

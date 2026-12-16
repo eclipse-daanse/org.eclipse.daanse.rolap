@@ -35,6 +35,7 @@ import java.util.stream.Collectors;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.sql.jdbc.api.DatabaseService;
+import org.eclipse.daanse.sql.jdbc.api.MetadataProvider;
 import org.eclipse.daanse.sql.jdbc.api.meta.IndexInfo;
 import org.eclipse.daanse.sql.jdbc.api.meta.IndexInfoItem;
 import org.eclipse.daanse.sql.jdbc.api.meta.MetaInfo;
@@ -66,6 +67,20 @@ import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapCubeDimension;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationForeignKey;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasureFactCount;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable;
+import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy;
 import org.eclipse.daanse.rolap.mapping.verifyer.api.CheckService;
 import org.eclipse.daanse.rolap.mapping.verifyer.api.Level;
 import org.eclipse.daanse.rolap.mapping.verifyer.api.VerificationResult;
@@ -76,12 +91,17 @@ import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Row;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.ColumnSets;
 import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
+
 @Designate(ocd = DocumentationProviderConfig.class, factory = true)
 @Component(service = ContextDocumentationProvider.class, immediate = true, configurationPid = Constants.DOC_PROVIDER_MARKDOWN_PID)
 public class MarkdownDocumentationProvider extends AbstractContextDocumentationProvider {
@@ -133,8 +153,8 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
 
     private void writeCatalog(RolapContext context, Path catPath, String role) throws Exception {
     	org.eclipse.daanse.olap.api.connection.Connection connection = role != null
-                ? (org.eclipse.daanse.olap.api.connection.Connection) context.getConnection(new ConnectionProps(List.of(role)))
-                : (org.eclipse.daanse.olap.api.connection.Connection) context.getConnectionWithDefaultRole();
+                ? context.getConnection(new ConnectionProps(List.of(role)))
+                : context.getConnectionWithDefaultRole();
         CatalogReader catalogReader = connection.getCatalogReader();
         String fileName = "DOCUMENTATION" + (role != null ? ("_" + role) : "") + ".MD";
         Path path = catPath.resolve(fileName);
@@ -202,8 +222,8 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
                     quadrant-4 Wide
                     """);
             writer.write(ENTER);
-            for (org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cube : org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class)) {
-                if (cube instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c) {
+            for (org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cube : Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class)) {
+                if (cube instanceof PhysicalCube c) {
                     String cubeName = prepare(c.getName());
                     double x = getLevelsCount(catalog, c) / MAX_LEVEL;
                     double y = getFactCount(c) / MAX_ROW;
@@ -235,23 +255,23 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return x < 1 ? "%,.4f".formatted(x) : "1";
     }
 
-    private long getFactCount(org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c) {
+    private long getFactCount(PhysicalCube c) {
         long result = 0l;
         try {
-        	org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation = c.getSource();
-            if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource mt) {
+        	RelationalSource relation = c.getSource();
+            if (relation instanceof TableSource mt) {
                 TableReference tableReference = new TableReference(mt.getTable().getName());
                 return getTableCardinality(tableReference);
             }
-            if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource it) {
+            if (relation instanceof InlineTableSource it) {
                 result = (it.getTable() == null || it.getTable().getExtent() == null) ? 0L
                     : it.getTable().getExtent().getOwnedElement().stream()
-                        .filter(org.eclipse.daanse.cwm.model.cwm.resource.relational.Row.class::isInstance).count();
+                        .filter(Row.class::isInstance).count();
             }
-            if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource) {
+            if (relation instanceof SqlSelectSource) {
                 return 0L;
             }
-            if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource mj) {
+            if (relation instanceof JoinSource mj) {
                 Optional<String> tableName = getFactTableName(mj);
                 if (tableName.isPresent()) {
                     TableReference tableReference = new TableReference(tableName.get());
@@ -288,24 +308,24 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return maxNonUnique;
     }
 
-    private int getLevelsCount(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c) {
+    private int getLevelsCount(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog, PhysicalCube c) {
         int res = 0;
-        for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d : c.getDimensionConnectors()) {
+        for (DimensionConnector d : c.getDimensionConnectors()) {
             res = res + getLevelsCount1(catalog, d);
         }
         return res;
     }
 
-    private int getLevelsCount1(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog, org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d) {
+    private int getLevelsCount1(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog, DimensionConnector d) {
         int res = 0;
         if (d.getDimension() != null && d.getDimension().getHierarchies() != null) {
             for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy h : d.getDimension().getHierarchies()) {
-                if (h instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy eh) {
+                if (h instanceof ExplicitHierarchy eh) {
                     if (eh.getLevels() != null) {
                         res = res + eh.getLevels().size();
                     }
                 }
-                if (h instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy pch) {
+                if (h instanceof ParentChildHierarchy pch) {
                     if (pch.getLevel() != null) {
                         res = res + 1;
                     }
@@ -336,7 +356,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
     private List<String> schemaTablesConnections(RolapContext context, List<String> missedTableNames) {
         List<String> result = new ArrayList<>();
         org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog = context.getCatalogMapping();
-        result.addAll(org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
+        result.addAll(Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                 .flatMap(c -> cubeTablesConnections(catalog, c, missedTableNames).stream()).toList());
         return result;
     }
@@ -345,7 +365,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
             List<String> missedTableNames) {
 
         List<String> result = new ArrayList<>();
-        if (cube instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c) {
+        if (cube instanceof PhysicalCube c) {
             Optional<String> optionalFactTable = getFactTableName(c.getSource());
             if (optionalFactTable.isPresent()) {
                 result.addAll(getFactTableConnections(c.getSource(), missedTableNames));
@@ -407,7 +427,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         int i = 0;
         String dName = new StringBuilder("d").append(cubeIndex).append(dimensionIndex).toString();
         for (Hierarchy h : hList) {
-        	org.eclipse.daanse.cwm.model.cwm.resource.relational.Column primaryKey = ((RolapHierarchy) h).getHierarchyMapping().getPrimaryKey();
+        	Column primaryKey = ((RolapHierarchy) h).getHierarchyMapping().getPrimaryKey();
             result.add(connection1(cubeName, dName, foreignKey, getColumnName(primaryKey)));
             for (org.eclipse.daanse.olap.api.element.Level l : catalogReader.getHierarchyLevels(h)) {
                 result.add(connection1(dName,
@@ -420,7 +440,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
     }
 
     private List<String> dimensionsTablesConnections(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog,
-            List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector> dimensionUsageOrDimensions, String fact,
+            List<? extends DimensionConnector> dimensionUsageOrDimensions, String fact,
             List<String> missedTableNames) {
         if (dimensionUsageOrDimensions != null) {
             return dimensionUsageOrDimensions.stream()
@@ -429,7 +449,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return List.of();
     }
 
-    private List<String> dimensionTablesConnections(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog, org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d, String fact,
+    private List<String> dimensionTablesConnections(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog, DimensionConnector d, String fact,
             List<String> missedTableNames) {
 
         return hierarchiesTablesConnections(catalog, d.getDimension().getHierarchies(), fact,
@@ -470,7 +490,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return result;
     }
 
-    private String getColumnName(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
+    private String getColumnName(Column column) {
         if (column != null) {
             return column.getName();
         }
@@ -684,7 +704,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
 
     private void writeCube(FileWriter writer, Cube cube, CatalogReader catalogReader) {
         try {
-            if (cube instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube pc) {
+            if (cube instanceof PhysicalCube pc) {
                 String description = cube.getDescription() != null ? cube.getDescription() : EMPTY_STRING;
                 String name = cube.getName() != null ? cube.getName() : "";
                 String table = getTable(pc.getSource());
@@ -817,15 +837,15 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
 
     private void writeAggregationSection(FileWriter writer, CatalogReader catalogReader, Cube cube,
             RolapContext context) {
-        Optional<org.eclipse.daanse.rolap.mapping.model.database.source.TableSource> tableQuery = getFactTableQuery((RolapCube) cube);
+        Optional<TableSource> tableQuery = getFactTableQuery((RolapCube) cube);
         if (tableQuery.isPresent() && tableQuery.get().getAggregationTables() != null) {
             try (Connection connection = context.getDataSource().getConnection()) {
-                List<? extends org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable> aggregationTables = tableQuery.get().getAggregationTables();
+                List<? extends AggregationTable> aggregationTables = tableQuery.get().getAggregationTables();
                 DatabaseMetaData databaseMetaData = connection.getMetaData();
                 List<? extends DatabaseSchema> dbschemas = catalogReader.getDatabaseSchemas();
                 SchemaReference schemaReference = new SchemaReference(connection.getSchema());
                 List<TableDefinition> tables = databaseService.getTableDefinitions(connection,
-                        org.eclipse.daanse.sql.jdbc.api.MetadataProvider.EMPTY, schemaReference);
+                        MetadataProvider.EMPTY, schemaReference);
 
                 writeTables(writer, context, tables, databaseMetaData, dbschemas);
 
@@ -837,7 +857,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
                         ```mermaid
                            erDiagram
                            """);
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet factTable = tableQuery.get().getTable();
+                NamedColumnSet factTable = tableQuery.get().getTable();
                 Optional<TableReference> oTableReference = tables.stream()
                         .filter(t -> (t.table() != null && t.table().name().equals(factTable.getName())))
                         .map(t -> t.table()).findAny();
@@ -848,10 +868,10 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
                 } else {
                     writeTablesDiagram(writer, factTable);
                 }
-                for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable aggregationTable : aggregationTables) {
-                    if (aggregationTable instanceof org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable aggregationName
+                for (AggregationTable aggregationTable : aggregationTables) {
+                    if (aggregationTable instanceof ExplicitAggregationTable aggregationName
                             && aggregationName.getTable() != null) {
-                    	org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet aggTable = aggregationName.getTable();
+                    	NamedColumnSet aggTable = aggregationName.getTable();
                         oTableReference = tables.stream()
                                 .filter(t -> (t.table() != null && t.table().name().equals(factTable.getName())))
                                 .map(t -> t.table()).findAny();
@@ -871,7 +891,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
                     writer.write(tableFlag);
                     writer.write("\"{");
                     writer.write(ENTER);
-                    for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggregationExclude : tableQuery.get().getAggregationExcludes()) {
+                    for (AggregationExclude aggregationExclude : tableQuery.get().getAggregationExcludes()) {
                         writer.write("x ");
                         writer.write(aggregationExclude.getName());
                         writer.write(ENTER);
@@ -894,11 +914,11 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         }
     }
 
-    private Collection<? extends String> aggregationConnections(org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable aggregationName,
+    private Collection<? extends String> aggregationConnections(ExplicitAggregationTable aggregationName,
             List<String> mt) {
         List<String> tablesConnections = new ArrayList<>();
         if (aggregationName.getAggregationForeignKeys() != null) {
-            for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationForeignKey aggregationForeignKey : aggregationName.getAggregationForeignKeys()) {
+            for (AggregationForeignKey aggregationForeignKey : aggregationName.getAggregationForeignKeys()) {
                 String factTable = ownerName(aggregationForeignKey.getFactColumn());
                 String aggregationTable = ownerName(aggregationForeignKey.getAggregationColumn());
                 if (factTable != null && aggregationTable != null) {
@@ -909,7 +929,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
             }
         }
         if (aggregationName.getAggregationMeasureFactCounts() != null) {
-            for (org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasureFactCount aggregationMeasureFactCount : aggregationName
+            for (AggregationMeasureFactCount aggregationMeasureFactCount : aggregationName
                     .getAggregationMeasureFactCounts()) {
                 String factTable = ownerName(aggregationMeasureFactCount.getFactColumn());
                 String aggregationTable = ownerName(aggregationMeasureFactCount.getColumn());
@@ -923,8 +943,8 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return tablesConnections;
     }
 
-    private Optional<org.eclipse.daanse.rolap.mapping.model.database.source.TableSource> getFactTableQuery(RolapCube cube) {
-        if (cube.getFact() != null && cube.getFact() instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery) {
+    private Optional<TableSource> getFactTableQuery(RolapCube cube) {
+        if (cube.getFact() != null && cube.getFact() instanceof TableSource tableQuery) {
             return Optional.of(tableQuery);
         }
         return Optional.empty();
@@ -1110,17 +1130,17 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         }
     }
 
-    private Optional<String> getFactTableName(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource mt) {
+    private Optional<String> getFactTableName(RelationalSource relation) {
+        if (relation instanceof TableSource mt) {
             return Optional.ofNullable(getTableName(mt.getTable()));
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource it) {
+        if (relation instanceof InlineTableSource it) {
             return Optional.ofNullable(it.getAlias());
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource mv) {
+        if (relation instanceof SqlSelectSource mv) {
             return Optional.ofNullable(mv.getAlias());
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource mj) {
+        if (relation instanceof JoinSource mj) {
             if (mj.getLeft() != null && mj.getLeft().getSource() != null) {
                 return getFactTableName(mj.getLeft().getSource());
             }
@@ -1133,24 +1153,24 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return column != null && column.getOwner() != null ? column.getOwner().getName() : null;
     }
 
-    private String getTableName(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table) {
+    private String getTableName(NamedColumnSet table) {
         if (table != null) {
             return table.getName();
         }
         return null;
     }
 
-    private List<String> getFactTableConnections(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation, List<String> missedTableNames) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource mt) {
+    private List<String> getFactTableConnections(RelationalSource relation, List<String> missedTableNames) {
+        if (relation instanceof TableSource mt) {
             return List.of();
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource it) {
+        if (relation instanceof InlineTableSource it) {
             return List.of();
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource mv) {
+        if (relation instanceof SqlSelectSource mv) {
             return List.of();
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource mj) {
+        if (relation instanceof JoinSource mj) {
             if (mj.getLeft() != null && mj.getRight() != null && mj.getLeft().getSource() != null
                     && mj.getRight().getSource() != null) {
                 ArrayList<String> res = new ArrayList<>();
@@ -1181,11 +1201,11 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return "\"" + t1 + "\" ||--|| \"" + t2 + "\" : \"" + k1 + k2 + "\"";
     }
 
-    private String getFirstTable(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource mt) {
+    private String getFirstTable(RelationalSource relation) {
+        if (relation instanceof TableSource mt) {
             return getTableName(mt.getTable());
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource mj) {
+        if (relation instanceof JoinSource mj) {
             if (mj.getLeft() != null && mj.getLeft().getSource() != null) {
                 return getFirstTable(mj.getLeft().getSource());
             }
@@ -1206,14 +1226,14 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         };
     }
 
-    private String getTable(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource mt) {
+    private String getTable(RelationalSource relation) {
+        if (relation instanceof TableSource mt) {
             return getTableName(mt.getTable());
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource) {
+        if (relation instanceof InlineTableSource) {
             // InlineTableQuery not yet supported for table extraction
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource mv) {
+        if (relation instanceof SqlSelectSource mv) {
             StringBuilder sb = new StringBuilder();
             if (mv.getSql() != null && mv.getSql().getDialectStatements() != null) {
                 mv.getSql().getDialectStatements().stream()
@@ -1222,7 +1242,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
             }
             return sb.toString();
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource mj) {
+        if (relation instanceof JoinSource mj) {
             StringBuilder sb = new StringBuilder();
             if (mj.getLeft() != null && mj.getRight() != null && mj.getLeft().getSource() != null
                     && mj.getRight().getSource() != null) {
@@ -1239,7 +1259,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
             List<? extends DatabaseSchema> dbschemas = catalogReader.getDatabaseSchemas();
             SchemaReference schemaReference = new SchemaReference(connection.getSchema());
             List<TableDefinition> tables = databaseService.getTableDefinitions(connection,
-                    org.eclipse.daanse.sql.jdbc.api.MetadataProvider.EMPTY, schemaReference);
+                    MetadataProvider.EMPTY, schemaReference);
             writeTables(writer, context, tables, databaseMetaData, dbschemas);
         } catch (SQLException e) {
             LOGGER.error("Error writing database info", e);
@@ -1292,9 +1312,9 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return Optional.empty();
     }
 
-    private void writeTablesDiagram(FileWriter writer, org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table) {
+    private void writeTablesDiagram(FileWriter writer, NamedColumnSet table) {
         try {
-            List<? extends org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> columnList = ColumnSets.columns(table);
+            List<? extends Column> columnList = ColumnSets.columns(table);
             String name = table.getName();
             String tableFlag = NEGATIVE_FLAG;
             writer.write("\"");
@@ -1303,7 +1323,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
             writer.write("\"{");
             writer.write(ENTER);
             if (columnList != null) {
-                for (org.eclipse.daanse.cwm.model.cwm.resource.relational.Column c : columnList) {
+                for (Column c : columnList) {
                     String columnName = c.getName();
                     String type = c.getType() != null ? c.getType().getName() : "";
                     String flag = NEGATIVE_FLAG;
@@ -1364,7 +1384,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         try {
             List<ColumnDefinition> columnList = tableReference.isPresent()
                     ? databaseService.getColumnDefinitions(databaseMetaData.getConnection(),
-                            org.eclipse.daanse.sql.jdbc.api.MetadataProvider.EMPTY, tableReference.get())
+                            MetadataProvider.EMPTY, tableReference.get())
                     : List.of();
             String name = table.getName();
             List<DatabaseColumn> missedColumns = getMissedColumnsFromDbStructureFromSchema(databaseSchemaList, name,
@@ -1423,7 +1443,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
             List<? extends DatabaseSchema> databaseSchemaList, List<String> missedTableNames) {
         try {
             List<ColumnDefinition> columnList = databaseService.getColumnDefinitions(databaseMetaData.getConnection(),
-                    org.eclipse.daanse.sql.jdbc.api.MetadataProvider.EMPTY, tableReference);
+                    MetadataProvider.EMPTY, tableReference);
             String name = tableReference.name();
             List<DatabaseColumn> missedColumns = getMissedColumnsFromDbStructureFromSchema(databaseSchemaList, name,
                     columnList);
@@ -1477,13 +1497,13 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         }
     }
 
-    private String getSize(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
-        if ((column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType _sst ? _sst.getCharacterMaximumLength() : null) != null && (column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType _sst ? _sst.getCharacterMaximumLength() : null) > 0) {
+    private String getSize(Column column) {
+        if ((column.getType() instanceof SQLSimpleType _sst ? _sst.getCharacterMaximumLength() : null) != null && (column.getType() instanceof SQLSimpleType _sst ? _sst.getCharacterMaximumLength() : null) > 0) {
             StringBuilder r = new StringBuilder();
             r.append("(");
-            r.append((column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType _sst ? _sst.getCharacterMaximumLength() : null));
-            if ((column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType _sst2 ? _sst2.getNumericScale() : null) != null && (column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType _sst2 ? _sst2.getNumericScale() : null) > 0) {
-                r.append(".").append((column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType _sst2 ? _sst2.getNumericScale() : null));
+            r.append((column.getType() instanceof SQLSimpleType _sst ? _sst.getCharacterMaximumLength() : null));
+            if ((column.getType() instanceof SQLSimpleType _sst2 ? _sst2.getNumericScale() : null) != null && (column.getType() instanceof SQLSimpleType _sst2 ? _sst2.getNumericScale() : null) > 0) {
+                r.append(".").append((column.getType() instanceof SQLSimpleType _sst2 ? _sst2.getNumericScale() : null));
             }
             r.append(") ");
             return r.toString();
@@ -1524,7 +1544,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
                 : "not null ";
     }
 
-    private String getNullable(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
+    private String getNullable(Column column) {
 
         if ((column.getIsNullable() != null ? column.getIsNullable().getValue() == 1 : null) != null) {
             return (column.getIsNullable() != null ? column.getIsNullable().getValue() == 1 : null) ? "is null " : "not null ";

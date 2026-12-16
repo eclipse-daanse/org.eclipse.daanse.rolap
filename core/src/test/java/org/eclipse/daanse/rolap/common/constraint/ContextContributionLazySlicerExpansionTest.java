@@ -21,14 +21,17 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.rolap.common.constraint.TupleConstraintStruct;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.rolap.common.result.RolapResult;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapCube;
@@ -84,11 +87,11 @@ class ContextContributionLazySlicerExpansionTest {
             // Null-key-tolerant empty map (the loop probes it with the mock column's null
             // expression; Map.of() would NPE on containsKey(null)).
             slicer.when(() -> SlicerAnalyzer.getSlicerMemberMap(any()))
-                .thenReturn(new java.util.HashMap<>());
+                .thenReturn(new HashMap<>());
             // A real node (the SqlExpression hierarchy is sealed — not mockable); the pin only
             // needs SOME column node for the value predicate to build on.
             joinPlanner.when(() -> JoinPlanner.expressionFor(column)).thenReturn(
-                org.eclipse.daanse.sql.statement.api.Expressions.star());
+                Expressions.star());
 
             assertThat(scc.toContribution(mock(RolapCube.class), null).isSupported()).isTrue();
 
@@ -106,10 +109,10 @@ class ContextContributionLazySlicerExpansionTest {
     @Test
     void executedLiftedReadExpandsWithAResultRootInjected() throws Exception {
         RolapEvaluator evaluator = mockEvaluator();
-        Field rootField = org.eclipse.daanse.olap.evaluator.EvaluatorImpl.class.getDeclaredField("root");
+        Field rootField = EvaluatorImpl.class.getDeclaredField("root");
         rootField.setAccessible(true);
         rootField.set(evaluator,
-            mock(org.eclipse.daanse.rolap.common.result.RolapResult.RolapResultEvaluatorRoot.class));
+            mock(RolapResult.RolapResultEvaluatorRoot.class));
         SqlContextConstraint scc = constraintWith(evaluator);
 
         RolapStar.Column column = mock(RolapStar.Column.class);
@@ -122,9 +125,9 @@ class ContextContributionLazySlicerExpansionTest {
              MockedStatic<JoinPlanner> joinPlanner = mockStatic(JoinPlanner.class)) {
             stubExpansionSeams(writer, agg, new RolapStar.Column[] {column}, new Object[] {"1997"});
             slicer.when(() -> SlicerAnalyzer.getSlicerMemberMap(any()))
-                .thenReturn(new java.util.HashMap<>());
+                .thenReturn(new HashMap<>());
             joinPlanner.when(() -> JoinPlanner.expressionFor(column)).thenReturn(
-                org.eclipse.daanse.sql.statement.api.Expressions.star());
+                Expressions.star());
 
             assertThat(scc.toContribution(mock(RolapCube.class), null).isSupported())
                 .as("the executed LIFTED dispatch expands and translates under a result root")

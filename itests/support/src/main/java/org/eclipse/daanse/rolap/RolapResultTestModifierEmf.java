@@ -15,6 +15,7 @@ package org.eclipse.daanse.rolap;
 
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
@@ -38,6 +39,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
+
 public class RolapResultTestModifierEmf implements CatalogMappingSupplier {
 
     protected final Catalog catalog;
@@ -160,21 +162,21 @@ public class RolapResultTestModifierEmf implements CatalogMappingSupplier {
         // Create FT1 table
         // ColumnNames: d1_id,d2_id,value
         // ColumnTypes: INTEGER,INTEGER,DECIMAL(10,2)
-        d1IdFt1 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        d1IdFt1 = RelationalFactory.eINSTANCE.createColumn();
         d1IdFt1.setName("d1_id");
         d1IdFt1.setType(SQLSimpleTypes.Sql99.integerType());
 
-        d2IdFt1 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        d2IdFt1 = RelationalFactory.eINSTANCE.createColumn();
         d2IdFt1.setName("d2_id");
         d2IdFt1.setType(SQLSimpleTypes.Sql99.integerType());
 
-        valueFt1 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        valueFt1 = RelationalFactory.eINSTANCE.createColumn();
         valueFt1.setName("value");
         valueFt1.setType(SQLSimpleTypes.decimalType(18, 4));
         // valueFt1.setColumnSize(10);
         // valueFt1.setDecimalDigits(2);
 
-        ft1 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        ft1 = RelationalFactory.eINSTANCE.createTable();
         ft1.setName("FT1");
         ft1.getFeature().add(d1IdFt1);
         ft1.getFeature().add(d2IdFt1);
@@ -183,27 +185,27 @@ public class RolapResultTestModifierEmf implements CatalogMappingSupplier {
         // Create FT2 table
         // ColumnNames: d1_id,d2_id,value,vextra
         // ColumnTypes: INTEGER,INTEGER,DECIMAL(10,2),DECIMAL(10,2):null
-        d1IdFt2 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        d1IdFt2 = RelationalFactory.eINSTANCE.createColumn();
         d1IdFt2.setName("d1_id");
         d1IdFt2.setType(SQLSimpleTypes.Sql99.integerType());
 
-        d2IdFt2 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        d2IdFt2 = RelationalFactory.eINSTANCE.createColumn();
         d2IdFt2.setName("d2_id");
         d2IdFt2.setType(SQLSimpleTypes.Sql99.integerType());
 
-        valueFt2 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        valueFt2 = RelationalFactory.eINSTANCE.createColumn();
         valueFt2.setName("value");
         valueFt2.setType(SQLSimpleTypes.decimalType(18, 4));
         // valueFt2.setColumnSize(10);
         // valueFt2.setDecimalDigits(2);
 
-        vextraFt2 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        vextraFt2 = RelationalFactory.eINSTANCE.createColumn();
         vextraFt2.setName("vextra");
         vextraFt2.setType(SQLSimpleTypes.decimalType(18, 4));
         // vextraFt2.setColumnSize(10);
         // vextraFt2.setDecimalDigits(2);
 
-        ft2 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        ft2 = RelationalFactory.eINSTANCE.createTable();
         ft2.setName("FT2");
         ft2.getFeature().add(d1IdFt2);
         ft2.getFeature().add(d2IdFt2);
@@ -213,16 +215,16 @@ public class RolapResultTestModifierEmf implements CatalogMappingSupplier {
         // Create D1 table
         // ColumnNames: d1_id,name
         // ColumnTypes: INTEGER,VARCHAR(20)
-        d1IdD1 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        d1IdD1 = RelationalFactory.eINSTANCE.createColumn();
         d1IdD1.setName("d1_id");
         d1IdD1.setType(SQLSimpleTypes.Sql99.integerType());
 
-        nameD1 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        nameD1 = RelationalFactory.eINSTANCE.createColumn();
         nameD1.setName("name");
         nameD1.setType(SQLSimpleTypes.varcharType(255));
         // nameD1.setCharOctetLength(20);
 
-        d1 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        d1 = RelationalFactory.eINSTANCE.createTable();
         d1.setName("D1");
         d1.getFeature().add(d1IdD1);
         d1.getFeature().add(nameD1);
@@ -230,16 +232,16 @@ public class RolapResultTestModifierEmf implements CatalogMappingSupplier {
         // Create D2 table
         // ColumnNames: d2_id,name
         // ColumnTypes: INTEGER,VARCHAR(20)
-        d2IdD2 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        d2IdD2 = RelationalFactory.eINSTANCE.createColumn();
         d2IdD2.setName("d2_id");
         d2IdD2.setType(SQLSimpleTypes.Sql99.integerType());
 
-        nameD2 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        nameD2 = RelationalFactory.eINSTANCE.createColumn();
         nameD2.setName("name");
         nameD2.setType(SQLSimpleTypes.varcharType(255));
         // nameD2.setCharOctetLength(20);
 
-        d2 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        d2 = RelationalFactory.eINSTANCE.createTable();
         d2.setName("D2");
         d2.getFeature().add(d2IdD2);
         d2.getFeature().add(nameD2);

@@ -25,7 +25,7 @@
 
 
 package org.eclipse.daanse.rolap.common;
-
+import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.binding.Star;
 
 import org.eclipse.daanse.olap.cache.CachePolicy;
@@ -694,7 +694,7 @@ public class CacheControlImpl implements CacheControl {
 
 		AbstractBasicContext abc = (AbstractBasicContext) connection.getContext();
         final OlapSegmentCacheManager manager =
-                ((org.eclipse.daanse.rolap.common.agg.AggregationManager) abc
+                ((AggregationManager) abc
                         .getAggregationManager()).peekSegmentCacheManager(this.connection);
 
         // Create ExecutionImpl for printCacheState operation
@@ -954,7 +954,7 @@ public class CacheControlImpl implements CacheControl {
         ((MemberEditCommandPlus) cmd).collectAffectedHierarchies(affectedHierarchies);
         for (RolapHierarchy hierarchy : affectedHierarchies) {
             for (Cube cube : connection.getCatalog().getCubes()) {
-                if (cube instanceof org.eclipse.daanse.rolap.element.RolapCube rolapCube
+                if (cube instanceof RolapCube rolapCube
                         && CachePolicy.membersFor(hierarchy.getMetaData(), rolapCube.getCachePolicy())
                         && rolapCube.usesSharedHierarchy(hierarchy)) {
                     throw new IllegalArgumentException(
@@ -1639,7 +1639,7 @@ public class CacheControlImpl implements CacheControl {
 
     /** Members loaded through a cube can report the cube hierarchy; unwrap it. */
     private static RolapHierarchy sharedHierarchy(RolapHierarchy hierarchy) {
-        return hierarchy instanceof org.eclipse.daanse.rolap.element.RolapCubeHierarchy cubeHierarchy
+        return hierarchy instanceof RolapCubeHierarchy cubeHierarchy
             ? cubeHierarchy.getRolapHierarchy()
             : hierarchy;
     }

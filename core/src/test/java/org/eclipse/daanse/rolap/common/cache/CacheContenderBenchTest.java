@@ -25,19 +25,23 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
-
+import java.util.function.ToLongFunction;
+import com.sun.management.OperatingSystemMXBean;
 import org.junit.jupiter.api.Test;
 
 import com.github.benmanes.caffeine.cache.Cache;
@@ -177,7 +181,7 @@ class CacheContenderBenchTest {
         @Override
         public void execute(Task<K, V> task) {
             final Iterator<Map.Entry<K, V>> raw = map.entrySet().iterator();
-            task.execute(new Iterator<Map.Entry<K, V>>() {
+            task.execute(new Iterator<>() {
                 private Map.Entry<K, V> lastReturned;
 
                 @Override
@@ -345,7 +349,7 @@ class CacheContenderBenchTest {
     }
 
     private Map<Variant, List<CellResult>> runRotatedSeries(boolean mixed, int threads) throws Exception {
-        Map<Variant, List<CellResult>> series = new java.util.EnumMap<>(Variant.class);
+        Map<Variant, List<CellResult>> series = new EnumMap<>(Variant.class);
         for (Variant variant : Variant.values()) {
             series.put(variant, new ArrayList<>());
         }
@@ -382,7 +386,7 @@ class CacheContenderBenchTest {
         AtomicLong threadCpu = new AtomicLong();
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(threads);
-        List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+        List<Future<?>> futures = new ArrayList<>();
         long wall0 = System.nanoTime();
         for (int t = 0; t < threads; t++) {
             final int seed = t;
@@ -396,7 +400,7 @@ class CacheContenderBenchTest {
                 }
                 long cpu0 = bean.getCurrentThreadCpuTime();
                 long acc = 0;
-                java.util.Random random = new java.util.Random(42 + seed);
+                Random random = new Random(42 + seed);
                 for (int op = 0; op < OPS_PER_THREAD; op++) {
                     int i = random.nextInt(mixed ? KEYSPACE * 2 : KEYSPACE);
                     BenchKey key = new BenchKey(parents[i % parents.length], i);
@@ -413,7 +417,7 @@ class CacheContenderBenchTest {
             }));
         }
         start.countDown();
-        for (java.util.concurrent.Future<?> future : futures) {
+        for (Future<?> future : futures) {
             future.get(10, TimeUnit.MINUTES);
         }
         long wallNs = System.nanoTime() - wall0;
@@ -514,14 +518,14 @@ class CacheContenderBenchTest {
 
     // ------------------------------------------------------------------
 
-    private static long median(List<CellResult> results, java.util.function.ToLongFunction<CellResult> metric) {
+    private static long median(List<CellResult> results, ToLongFunction<CellResult> metric) {
         long[] values = results.stream().mapToLong(metric).sorted().toArray();
         return values.length == 0 ? 0 : values[values.length / 2];
     }
 
     private static long processCpuNs() {
         var os = ManagementFactory.getOperatingSystemMXBean();
-        if (os instanceof com.sun.management.OperatingSystemMXBean sun) {
+        if (os instanceof OperatingSystemMXBean sun) {
             return sun.getProcessCpuTime();
         }
         return 0;
@@ -575,7 +579,7 @@ class CacheContenderBenchTest {
         return cdf;
     }
 
-    private static int zipfSample(java.util.Random random) {
+    private static int zipfSample(Random random) {
         int idx = Arrays.binarySearch(ZIPF_CDF, random.nextDouble());
         return idx >= 0 ? idx : -idx - 1;
     }
@@ -599,7 +603,7 @@ class CacheContenderBenchTest {
                 report.add("| Variant | hit rate % med | thread CPU-ns/op med | process CPU-ns/op med | GC-ms med |");
                 report.add("|---|---|---|---|---|");
                 Map<BoundedVariant, List<BoundedCellResult>> series =
-                        new java.util.EnumMap<>(BoundedVariant.class);
+                        new EnumMap<>(BoundedVariant.class);
                 for (BoundedVariant variant : BoundedVariant.values()) {
                     series.put(variant, new ArrayList<>());
                 }
@@ -641,7 +645,7 @@ class CacheContenderBenchTest {
         AtomicLong hits = new AtomicLong();
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(threads);
-        List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+        List<Future<?>> futures = new ArrayList<>();
         for (int t = 0; t < threads; t++) {
             final int seed = t;
             futures.add(pool.submit(() -> {
@@ -656,7 +660,7 @@ class CacheContenderBenchTest {
                 long localHits = 0;
                 long acc = 0;
                 int scanCursor = seed * (BOUNDED_KEYSPACE / Math.max(1, 8));
-                java.util.Random random = new java.util.Random(42 + seed);
+                Random random = new Random(42 + seed);
                 for (int op = 0; op < OPS_PER_THREAD; op++) {
                     int index = (scanMix && op % 10 == 0)
                         ? (scanCursor++ % BOUNDED_KEYSPACE)
@@ -676,7 +680,7 @@ class CacheContenderBenchTest {
             }));
         }
         start.countDown();
-        for (java.util.concurrent.Future<?> future : futures) {
+        for (Future<?> future : futures) {
             future.get(10, TimeUnit.MINUTES);
         }
         pool.shutdown();
@@ -699,7 +703,7 @@ class CacheContenderBenchTest {
     }
 
     private static long medianBounded(List<BoundedCellResult> results,
-            java.util.function.ToLongFunction<BoundedCellResult> metric) {
+            ToLongFunction<BoundedCellResult> metric) {
         long[] values = results.stream().mapToLong(metric).sorted().toArray();
         return values.length == 0 ? 0 : values[values.length / 2];
     }

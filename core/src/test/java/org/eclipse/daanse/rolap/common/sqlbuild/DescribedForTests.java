@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.connector.mapping.RelationalHalf;
 
 /**
@@ -24,7 +25,7 @@ public final class DescribedForTests {
     private DescribedForTests() {
     }
 
-    public static org.eclipse.daanse.olap.metadata.relational.RelationalSource of(
+    public static RelationalSource of(
             org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
         return relation == null ? null : new RelationalHalf().source(relation);
     }

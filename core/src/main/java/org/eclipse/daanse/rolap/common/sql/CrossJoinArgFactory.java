@@ -60,6 +60,7 @@ import org.eclipse.daanse.olap.api.query.component.MemberExpression;
 import org.eclipse.daanse.olap.api.query.component.NamedSetExpression;
 import org.eclipse.daanse.olap.api.query.component.NumericLiteral;
 import org.eclipse.daanse.olap.api.query.component.QueryAxis;
+import org.eclipse.daanse.olap.api.type.DimensionType;
 import org.eclipse.daanse.olap.api.type.HierarchyType;
 import org.eclipse.daanse.olap.api.type.Type;
 import org.eclipse.daanse.olap.common.Util;
@@ -70,7 +71,6 @@ import org.eclipse.daanse.olap.function.def.set.SetFunDef;
 import org.eclipse.daanse.olap.function.def.tuple.TupleFunDef;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1175,7 +1175,7 @@ public class CrossJoinArgFactory {
 
         // Input to CurremntMember should be either Dimension or Hierarchy type.
         if (!(currentMemberArgType
-            instanceof org.eclipse.daanse.olap.api.type.DimensionType
+            instanceof DimensionType
             || currentMemberArgType instanceof HierarchyType))
         {
             return null;

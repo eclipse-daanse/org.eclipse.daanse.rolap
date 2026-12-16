@@ -18,13 +18,9 @@ import static org.eclipse.daanse.rolap.testkit.assertions.Mdx.executeQuery;
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatAxis;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.net.URL;
-import java.util.Map;
-
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
-import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
@@ -47,7 +43,6 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelDefinition;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.junit.jupiter.api.Test;
@@ -84,7 +79,7 @@ class DefaultMemberFunDefTest {
                 Level yearLevel1 =
                     LevelFactory.eINSTANCE.createLevel();
                 yearLevel1.setName("Year");
-                yearLevel1.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY));
+                yearLevel1.setColumn((Column) copier.get(CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY));
                 yearLevel1.setColumnType(ColumnInternalDataType.NUMERIC);
                 yearLevel1.setUniqueMembers(true);
                 yearLevel1.setType(LevelDefinition.TIME_YEARS);
@@ -92,26 +87,26 @@ class DefaultMemberFunDefTest {
                 Level quarterLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 quarterLevel.setName("Quarter");
-                quarterLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY));
+                quarterLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY));
                 quarterLevel.setUniqueMembers(false);
                 quarterLevel.setType(LevelDefinition.TIME_QUARTERS);
 
                 Level monthLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 monthLevel.setName("Month");
-                monthLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY));
+                monthLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY));
                 monthLevel.setUniqueMembers(false);
                 monthLevel.setColumnType(ColumnInternalDataType.NUMERIC);
                 monthLevel.setType(LevelDefinition.TIME_MONTHS);
 
                 TableSource tableQuery1 =
                     SourceFactory.eINSTANCE.createTableSource();
-                tableQuery1.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_TIME_BY_DAY));
+                tableQuery1.setTable((Table) copier.get(CatalogSupplier.TABLE_TIME_BY_DAY));
 
                 ExplicitHierarchy hierarchy1 =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 hierarchy1.setHasAll(false);
-                hierarchy1.setPrimaryKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY));
+                hierarchy1.setPrimaryKey((Column) copier.get(CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY));
                 hierarchy1.setSource(tableQuery1);
                 hierarchy1.getLevels().add(yearLevel1);
                 hierarchy1.getLevels().add(quarterLevel);
@@ -121,7 +116,7 @@ class DefaultMemberFunDefTest {
                 Level yearLevel2 =
                     LevelFactory.eINSTANCE.createLevel();
                 yearLevel2.setName("Year");
-                yearLevel2.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY));
+                yearLevel2.setColumn((Column) copier.get(CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY));
                 yearLevel2.setColumnType(ColumnInternalDataType.NUMERIC);
                 yearLevel2.setUniqueMembers(true);
                 yearLevel2.setType(LevelDefinition.TIME_YEARS);
@@ -129,7 +124,7 @@ class DefaultMemberFunDefTest {
                 Level weekLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 weekLevel.setName("Week");
-                weekLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_WEEK_OF_YEAR_TIME_BY_DAY));
+                weekLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_WEEK_OF_YEAR_TIME_BY_DAY));
                 weekLevel.setColumnType(ColumnInternalDataType.NUMERIC);
                 weekLevel.setUniqueMembers(false);
                 weekLevel.setType(LevelDefinition.TIME_WEEKS);
@@ -137,20 +132,20 @@ class DefaultMemberFunDefTest {
                 Level dayLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 dayLevel.setName("Day");
-                dayLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_DAY_OF_MONTH_TIME_BY_DAY));
+                dayLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_DAY_OF_MONTH_TIME_BY_DAY));
                 dayLevel.setUniqueMembers(false);
                 dayLevel.setColumnType(ColumnInternalDataType.NUMERIC);
                 dayLevel.setType(LevelDefinition.TIME_DAYS);
 
                 TableSource tableQuery2 =
                     SourceFactory.eINSTANCE.createTableSource();
-                tableQuery2.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_TIME_BY_DAY));
+                tableQuery2.setTable((Table) copier.get(CatalogSupplier.TABLE_TIME_BY_DAY));
 
                 ExplicitHierarchy hierarchy2 =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 hierarchy2.setName("Weekly");
                 hierarchy2.setHasAll(true);
-                hierarchy2.setPrimaryKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY));
+                hierarchy2.setPrimaryKey((Column) copier.get(CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY));
                 hierarchy2.setDefaultMember("[Time2].[Weekly].[1997].[23]"); // Set explicit default member
                 hierarchy2.setSource(tableQuery2);
                 hierarchy2.getLevels().add(yearLevel2);
@@ -168,7 +163,7 @@ class DefaultMemberFunDefTest {
                 DimensionConnector dimConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimConnector.setOverrideDimensionName("Time2");
-                dimConnector.setForeignKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_SALESFACT));
+                dimConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_TIME_ID_SALESFACT));
                 dimConnector.setDimension(timeDimension);
 
                 // Add dimension connector to Sales cube

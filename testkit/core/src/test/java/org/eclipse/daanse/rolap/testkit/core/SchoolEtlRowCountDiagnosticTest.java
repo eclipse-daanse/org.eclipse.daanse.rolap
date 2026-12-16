@@ -12,9 +12,12 @@
  */
 package org.eclipse.daanse.rolap.testkit.core;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.net.URL;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.Statement;
 import java.util.Map;
 import java.util.TreeMap;
@@ -46,7 +49,7 @@ class SchoolEtlRowCountDiagnosticTest {
         Map<String, Integer> csvRowCounts = new TreeMap<>();
         for (Map.Entry<String, URL> e : dataSup.csvResources().entrySet()) {
             try (var stream = e.getValue().openStream();
-                    var br = new java.io.BufferedReader(new java.io.InputStreamReader(stream))) {
+                    var br = new BufferedReader(new InputStreamReader(stream))) {
                 // CSVs are now header-only (Phase-2 form), so data rows = lines - 1.
                 int lines = 0;
                 while (br.readLine() != null) {
@@ -95,7 +98,7 @@ class SchoolEtlRowCountDiagnosticTest {
                 Statement s = c.createStatement();
                 ResultSet rs = s.executeQuery("SELECT * FROM schul_art")) {
             System.out.println("--- schul_art rows ---");
-            java.sql.ResultSetMetaData meta = rs.getMetaData();
+            ResultSetMetaData meta = rs.getMetaData();
             int cols = meta.getColumnCount();
             StringBuilder header = new StringBuilder();
             for (int i = 1; i <= cols; i++) {

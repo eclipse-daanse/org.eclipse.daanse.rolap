@@ -25,7 +25,6 @@
  */
 package org.eclipse.daanse.rolap.api.element;
 
-import org.eclipse.daanse.olap.api.element.ParentChildMember;
 import org.eclipse.daanse.olap.evaluator.CalculableMember;
 import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;

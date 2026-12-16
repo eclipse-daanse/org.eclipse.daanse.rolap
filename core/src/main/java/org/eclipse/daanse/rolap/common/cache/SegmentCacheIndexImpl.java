@@ -63,7 +63,6 @@ import org.eclipse.daanse.olap.spi.SegmentPredicate;
 import org.eclipse.daanse.olap.spi.SegmentIdentity;
 import org.eclipse.daanse.olap.util.CartesianProductList;
 import org.eclipse.daanse.olap.util.Pair;
-import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.util.SlotFuture;
 import org.slf4j.Logger;
@@ -943,7 +942,7 @@ public class SegmentCacheIndexImpl implements SegmentCacheIndex {
         for (SegmentColumn column : columnList) {
             // For each value, which equivalence class it belongs to.
             final SortedMap<Comparable, BitSet> valueMap =
-                new TreeMap<>(org.eclipse.daanse.olap.common.Util.OLAP_COMPARATOR);
+                new TreeMap<>(Util.OLAP_COMPARATOR);
 
             // Two passes: listed values first (they create the entries),
             // then wildcard headers mark THEIR bit on every value — a

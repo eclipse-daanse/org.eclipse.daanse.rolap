@@ -55,6 +55,8 @@ import org.eclipse.daanse.olap.spi.SegmentRegion;
 import org.eclipse.daanse.olap.util.ByteString;
 import org.eclipse.daanse.olap.util.Pair;
 import org.eclipse.daanse.rolap.aggregator.SumAggregator;
+
+import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -428,7 +430,7 @@ class SegmentBuilderTest {
         for (int i = 0; i < numCellVals; i++) {
             cells[i] = MOCK_CELL_VALUE; // assign a non-null val
         }
-        return Pair.<SegmentHeader, SegmentBody>of(
+        return Pair.of(
                 makeDummySegmentHeader(constrainedColumns),
                 new DenseObjectSegmentBody(
                         cells,
@@ -464,7 +466,7 @@ class SegmentBuilderTest {
         for (double value : (double[]) rollup.getValue().getValueArray()) {
             total += value;
         }
-        assertThat(total).isCloseTo(7 * MOCK_CELL_VALUE, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(total).isCloseTo(7 * MOCK_CELL_VALUE, Offset.offset(1e-9));
     }
 
     @Test
@@ -541,7 +543,7 @@ class SegmentBuilderTest {
                 null, SumAggregator.INSTANCE, Datatype.NUMERIC, 1000, 0.5);
 
         assertThat((double[]) deduped.getValue().getValueArray())
-                .isEqualTo((double[]) single.getValue().getValueArray());
+                .isEqualTo(single.getValue().getValueArray());
         assertThat(deduped.getValue().getAxisValueSets())
                 .isEqualTo(single.getValue().getAxisValueSets());
     }

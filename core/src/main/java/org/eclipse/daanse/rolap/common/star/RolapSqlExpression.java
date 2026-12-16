@@ -15,22 +15,25 @@ package org.eclipse.daanse.rolap.common.star;
 
 import java.util.List;
 
+import org.eclipse.daanse.olap.api.SqlStatement;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
+import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.RolapSqlStatement;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn;
 
-public class RolapSqlExpression implements org.eclipse.daanse.olap.api.sql.SqlExpression{
-	private List<org.eclipse.daanse.olap.api.SqlStatement> sqls;
+public class RolapSqlExpression implements SqlExpression{
+	private List<SqlStatement> sqls;
     private SortingDirection sortingDirection;
     
     public RolapSqlExpression() {
     }
-    public RolapSqlExpression(org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn scm) {
+    public RolapSqlExpression(ExpressionColumn scm) {
         this(scm, SortingDirection.ASC);
     }
     
-    public RolapSqlExpression(org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn scm, SortingDirection sortingDirection) {
+    public RolapSqlExpression(ExpressionColumn scm, SortingDirection sortingDirection) {
         if (scm.getSqls() != null) {
-            this.sqls = scm.getSqls().stream().map(ex -> (org.eclipse.daanse.olap.api.SqlStatement)RolapSqlStatement.builder().withDialects(ex.getDialects()).withSql(ex.getBody()).build()).toList();
+            this.sqls = scm.getSqls().stream().map(ex -> (SqlStatement)RolapSqlStatement.builder().withDialects(ex.getDialects()).withSql(ex.getBody()).build()).toList();
             this.sortingDirection = sortingDirection;
         }
         else {
@@ -42,12 +45,12 @@ public class RolapSqlExpression implements org.eclipse.daanse.olap.api.sql.SqlEx
     /** An expression as the description writes it: one statement per set of dialects. */
     public RolapSqlExpression(List<org.eclipse.daanse.olap.metadata.relational.SqlStatement> statements,
             SortingDirection sortingDirection) {
-        this.sqls = statements.stream().map(ex -> (org.eclipse.daanse.olap.api.SqlStatement) RolapSqlStatement.builder()
+        this.sqls = statements.stream().map(ex -> (SqlStatement) RolapSqlStatement.builder()
                 .withDialects(ex.dialects()).withSql(ex.sql()).build()).toList();
         this.sortingDirection = sortingDirection;
     }
 
-    public List<org.eclipse.daanse.olap.api.SqlStatement> getSqls() {
+    public List<SqlStatement> getSqls() {
         return sqls;
     }
 

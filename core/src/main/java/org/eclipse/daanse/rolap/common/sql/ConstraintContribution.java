@@ -16,8 +16,10 @@ package org.eclipse.daanse.rolap.common.sql;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 
 /**
  * A constraint's contribution to a generic-builder query: an optional {@code WHERE} predicate and
@@ -165,8 +167,8 @@ public record ConstraintContribution(Optional<Predicate> where, List<RolapStar.T
      * {@code direction} <em>before</em> the level ORDER BY — reproducing
      * {@code RolapNativeTopCount.TopCountConstraint.addConstraint}'s {@code addSelect}+{@code addOrderBy}.
      */
-    public record NativeOrder(org.eclipse.daanse.sql.statement.api.expression.SqlExpression measureExpr,
-            org.eclipse.daanse.olap.api.sql.SortingDirection direction, boolean nullable) {}
+    public record NativeOrder(SqlExpression measureExpr,
+            SortingDirection direction, boolean nullable) {}
 
     /**
      * One context column's value-restriction paired with the star table it lives on, in

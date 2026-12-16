@@ -19,7 +19,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Member;
@@ -29,13 +28,14 @@ import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.element.RolapCubeMember;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 
 /**
  * A member flush reaches every cache of the cube reader chain: the cube
  * reader's wrapper cache used to survive CacheControl.flush(MemberSet)
  * and keep serving the flushed member.
  */
-@org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+@DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
         disabledReason = "ROLAP member reader internals (RolapCubeMember and its member cache); they go with the reader")
 class MemberFlushCacheReachTest {
 
@@ -53,7 +53,7 @@ class MemberFlushCacheReachTest {
                         member.getHierarchy().getMemberReader();
         MemberCache wrapperCache = reader.getRolapCubeMemberCache();
         Object wrapperKey = wrapperCache.makeKey(
-                (org.eclipse.daanse.rolap.api.element.RolapMember) member.getParentMember(),
+                member.getParentMember(),
                 member.getKey());
         assertThat(wrapperCache.getMember(wrapperKey))
                 .as("the query populated the wrapper cache")
@@ -87,6 +87,6 @@ class MemberFlushCacheReachTest {
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
         SharedOrdinalCatalogSupplier.insertRows(db.dataSource());
         TestContext ctx = new TestContext(db.dataSource(), db.dialect(), supplier);
-        return ((Context<?>) ctx).getConnectionWithDefaultRole();
+        return ctx.getConnectionWithDefaultRole();
     }
 }

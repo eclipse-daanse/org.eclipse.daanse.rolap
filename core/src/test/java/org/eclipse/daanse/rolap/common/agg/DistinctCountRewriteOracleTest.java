@@ -21,7 +21,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -31,6 +30,7 @@ import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
+import org.eclipse.daanse.rolap.common.SqlRender;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
@@ -188,7 +188,7 @@ class DistinctCountRewriteOracleTest {
         Map<RolapStar.Column, String> aliases = spec.distinctGenerateSql(q, false);
         spec.addGroupingFunction(q);
         spec.addGroupingSets(q, aliases);
-        return org.eclipse.daanse.rolap.common.SqlRender.render(q.buildStatement(), dialect, q.renderOptions()).sql();
+        return SqlRender.render(q.buildStatement(), dialect, q.renderOptions()).sql();
     }
 
     private static Dialect noCountDistinct() {

@@ -22,7 +22,6 @@ import javax.sql.DataSource;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.result.Position;
 import org.eclipse.daanse.olap.api.result.Result;
@@ -69,7 +68,7 @@ final class NullSemanticsFixture {
             DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
             insertFactRows(db.dataSource());
             TestContext ctx = new TestContext(db.dataSource(), db.dialect(), supplier);
-            connection = ((Context<?>) ctx).getConnectionWithDefaultRole();
+            connection = ctx.getConnectionWithDefaultRole();
         }
         return connection;
     }

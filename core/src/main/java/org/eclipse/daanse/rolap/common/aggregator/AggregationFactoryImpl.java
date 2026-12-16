@@ -15,6 +15,7 @@ package org.eclipse.daanse.rolap.common.aggregator;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.agg.AggregationFactory;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.aggregator.CustomAggregatorFactory;
@@ -31,6 +32,18 @@ import org.eclipse.daanse.rolap.aggregator.extra.NoneAggregator;
 import org.eclipse.daanse.rolap.aggregator.extra.NthValueAggregator;
 import org.eclipse.daanse.rolap.aggregator.extra.PercentileAggregator;
 import org.eclipse.daanse.rolap.element.RolapColumn;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.OrderedColumn;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.AvgMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CountMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CustomMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MaxMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MinMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.NoneMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.NthAggMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.PercentileMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.TextAggMeasure;
 
 public class AggregationFactoryImpl implements AggregationFactory{
 
@@ -43,52 +56,52 @@ public class AggregationFactoryImpl implements AggregationFactory{
     @Override
     public Aggregator getAggregator(Object measure) {
         return switch (measure) {
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure i -> SumAggregator.INSTANCE;
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MaxMeasure i -> MaxAggregator.INSTANCE;
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MinMeasure i -> MinAggregator.INSTANCE;
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.AvgMeasure i  -> AvgAggregator.INSTANCE;
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CountMeasure i -> getCountAggregator(i);
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.TextAggMeasure i -> getListAggAggregator(i);
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.NoneMeasure i -> NoneAggregator.INSTANCE;
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggMeasure i -> getBitAggAggregator(i);
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.PercentileMeasure i -> getPercentileAggregator(i);
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CustomMeasure i -> findCustomAggregator(i);
-            case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.NthAggMeasure i -> getNthValueAggregator(i);
+            case SumMeasure i -> SumAggregator.INSTANCE;
+            case MaxMeasure i -> MaxAggregator.INSTANCE;
+            case MinMeasure i -> MinAggregator.INSTANCE;
+            case AvgMeasure i  -> AvgAggregator.INSTANCE;
+            case CountMeasure i -> getCountAggregator(i);
+            case TextAggMeasure i -> getListAggAggregator(i);
+            case NoneMeasure i -> NoneAggregator.INSTANCE;
+            case BitAggMeasure i -> getBitAggAggregator(i);
+            case PercentileMeasure i -> getPercentileAggregator(i);
+            case CustomMeasure i -> findCustomAggregator(i);
+            case NthAggMeasure i -> getNthValueAggregator(i);
             default -> throw new RuntimeException("Incorect aggregation type");
         };
     }
 
-    private Aggregator getCountAggregator(org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CountMeasure i) {
+    private Aggregator getCountAggregator(CountMeasure i) {
         return (i.isDistinct() ? DistinctCountAggregator.INSTANCE : CountAggregator.INSTANCE);
     }
 
-    private Aggregator getListAggAggregator(org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.TextAggMeasure i) {
+    private Aggregator getListAggAggregator(TextAggMeasure i) {
         return new ListAggAggregator(i.isDistinct(), i.getSeparator(), getOrderedColumns(i.getOrderByColumns()), i.getCoalesce(), i.getOnOverflowTruncate());
     }
 
-    private Aggregator getNthValueAggregator(org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.NthAggMeasure i) {
+    private Aggregator getNthValueAggregator(NthAggMeasure i) {
         return new NthValueAggregator(i.isIgnoreNulls(), i.getN(),
                 getOrderedColumns(i.getOrderByColumns()));
     }
 
-    private Aggregator getPercentileAggregator(org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.PercentileMeasure measure) {
-    	org.eclipse.daanse.rolap.mapping.model.database.relational.OrderedColumn oc = measure.getColumn();
+    private Aggregator getPercentileAggregator(PercentileMeasure measure) {
+    	OrderedColumn oc = measure.getColumn();
             return new PercentileAggregator(measure.getPercentType(), measure.getPercentile(),
-                    new RolapColumn(((org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet) oc.getColumn().getOwner()).getName(), oc.getColumn().getName(), SortingDirection.valueOf(oc.getDirection().name())));
+                    new RolapColumn(((NamedColumnSet) oc.getColumn().getOwner()).getName(), oc.getColumn().getName(), SortingDirection.valueOf(oc.getDirection().name())));
     }
 
-    private Aggregator getBitAggAggregator(org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggMeasure measure) {
+    private Aggregator getBitAggAggregator(BitAggMeasure measure) {
         return new BitAggAggregator(measure.isNot(), measure.getAggType());
     }
 
-    private List<RolapColumn> getOrderedColumns(List<? extends org.eclipse.daanse.rolap.mapping.model.database.relational.OrderedColumn> orderByColumns) {
+    private List<RolapColumn> getOrderedColumns(List<? extends OrderedColumn> orderByColumns) {
         if (orderByColumns != null) {
-            return orderByColumns.stream().map(oc -> new RolapColumn(((org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet) oc.getColumn().getOwner()).getName(), oc.getColumn().getName(), SortingDirection.valueOf(oc.getDirection().name()))).toList();
+            return orderByColumns.stream().map(oc -> new RolapColumn(((NamedColumnSet) oc.getColumn().getOwner()).getName(), oc.getColumn().getName(), SortingDirection.valueOf(oc.getDirection().name()))).toList();
         }
         return List.of();
     }
 
-    private Aggregator findCustomAggregator(org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CustomMeasure i) {
+    private Aggregator findCustomAggregator(CustomMeasure i) {
         Optional<CustomAggregatorFactory> oAggregator = customAggregators.stream().filter(ca -> i.getName().equals(ca.getName())).findAny();
         if (oAggregator.isPresent()) {
             List<Object> l = (i.getColumns() == null) ? List.of() : i.getColumns().stream().map(Object.class::cast).toList();

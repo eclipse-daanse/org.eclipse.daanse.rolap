@@ -50,6 +50,9 @@ import java.util.Set;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
+import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
@@ -61,13 +64,17 @@ import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.key.BitKey;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
 import org.eclipse.daanse.rolap.aggregator.countbased.AbstractFactCountBasedAggregator;
 import org.eclipse.daanse.rolap.common.RolapUtil;
+import org.eclipse.daanse.rolap.common.SqlRender;
 import org.eclipse.daanse.rolap.common.SqlStatement;
 import org.eclipse.daanse.rolap.common.aggmatcher.JdbcSchema.Table.Column.Usage;
 import org.eclipse.daanse.rolap.common.aggmatcher.JdbcSchema.UsageType;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
+import org.eclipse.daanse.rolap.common.sqlbuild.CountQueries;
+import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Table;
@@ -189,7 +196,7 @@ public class AggStar {
     private static void setLevelBits(
         final BitKey bitKey,
         Table aggTable,
-        org.eclipse.daanse.rolap.element.RolapColumn column,
+        RolapColumn column,
         RolapStar.Table table)
     {
         final Set<RolapStar.Column> columns = new HashSet<>();
@@ -208,7 +215,7 @@ public class AggStar {
     private static void collectLevels(
         List<Table.Level> levelList,
         Table table,
-        org.eclipse.daanse.rolap.element.RolapColumn joinColumn)
+        RolapColumn joinColumn)
     {
         if (joinColumn == null) {
             levelList.addAll(table.levels);
@@ -492,7 +499,7 @@ public class AggStar {
                 final SqlExpression left,
                 final SqlExpression right)
             {
-                if (!(left instanceof org.eclipse.daanse.rolap.element.RolapColumn)) {
+                if (!(left instanceof RolapColumn)) {
                     LOGGER.debug("JoinCondition.left NOT Column: {}",
                         left.getClass().getName());
                 }
@@ -552,8 +559,8 @@ public class AggStar {
 
                 pw.print(subprefix);
                 pw.print("left=");
-                if (left instanceof org.eclipse.daanse.rolap.element.RolapColumn c) {
-                    org.eclipse.daanse.rolap.common.star.RolapStar.Column col =
+                if (left instanceof RolapColumn c) {
+                    RolapStar.Column col =
                         getTable().getAggStar().getStar().getFactTable()
                         .lookupColumn(c.getName());
                     if (col != null) {
@@ -659,9 +666,9 @@ public class AggStar {
                     exprString = SqlExpressionResolver.render(getExpression(), dialect);
                 } else {
                     SqlExpression expressionInner = getExpression();
-                    assert expressionInner instanceof org.eclipse.daanse.rolap.element.RolapColumn;
-                    org.eclipse.daanse.rolap.element.RolapColumn columnExpr =
-                        (org.eclipse.daanse.rolap.element.RolapColumn)expressionInner;
+                    assert expressionInner instanceof RolapColumn;
+                    RolapColumn columnExpr =
+                        (RolapColumn)expressionInner;
                     String prefixedName = usagePrefix
                         + columnExpr.getName();
                     String tableName = getTableAlias(columnExpr);
@@ -681,12 +688,12 @@ public class AggStar {
                 String usagePrefix = getUsagePrefix();
                 if (usagePrefix == null) {
                     return getExpression() == null ? null
-                        : org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(getExpression());
+                        : JoinPlanner.expressionFor(getExpression());
                 }
-                org.eclipse.daanse.rolap.element.RolapColumn columnExpr =
-                    (org.eclipse.daanse.rolap.element.RolapColumn) getExpression();
-                return org.eclipse.daanse.sql.statement.api.Expressions.column(
-                    org.eclipse.daanse.sql.statement.api.model.TableAlias.of(getTableAlias(columnExpr)),
+                RolapColumn columnExpr =
+                    (RolapColumn) getExpression();
+                return Expressions.column(
+                    TableAlias.of(getTableAlias(columnExpr)),
                     usagePrefix + columnExpr.getName());
             }
 
@@ -810,11 +817,11 @@ public class AggStar {
 
         /** The name of the table in the database. */
         private final String name;
-        private final org.eclipse.daanse.olap.metadata.relational.RelationalSource relation;
+        private final RelationalSource relation;
         protected final List<Level> levels = new ArrayList<>();
         protected List<DimTable> children;
 
-        Table(final String name, final org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
+        Table(final String name, final RelationalSource relation) {
             this.name = name;
             this.relation = relation;
             this.children = Collections.emptyList();
@@ -846,7 +853,7 @@ public class AggStar {
         public abstract Table.JoinCondition getJoinCondition();
 
         /** This aggregation table's relation as the description has it, what FROMs are built from. */
-        public org.eclipse.daanse.olap.metadata.relational.RelationalSource getDescribedRelation() {
+        public RelationalSource getDescribedRelation() {
             return relation;
         }
 
@@ -909,7 +916,7 @@ public class AggStar {
             final Usage usage)
         {
             String tableName = rTable.getAlias();
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource relationInner = rTable.getDescribedRelation();
+            RelationalSource relationInner = rTable.getDescribedRelation();
             RolapStar.Condition rjoinCondition = rTable.getJoinCondition();
             SqlExpression rleft = rjoinCondition.getLeft();
             final SqlExpression rright;
@@ -921,16 +928,16 @@ public class AggStar {
                 rright = Star.of(usage.level).keyExp();
             }
 
-            org.eclipse.daanse.rolap.element.RolapColumn left = null;
+            RolapColumn left = null;
             if (usage != null
                 && usage.rightJoinConditionColumnName != null)
             {
-                left = new org.eclipse.daanse.rolap.element.RolapColumn(
+                left = new RolapColumn(
                     getName(),
                     usage.rightJoinConditionColumnName);
             } else {
-                if (rleft instanceof org.eclipse.daanse.rolap.element.RolapColumn lcolumn) {
-                	left = new org.eclipse.daanse.rolap.element.RolapColumn(getName(), lcolumn.getName());
+                if (rleft instanceof RolapColumn lcolumn) {
+                	left = new RolapColumn(getName(), lcolumn.getName());
                 } else {
                     throw Util.newInternal("not implemented: rleft=" + rleft);
 /*
@@ -946,7 +953,7 @@ public class AggStar {
             // AggStar. This lets us later determine if a measure is
             // based upon a foreign key (see AggregationManager findAgg
             // method).
-            org.eclipse.daanse.rolap.common.star.RolapStar.Column col =
+            RolapStar.Column col =
                 getAggStar().getStar().getFactTable().lookupColumn(left.getName());
             if (col != null) {
                 getAggStar().setForeignKey(col.getBitPosition());
@@ -1121,7 +1128,7 @@ public class AggStar {
                 if (node == null) {
                     return null;
                 }
-                return org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator.toNodeOrNull(
+                return SqlNodeAggregator.toNodeOrNull(
                     getRollupAggregator(), node);
             }
 
@@ -1136,13 +1143,13 @@ public class AggStar {
                     rollup = (getAggregator().isDistinct())
                         ? getAggregator().getNonDistinctAggregator()
                         : getAggregator().getRollup();
-                    org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
+                    RolapUtil.SQL_GEN_LOGGER.trace(
                         "rollup measure on FK: distinct={} -> {}", getAggregator().isDistinct(),
                         getAggregator().isDistinct() ? "non-distinct (count)" : "normal rollup");
                 } else {
                     rollup = getAggregator().getRollup();
                 }
-                return (Aggregator) rollup;
+                return rollup;
             }
 
             @Override
@@ -1195,7 +1202,7 @@ public class AggStar {
 
         FactTable(
             final String name,
-            final org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
+            final RelationalSource relation,
             final int totalColumnSize,
             final long numberOfRows)
         {
@@ -1300,7 +1307,7 @@ public class AggStar {
                 }
 
                 RolapSqlExpression expression =
-                    new org.eclipse.daanse.rolap.element.RolapColumn(getName(), name);
+                    new RolapColumn(getName(), name);
                 Datatype datatype = column.getDatatype();
                 RolapStar.Column rColumn = usage.rColumn;
                 if (rColumn == null) {
@@ -1334,7 +1341,7 @@ public class AggStar {
             {
                 expression = factCountColumn.getExpression();
             } else {
-                expression = new org.eclipse.daanse.rolap.element.RolapColumn(getName(), name);
+                expression = new RolapColumn(getName(), name);
             }
 
             SqlExpression argument;
@@ -1373,7 +1380,7 @@ public class AggStar {
             }
 
             RolapSqlExpression expression =
-                new org.eclipse.daanse.rolap.element.RolapColumn(getName(), name);
+                new RolapColumn(getName(), name);
             Datatype datatype = usage.getColumn().getDatatype();
             int bitPosition = -1;
 
@@ -1393,7 +1400,7 @@ public class AggStar {
         private void loadLevel(final JdbcSchema.Table.Column.Usage usage) {
             String name = usage.getSymbolicName();
             RolapSqlExpression expression =
-                new org.eclipse.daanse.rolap.element.RolapColumn(getName(), usage.levelColumnName);
+                new RolapColumn(getName(), usage.levelColumnName);
 
             int bitPosition = usage.rColumn.getBitPosition();
             Level level =
@@ -1426,7 +1433,7 @@ public class AggStar {
                         new String[] {
                             getTableAlias(Star.of(parentLevel).keyExp())},
                         new String[] {
-                            Star.of(parentLevel).keyExp() instanceof org.eclipse.daanse.rolap.element.RolapColumn c ?
+                            Star.of(parentLevel).keyExp() instanceof RolapColumn c ?
                                 c.getName() : null});
                     final int bitPos = bk.nextSetBit(0);
                     if (bitPos == -1) {
@@ -1453,7 +1460,7 @@ public class AggStar {
                     levelColumnsToJoin.put(
                         bitPos,
                         new Column(
-                            ((org.eclipse.daanse.rolap.element.RolapColumn)Star.of(parentLevel).keyExp())
+                            ((RolapColumn)Star.of(parentLevel).keyExp())
                                 .getName(),
                             Star.of(parentLevel).keyExp(),
                             AggStar.this.star.getColumn(bitPos).getDatatype(),
@@ -1535,18 +1542,18 @@ public class AggStar {
             // "select count(*) from <agg> as <agg>" shape via the generic statement builder. A
             // non-table (view/inline) aggregate fact returns null and keeps the QueryRecorder path
             // below.
-            org.eclipse.daanse.sql.statement.api.model.SelectStatement countStmt =
-                org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.aggTableCountSql(
+            SelectStatement countStmt =
+                CountQueries.aggTableCountSql(
                     getDescribedRelation(), getName());
             final String sql;
             if (countStmt != null) {
-                sql = org.eclipse.daanse.rolap.common.SqlRender.render(
+                sql = SqlRender.render(
                     countStmt, getAggStar().getStar().getDialect()).sql();
             } else {
                 QueryRecorder query = newQueryRecorder();
                 query.addSelect("count(*)", null);
                 query.addFrom(getDescribedRelation(), getName(), false);
-                sql = org.eclipse.daanse.rolap.common.SqlRender.render(
+                sql = SqlRender.render(
                     query.buildStatement(), getAggStar().getStar().getDialect(), query.renderOptions()).sql();
             }
             SqlStatement stmt =
@@ -1586,7 +1593,7 @@ public class AggStar {
         DimTable(
             final Table parent,
             final String name,
-            final org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
+            final RelationalSource relation,
             final JoinCondition joinCondition)
         {
             super(name, relation);

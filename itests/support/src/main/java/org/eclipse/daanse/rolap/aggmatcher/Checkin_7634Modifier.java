@@ -14,6 +14,7 @@
 package org.eclipse.daanse.rolap.aggmatcher;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
@@ -35,6 +36,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
+
 /*
 "<Cube name='Checkin_7634'>\n"
 + "<Table name='table7634'/>\n"
@@ -248,27 +250,27 @@ public class Checkin_7634Modifier implements CatalogMappingSupplier {
         Catalog catalogCopy = EmfUtil.copy((CatalogImpl) originalCatalog);
 
         // Create columns for geography7631 table using RolapMappingFactory
-        Column cust_loc_id_geography7631 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column cust_loc_id_geography7631 = RelationalFactory.eINSTANCE.createColumn();
         cust_loc_id_geography7631.setName("cust_loc_id");
         cust_loc_id_geography7631.setType(SQLSimpleTypes.Sql99.integerType());
 
-        Column state_cd = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column state_cd = RelationalFactory.eINSTANCE.createColumn();
         state_cd.setName("state_cd");
         state_cd.setType(SQLSimpleTypes.varcharType(255));
         // state_cd.setCharOctetLength(20);
 
-        Column city_nm = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column city_nm = RelationalFactory.eINSTANCE.createColumn();
         city_nm.setName("city_nm");
         city_nm.setType(SQLSimpleTypes.varcharType(255));
         // city_nm.setCharOctetLength(20);
 
-        Column zip_cd = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column zip_cd = RelationalFactory.eINSTANCE.createColumn();
         zip_cd.setName("zip_cd");
         zip_cd.setType(SQLSimpleTypes.varcharType(255));
         // zip_cd.setCharOctetLength(20);
 
         // Create geography7631 table using RolapMappingFactory
-        Table geography7631 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        Table geography7631 = RelationalFactory.eINSTANCE.createTable();
         geography7631.setName("geography7631");
         geography7631.getFeature().add(cust_loc_id_geography7631);
         geography7631.getFeature().add(state_cd);
@@ -276,34 +278,34 @@ public class Checkin_7634Modifier implements CatalogMappingSupplier {
         geography7631.getFeature().add(zip_cd);
 
         // Create columns for table7634 using RolapMappingFactory
-        Column cust_loc_id_table7634 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column cust_loc_id_table7634 = RelationalFactory.eINSTANCE.createColumn();
         cust_loc_id_table7634.setName("cust_loc_id");
         cust_loc_id_table7634.setType(SQLSimpleTypes.Sql99.integerType());
 
-        Column prod_id_table7634 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column prod_id_table7634 = RelationalFactory.eINSTANCE.createColumn();
         prod_id_table7634.setName("prod_id");
         prod_id_table7634.setType(SQLSimpleTypes.Sql99.integerType());
 
-        Column first_table7634 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column first_table7634 = RelationalFactory.eINSTANCE.createColumn();
         first_table7634.setName("first");
         first_table7634.setType(SQLSimpleTypes.decimalType(18, 4));
         // first_table7634.setColumnSize(10);
         // first_table7634.setDecimalDigits(2);
 
-        Column request_value_table7634 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column request_value_table7634 = RelationalFactory.eINSTANCE.createColumn();
         request_value_table7634.setName("request_value");
         request_value_table7634.setType(SQLSimpleTypes.decimalType(18, 4));
         // request_value_table7634.setColumnSize(10);
         // request_value_table7634.setDecimalDigits(2);
 
-        Column shipped_value_table7634 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column shipped_value_table7634 = RelationalFactory.eINSTANCE.createColumn();
         shipped_value_table7634.setName("shipped_value");
         shipped_value_table7634.setType(SQLSimpleTypes.decimalType(18, 4));
         // shipped_value_table7634.setColumnSize(10);
         // shipped_value_table7634.setDecimalDigits(2);
 
         // Create table7634 using RolapMappingFactory
-        Table table7634 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        Table table7634 = RelationalFactory.eINSTANCE.createTable();
         table7634.setName("table7634");
         table7634.getFeature().add(cust_loc_id_table7634);
         table7634.getFeature().add(prod_id_table7634);
@@ -312,27 +314,27 @@ public class Checkin_7634Modifier implements CatalogMappingSupplier {
         table7634.getFeature().add(shipped_value_table7634);
 
         // Create columns for prod7631 table using RolapMappingFactory
-        Column prod_id_prod7631 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column prod_id_prod7631 = RelationalFactory.eINSTANCE.createColumn();
         prod_id_prod7631.setName("prod_id");
         prod_id_prod7631.setType(SQLSimpleTypes.Sql99.integerType());
 
-        Column class_prod7631 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column class_prod7631 = RelationalFactory.eINSTANCE.createColumn();
         class_prod7631.setName("class");
         // Checkin_7634.csv upstream declares these VARCHAR(30) -- the values are Class0/Brand01/
         // Item011. Declared INTEGER here, mondrian quoted the member key by the column type
         // and emitted where "prod7631"."class" = Class1, unquoted, on every dialect.
         class_prod7631.setType(SQLSimpleTypes.varcharType(30));
 
-        Column brand_prod7631 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column brand_prod7631 = RelationalFactory.eINSTANCE.createColumn();
         brand_prod7631.setName("brand");
         brand_prod7631.setType(SQLSimpleTypes.varcharType(30));
 
-        Column item_prod7631 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column item_prod7631 = RelationalFactory.eINSTANCE.createColumn();
         item_prod7631.setName("item");
         item_prod7631.setType(SQLSimpleTypes.varcharType(30));
 
         // Create prod7631 table using RolapMappingFactory
-        Table prod7631 = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        Table prod7631 = RelationalFactory.eINSTANCE.createTable();
         prod7631.setName("prod7631");
         prod7631.getFeature().add(prod_id_prod7631);
         prod7631.getFeature().add(class_prod7631);

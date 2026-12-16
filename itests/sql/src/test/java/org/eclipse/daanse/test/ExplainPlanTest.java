@@ -175,7 +175,7 @@ mondrian.olap.fun.FilterFunDef$ImmutableIterCalc(type=SetType<MemberType<hierarc
 
 		// Plan after execution, including profiling.
 		final ArrayList<String> strings = new ArrayList<>();
-		((Statement) statement).enableProfiling(new ProfileHandler() {
+		statement.enableProfiling(new ProfileHandler() {
 			@Override
 			public void explain(String plan, QueryTiming timing) {
 				strings.add(plan);

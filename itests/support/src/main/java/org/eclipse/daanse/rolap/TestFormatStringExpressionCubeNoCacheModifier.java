@@ -39,7 +39,6 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Cal
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
-import org.eclipse.emf.ecore.util.EcoreUtil;
 /**
  * EMF version of TestFormatStringExpressionCubeNoCacheModifier from
  * VirtualCubeTest. Creates a physical cube "Warehouse No Cache" and a virtual
@@ -171,7 +170,7 @@ public class TestFormatStringExpressionCubeNoCacheModifier implements CatalogMap
         // Add referenced measures
         VIRTUAL_CUBE_WAREHOUSE_AND_SALES_FORMAT_EXPRESSION.getReferencedMeasures().add((BaseMeasure) copier.get(CatalogSupplier.MEASURE_STORE_COST));
         VIRTUAL_CUBE_WAREHOUSE_AND_SALES_FORMAT_EXPRESSION.getReferencedMeasures().add((BaseMeasure) copier.get(CatalogSupplier.MEASURE_STORE_SALES));
-        VIRTUAL_CUBE_WAREHOUSE_AND_SALES_FORMAT_EXPRESSION.getReferencedMeasures().add((BaseMeasure)  MEASURE_UNITS_SHIPPED_LOCAL);
+        VIRTUAL_CUBE_WAREHOUSE_AND_SALES_FORMAT_EXPRESSION.getReferencedMeasures().add(MEASURE_UNITS_SHIPPED_LOCAL);
 
         // Add calculated members
         VIRTUAL_CUBE_WAREHOUSE_AND_SALES_FORMAT_EXPRESSION.getCalculatedMembers()

@@ -32,6 +32,7 @@ package org.eclipse.daanse.rolap.common.agg;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.genericSql;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.olap.common.Util;
@@ -92,7 +93,7 @@ import org.eclipse.daanse.rolap.common.star.StarPredicate;
  */
 public class Segment {
   // segments are constructed on SQL, actor and query threads alike
-  private static final java.util.concurrent.atomic.AtomicInteger nextId = new java.util.concurrent.atomic.AtomicInteger();
+  private static final AtomicInteger nextId = new AtomicInteger();
 
   final int id; // for debug
   private String desc;

@@ -163,7 +163,7 @@ public class SoftValueCache<K, V> implements SimpleCache<K, V> {
     public void execute(Task<K, V> task) {
         purge();
         final Iterator<Map.Entry<K, ValueRef<K, V>>> raw = map.entrySet().iterator();
-        task.execute(new Iterator<Map.Entry<K, V>>() {
+        task.execute(new Iterator<>() {
             private Map.Entry<K, V> pending;
             private Map.Entry<K, ValueRef<K, V>> pendingRaw;
             private Map.Entry<K, ValueRef<K, V>> lastReturned;

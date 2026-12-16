@@ -12,6 +12,7 @@
  */
 package org.eclipse.daanse.rolap.common;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,11 +21,14 @@ import java.util.Set;
 
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.core.AbstractBasicContext;
+import org.eclipse.daanse.olap.runtime.RuntimeCatalog;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheStats;
 import org.eclipse.daanse.olap.cache.BoundedCache;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogCache;
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.member.CachingMemberReader;
 import org.eclipse.daanse.rolap.common.member.MemberCacheImpl;
 import org.eclipse.daanse.rolap.element.RolapCatalog;
@@ -101,11 +105,11 @@ public final class CacheStatsReport {
         // identity: the shared hierarchy's cache appears behind several
         // cube hierarchies, and one snapshot must count it once
         Set<MemberCacheImpl> seen =
-            java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+            Collections.newSetFromMap(new IdentityHashMap<>());
 
         for (Object pooled : context.getCatalogCache().getCachedCatalogs()) {
-            org.eclipse.daanse.rolap.common.catalog.SqlCatalog catalog = pooled instanceof RolapCatalog rolap ? rolap
-                    : ((org.eclipse.daanse.olap.runtime.RuntimeCatalog) pooled).family();
+            SqlCatalog catalog = pooled instanceof RolapCatalog rolap ? rolap
+                    : ((RuntimeCatalog) pooled).family();
             // key by catalog KEY, not name: content-identical catalogs
             // under different connections are distinct pools and must not
             // silently sum into one bucket
@@ -136,7 +140,7 @@ public final class CacheStatsReport {
         }
 
         List<SegmentCacheStats> stores = List.of();
-        if (context instanceof org.eclipse.daanse.olap.core.AbstractBasicContext<?> basic
+        if (context instanceof AbstractBasicContext<?> basic
                 && basic.getAggregationManager() != null
                 && basic.getAggregationManager().getSegmentCacheManager()
                     instanceof SegmentCacheManager segmentCacheManager) {

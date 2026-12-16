@@ -27,7 +27,6 @@
 package org.eclipse.daanse.rolap.common.aggmatcher;
 
 import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -44,12 +43,11 @@ import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
 import org.eclipse.daanse.olap.util.Pair;
 import org.eclipse.daanse.rolap.common.aggmatcher.JdbcSchema.Table.Column;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapLevel;
-import org.eclipse.daanse.rolap.common.aggmatcher.MessageRecorder;
 
 /**
  * This is the Recognizer for the aggregate table descriptions that appear in
@@ -179,7 +177,7 @@ class ExplicitRecognizer extends Recognizer {
 
                 if (factColumn.hasUsage(JdbcSchema.UsageType.FOREIGN_KEY)) {
                     // What we've got here is a measure based upon a foreign key
-                	org.eclipse.daanse.olap.metadata.relational.ColumnDef aggFK =
+                	ColumnDef aggFK =
                         getTableDef().getAggregateFK(factColumn.getName());
                     // OK, not a lost dimension
                     if (aggFK != null) {
@@ -255,7 +253,7 @@ class ExplicitRecognizer extends Recognizer {
         final JdbcSchema.Table.Column.Usage factUsage)
     {
         JdbcSchema.Table.Column factColumn = factUsage.getColumn();
-        org.eclipse.daanse.olap.metadata.relational.ColumnDef aggFK = getTableDef().getAggregateFK(factColumn.getName());
+        ColumnDef aggFK = getTableDef().getAggregateFK(factColumn.getName());
 
         // OK, a lost dimension
         if (aggFK == null) {
@@ -296,7 +294,7 @@ class ExplicitRecognizer extends Recognizer {
         try {
             // Try to match a Level's name against the RolapLevel
             // unique name.
-            List<Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level>> levelMatches =
+            List<Pair<Level, ExplicitRules.TableDef.Level>> levelMatches =
                 new ArrayList<>();
             List<ExplicitRules.TableDef.Level> aggLevels =
                 new ArrayList<>();
@@ -307,7 +305,7 @@ class ExplicitRecognizer extends Recognizer {
                 tableDefLevelUniqueNameMap  = getTableDefLevelUniqueNameMap();
 
             for (Level hLevel : hierarchy.getLevels()) {
-                final org.eclipse.daanse.olap.api.element.Level rLevel = hLevel;
+                final Level rLevel = hLevel;
                 String levelUniqueName = rLevel.getUniqueName();
 
                 if (tableDefLevelUniqueNameMap.containsKey(levelUniqueName)) {
@@ -332,10 +330,10 @@ class ExplicitRecognizer extends Recognizer {
                 return;
             }
             // All checks out. Let's create the levels.
-            for (Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level> pair
+            for (Pair<Level, ExplicitRules.TableDef.Level> pair
                 : levelMatches)
             {
-                org.eclipse.daanse.olap.api.element.Level rolapLevel = pair.left;
+                Level rolapLevel = pair.left;
                 ExplicitRules.TableDef.Level aggLevel = pair.right;
 
                 makeLevelColumnUsage(
@@ -359,7 +357,7 @@ class ExplicitRecognizer extends Recognizer {
     }
 
     private Column getColumn(
-    		org.eclipse.daanse.olap.metadata.relational.ColumnDef columnName, Map<String, Column> aggTableColumnMap)
+    		ColumnDef columnName, Map<String, Column> aggTableColumnMap)
     {
         if (columnName == null) {
             return null;
@@ -368,10 +366,10 @@ class ExplicitRecognizer extends Recognizer {
     }
 
     private Map<String, Column> getProperties(
-        Map<String, org.eclipse.daanse.olap.metadata.relational.ColumnDef> properties, Map<String, Column> columnMap)
+        Map<String, ColumnDef> properties, Map<String, Column> columnMap)
     {
         Map<String, Column> map = new HashMap<>();
-        for (Map.Entry<String, org.eclipse.daanse.olap.metadata.relational.ColumnDef> entry : properties.entrySet()) {
+        for (Map.Entry<String, ColumnDef> entry : properties.entrySet()) {
             map.put(entry.getKey(), getColumn(entry.getValue(), columnMap));
         }
         return Collections.unmodifiableMap(map);
@@ -396,12 +394,12 @@ class ExplicitRecognizer extends Recognizer {
     }
 
     private boolean validateLevelMatches(
-        List<Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level>> levelMatches,
+        List<Pair<Level, ExplicitRules.TableDef.Level>> levelMatches,
         List<ExplicitRules.TableDef.Level> aggLevels)
     {
         // Validate by iterating.
         boolean forceCollapse = false;
-        for (Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level> pair
+        for (Pair<Level, ExplicitRules.TableDef.Level> pair
             : levelMatches)
         {
             // Fail if the level is not the first match
@@ -471,17 +469,17 @@ class ExplicitRecognizer extends Recognizer {
     }
 
     private void sortLevelMatches(
-        List<Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level>> levelMatches,
+        List<Pair<Level, ExplicitRules.TableDef.Level>> levelMatches,
         List<ExplicitRules.TableDef.Level> aggLevels)
     {
         // Sort the matches by level depth.
         Collections.sort(
             levelMatches,
-            new Comparator<Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level>>() {
+            new Comparator<Pair<Level, ExplicitRules.TableDef.Level>>() {
                 @Override
 				public int compare(
-                    Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level> o1,
-                    Pair<org.eclipse.daanse.olap.api.element.Level, ExplicitRules.TableDef.Level> o2)
+                    Pair<Level, ExplicitRules.TableDef.Level> o1,
+                    Pair<Level, ExplicitRules.TableDef.Level> o2)
                 {
                     return Integer.compare(
                         o1.left.getDepth(),
@@ -507,8 +505,8 @@ class ExplicitRecognizer extends Recognizer {
 	protected String getFactCountColumnName
             (final JdbcSchema.Table.Column.Usage aggUsage) {
         String measureName = aggUsage.getColumn().getName();
-        Map<org.eclipse.daanse.olap.metadata.relational.ColumnDef, org.eclipse.daanse.olap.metadata.relational.ColumnDef> measuresFactCount = tableDef.getMeasuresFactCount();
-        Optional<Map.Entry<org.eclipse.daanse.olap.metadata.relational.ColumnDef, org.eclipse.daanse.olap.metadata.relational.ColumnDef>> op = measuresFactCount.entrySet()
+        Map<ColumnDef, ColumnDef> measuresFactCount = tableDef.getMeasuresFactCount();
+        Optional<Map.Entry<ColumnDef, ColumnDef>> op = measuresFactCount.entrySet()
         		.stream().filter(e -> e.getKey().name().equals(measureName)).findAny();
         String factCountColumnName;
         if (op.isPresent() && !Util.isEmpty(op.get().getValue().name())) {

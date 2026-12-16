@@ -20,6 +20,8 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -30,14 +32,17 @@ import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
+import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Verifies the SQL the context-constrained {@link MemberSqlMapper#childMemberSql(RolapLevel,
@@ -82,13 +87,13 @@ class MemberSqlMapperContextTest {
         // The dimension being drilled: [Customer].[Gender], a single-table relation.
         TableSource customerSource = mock(TableSource.class);
         when(customerSource.getAlias()).thenReturn("customer");
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn("customer");
         when(customerSource.getTable()).thenReturn(ncs);
 
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         RolapLevel level = mock(RolapLevel.class);
         when(level.getHierarchy()).thenReturn(hierarchy);
         when(level.getKeyExp()).thenReturn(new RolapColumn("customer", "gender"));
@@ -98,8 +103,8 @@ class MemberSqlMapperContextTest {
         when(level.hasCaptionColumn()).thenReturn(false);
         when(level.getOrdinalExps()).thenReturn(List.of());
         when(level.ordinalExps()).thenReturn(List.of());
-        when(level.getProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
-        when(level.starProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
+        when(level.getProperties()).thenReturn(new RolapProperty[0]);
+        when(level.starProperties()).thenReturn(new RolapProperty[0]);
 
         // Contribution: a context restriction (time.the_year = 1997) AND the parent key
         // (customer.country = 'USA'), the parent key a nested AND so it stays a grouped conjunct.
@@ -141,14 +146,14 @@ class MemberSqlMapperContextTest {
     void byNameSplitsParentKeyAndNameFilterIntoSeparateConjuncts() {
         TableSource customerSource = mock(TableSource.class);
         when(customerSource.getAlias()).thenReturn("customer");
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn("customer");
         when(customerSource.getTable()).thenReturn(ncs);
 
         RolapLevel level = mock(RolapLevel.class);
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getLevels()).thenReturn((List) List.of(level));
         when(level.getHierarchy()).thenReturn(hierarchy);
         when(level.getDepth()).thenReturn(0);
@@ -161,18 +166,18 @@ class MemberSqlMapperContextTest {
         when(level.hasCaptionColumn()).thenReturn(false);
         when(level.getOrdinalExps()).thenReturn(List.of());
         when(level.ordinalExps()).thenReturn(List.of());
-        when(level.getProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
-        when(level.starProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
+        when(level.getProperties()).thenReturn(new RolapProperty[0]);
+        when(level.starProperties()).thenReturn(new RolapProperty[0]);
 
         // where = parent-key group (a nested AND, one grouped conjunct) AND the by-name filter.
         Predicate parentGroup = Predicates.and(List.of(Predicates.comparison(
                 Expressions.column(TableAlias.of("customer"), "city"),
                 ComparisonOperator.EQ, Expressions.literal("San Francisco", Datatype.VARCHAR))));
         Predicate nameFilter = Predicates.comparison(
-                new org.eclipse.daanse.sql.statement.api.expression.SqlExpression.CaseFold(
+                new SqlExpression.CaseFold(
                         Expressions.column(TableAlias.of("customer"), "fullname")),
                 ComparisonOperator.EQ,
-                new org.eclipse.daanse.sql.statement.api.expression.SqlExpression.CaseFold(
+                new SqlExpression.CaseFold(
                         Expressions.literal("Gladys Evans", Datatype.VARCHAR)));
         Predicate where = Predicates.and(List.of(parentGroup, nameFilter));
 

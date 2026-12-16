@@ -15,6 +15,8 @@ package org.eclipse.daanse.rolap.testkit.junit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.olap.api.connection.Connection;
+import org.eclipse.daanse.rolap.mapping.instance.emf.tutorial.cube.minimal.CatalogSupplier;
+import org.eclipse.daanse.rolap.mapping.instance.emf.tutorial.cube.minimal.MinimalCubeDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
@@ -26,7 +28,7 @@ import org.junit.jupiter.api.Test;
  * {@code withSchemaEmf} chain, declared.
  */
 @RolapContextTest(catalog = { CatalogCompositionTest.MinimalBase.class, CatalogCompositionTest.Renamer.class },
-        database = org.eclipse.daanse.rolap.mapping.instance.emf.tutorial.cube.minimal.MinimalCubeDatabaseSupplier.class)
+        database = MinimalCubeDatabaseSupplier.class)
 class CatalogCompositionTest {
 
     static final String COMPOSED_NAME = "Composed Catalog";
@@ -40,7 +42,7 @@ class CatalogCompositionTest {
     public static class MinimalBase implements CatalogMappingSupplier {
         @Override
         public Catalog get() {
-            return new org.eclipse.daanse.rolap.mapping.instance.emf.tutorial.cube.minimal.CatalogSupplier().get();
+            return new CatalogSupplier().get();
         }
     }
 

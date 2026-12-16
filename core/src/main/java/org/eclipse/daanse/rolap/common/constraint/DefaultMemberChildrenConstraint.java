@@ -31,12 +31,11 @@ import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.List;
 
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
-import org.eclipse.daanse.rolap.element.RolapCube;
 
 /**
  * Restricts the SQL result set to the parent member of a
@@ -53,13 +52,13 @@ public class DefaultMemberChildrenConstraint
     }
 
     @Override
-    public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
+    public ContributionResult toContribution(
         Cube baseCube,
         AggStar aggStar,
         Member parent)
     {
         // Only the parent-member key restriction, on the dimension's own tables — no fact join.
-        return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(new ConstraintContribution(
+        return ContributionResult.of(new ConstraintContribution(
             JoinPlanner.memberKeyConstraint(parent), List.of()));
     }
 

@@ -21,8 +21,8 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.util.List;
-import java.util.Optional;
 
+import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.common.Util;
@@ -31,7 +31,7 @@ import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -80,7 +80,7 @@ class SetConstraintCompoundNullParentRetryTest {
         try (MockedStatic<RolapAggregationManager> agg = mockStatic(RolapAggregationManager.class)) {
             stubEmptyContextSeams(agg);
 
-            org.eclipse.daanse.rolap.common.sql.ContributionResult candidate = sc.toContribution(null, null);
+            ContributionResult candidate = sc.toContribution(null, null);
 
             assertThat(candidate.isSupported())
                 .as("the null-ancestor arg takes the compound node form")
@@ -103,7 +103,7 @@ class SetConstraintCompoundNullParentRetryTest {
         try (MockedStatic<RolapAggregationManager> agg = mockStatic(RolapAggregationManager.class)) {
             stubEmptyContextSeams(agg);
 
-            org.eclipse.daanse.rolap.common.sql.ContributionResult c = sc.toContribution(null, null);
+            ContributionResult c = sc.toContribution(null, null);
             assertThat(c.isSupported()).isTrue();
             assertThat(c.contribution().orderedPredicates()).isEmpty();
             assertThat(c.contribution().where()).isEmpty();
@@ -121,7 +121,7 @@ class SetConstraintCompoundNullParentRetryTest {
         when(evaluator.getNonAllMembers()).thenReturn(new Member[0]);
         when(evaluator.getCube()).thenReturn(mock(RolapCube.class));
         when(evaluator.getCatalogReader())
-            .thenReturn(mock(org.eclipse.daanse.olap.api.catalog.CatalogReader.class));
+            .thenReturn(mock(CatalogReader.class));
 
         RolapNativeCrossJoin.NonEmptyCrossJoinConstraint sc =
             mock(RolapNativeCrossJoin.NonEmptyCrossJoinConstraint.class);
@@ -176,7 +176,7 @@ class SetConstraintCompoundNullParentRetryTest {
         RolapCubeLevel l = mock(RolapCubeLevel.class);
         when(l.isUnique()).thenReturn(false);
         when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
-        when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starKeyColumn);
+        when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
         when(l.getDatatype()).thenReturn(Datatype.VARCHAR);
         when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         return l;

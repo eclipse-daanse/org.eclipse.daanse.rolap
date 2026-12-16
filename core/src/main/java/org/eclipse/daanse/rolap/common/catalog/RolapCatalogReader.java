@@ -31,9 +31,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 
-
+import org.eclipse.daanse.olap.access.KnowledgeSight;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.DataType;
 import org.eclipse.daanse.olap.api.NameResolver;
@@ -48,8 +49,8 @@ import org.eclipse.daanse.olap.api.access.db.AccessDatabaseTable;
 import org.eclipse.daanse.olap.api.query.Segment;
 import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.MatchType;
@@ -66,9 +67,10 @@ import org.eclipse.daanse.olap.api.query.IdentifierSegment;
 import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.calc.base.compiler.EvaluatorSimplifier;
-import org.eclipse.daanse.olap.common.ConfigConstants;
+import org.eclipse.daanse.olap.common.ConfigurationParameter;
 import org.eclipse.daanse.olap.common.NameResolverImpl;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.knowledge.CatalogKnowledge;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.sql.SqlConstraintFactory;
@@ -135,9 +137,9 @@ public class RolapCatalogReader
 
     /** The knowledge of the catalog as this reader's role sees it. */
     @Override
-    public org.eclipse.daanse.olap.knowledge.CatalogKnowledge getKnowledge() {
+    public CatalogKnowledge getKnowledge() {
         return catalog.knowledgeSeenBy(role,
-                target -> org.eclipse.daanse.olap.access.KnowledgeSight.sees(this, target));
+                target -> KnowledgeSight.sees(this, target));
     }
 
     @Override
@@ -468,7 +470,7 @@ public class RolapCatalogReader
 
     @Override
 	public List<NameResolver.Namespace> getNamespaces() {
-        return Collections.<NameResolver.Namespace>singletonList(this);
+        return Collections.singletonList(this);
     }
 
     @Override
@@ -516,7 +518,7 @@ public class RolapCatalogReader
                 && matchType.isExact())
             {
                 constraint = sqlConstraintFactory.getChildByNameConstraint(
-                    (RolapMember) parent, segment,
+                    parent, segment,
                     effectiveLevelPreCacheThreshold((RolapMember) parent));
             } else {
                 constraint =
@@ -556,7 +558,7 @@ public class RolapCatalogReader
     {
         MemberChildrenConstraint constraint = sqlConstraintFactory
             .getChildrenByNamesConstraint(
-                (RolapMember) parent, childNames,
+                parent, childNames,
                 effectiveLevelPreCacheThreshold((RolapMember) parent));
         List<RolapMember> children =
             internalGetMemberChildren(parent, constraint);
@@ -568,8 +570,8 @@ public class RolapCatalogReader
     /** Hierarchy/cube threshold tags override the global config value. */
     private int effectiveLevelPreCacheThreshold(RolapMember parent) {
         if (parent.getHierarchy() instanceof
-                org.eclipse.daanse.rolap.element.RolapCubeHierarchy cubeHierarchy) {
-            java.util.OptionalInt override = cubeHierarchy.levelPreCacheThresholdOverride();
+                RolapCubeHierarchy cubeHierarchy) {
+            OptionalInt override = cubeHierarchy.levelPreCacheThresholdOverride();
             if (override.isPresent()) {
                 return override.getAsInt();
             }
@@ -681,7 +683,7 @@ public class RolapCatalogReader
 
     @Override
     public List<? extends DatabaseSchema> getDatabaseSchemas() {
-     org.eclipse.daanse.olap.api.element.Catalog catalog = this.getCatalog();
+     Catalog catalog = this.getCatalog();
      return catalog.getDatabaseSchemas().stream().filter(d -> role.canAccess(d, catalog)).map(d -> getDatabaseSchema(d, role.getAccess(d, catalog)) ).toList();
     }
 
@@ -754,7 +756,7 @@ public class RolapCatalogReader
         }
 
         // The last step, shared with every other art: a key this context's configuration sets.
-        return org.eclipse.daanse.olap.common.ConfigurationParameter.of(context, name).orElse(null);
+        return ConfigurationParameter.of(context, name).orElse(null);
     }
 
     @Override

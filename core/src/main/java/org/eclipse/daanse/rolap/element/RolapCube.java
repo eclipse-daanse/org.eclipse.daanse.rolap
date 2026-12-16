@@ -30,11 +30,6 @@ package org.eclipse.daanse.rolap.element;
 
 import static org.eclipse.daanse.rolap.common.util.CalculatedMemberUtil.getFormatString;
 import static org.eclipse.daanse.rolap.common.util.CalculatedMemberUtil.getFormula;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.changeLeftRight;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.getLeftAlias;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.getRightAlias;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.left;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.right;
 import static org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias;
 
 import java.text.MessageFormat;
@@ -49,11 +44,21 @@ import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
+import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.mdx.model.api.expression.operation.FunctionOperationAtom;
@@ -119,17 +124,20 @@ import org.eclipse.daanse.rolap.common.AbstractRolapAction;
 import org.eclipse.daanse.olap.cache.CachePolicy;
 import org.eclipse.daanse.rolap.common.EnumConvertor;
 import org.eclipse.daanse.rolap.common.RolapUtil;
-import org.eclipse.daanse.rolap.common.Utils;
 import org.eclipse.daanse.rolap.common.aggmatcher.ExplicitRules;
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.binding.StarCubeBinding;
 import org.eclipse.daanse.rolap.common.catalog.RolapCubeCatalogReader;
 import org.eclipse.daanse.rolap.common.catalog.RolapCubeComparator;
 import org.eclipse.daanse.rolap.common.member.MemberReader;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.member.CachingMemberReader;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.util.DimensionUtil;
-import org.eclipse.daanse.rolap.common.util.PojoUtil;
+import org.eclipse.daanse.rolap.common.writeback.PendingFact;
 import org.eclipse.daanse.rolap.common.writeback.RolapWritebackTable;
+import org.eclipse.daanse.rolap.common.writeback.WritebackFactView;
 import org.eclipse.daanse.rolap.common.writeback.WritebackUtil;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.slf4j.Logger;
@@ -141,6 +149,8 @@ import org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Row;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.RowSet;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.ColumnSets;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.RowSets;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.Rows;
@@ -148,13 +158,14 @@ import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.element.KPIImpl;
+
 /**
  * RolapCube implements {@link Cube} for a ROLAP database.
  *
  * @author jhyde
  * @since 10 August, 2001
  */
-public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.rolap.common.binding.StarCubeBinding {
+public abstract class RolapCube extends CubeBase implements StarCubeBinding {
 
     private static String body(org.eclipse.daanse.cwm.model.cwm.objectmodel.core.Expression expression) {
         return expression == null ? null : expression.getBody();
@@ -213,7 +224,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
     // memo over the construction-frozen hierarchyUsages; queries read it
     // concurrently
     private final Map<Hierarchy, HierarchyUsage> firstUsageMap =
-        new java.util.concurrent.ConcurrentHashMap<>();
+        new ConcurrentHashMap<>();
 
     public RolapBaseCubeMeasure factCountMeasure;
 
@@ -255,8 +266,8 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
      * {@link org.eclipse.daanse.rolap.common.writeback.PendingFact} for why that
      * has to be exclusive.
      */
-    private final org.eclipse.daanse.rolap.common.writeback.PendingFact pendingFact =
-        new org.eclipse.daanse.rolap.common.writeback.PendingFact();
+    private final PendingFact pendingFact =
+        new PendingFact();
 
     /**
      * Used for virtual cubes.
@@ -282,8 +293,8 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
 
     protected RolapCube(
             RolapCatalog catalog,
-            org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping,
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cubeMapping,
+            Catalog catalogMapping,
+            PhysicalCube cubeMapping,
             RelationalSource fact,
             Context context)
         {
@@ -305,8 +316,8 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
 
     protected RolapCube(
             RolapCatalog catalog,
-            org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping,
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube cubeMapping,
+            Catalog catalogMapping,
+            VirtualCube cubeMapping,
             RelationalSource fact,
             Context context)
         {
@@ -338,13 +349,13 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
      */
     private RolapCube(
         RolapCatalog catalog,
-        org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping,
+        Catalog catalogMapping,
         String name,
         boolean visible,
         String caption,
         String description,
         RelationalSource fact,
-        List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector> dimensions,
+        List<? extends DimensionConnector> dimensions,
         MetaData metaData,
         Context context)
     {
@@ -390,7 +401,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         }
 
         for (int i = 0; i < dimensions.size(); i++) {
-        	org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector mappingCubeDimension = dimensions.get(i);
+        	DimensionConnector mappingCubeDimension = dimensions.get(i);
 
             // Look up usages of shared dimensions in the schema before
             // consulting the XML schema (which may be null).
@@ -477,8 +488,8 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
      * <p>This art counts them, so a what-if overlay can ask how many atomic cells a cell covers.
      */
     @Override
-    public java.util.Optional<org.eclipse.daanse.olap.api.element.Member> atomicCellCountMeasure() {
-        return java.util.Optional.ofNullable(getAtomicCellCountMeasure());
+    public Optional<Member> atomicCellCountMeasure() {
+        return Optional.ofNullable(getAtomicCellCountMeasure());
     }
 
     public BitKey getClosureColumnBitKey() {
@@ -599,7 +610,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         return aggGroup;
     }
 
-    void loadAggGroup(org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube mappingCube) {
+    void loadAggGroup(PhysicalCube mappingCube) {
         aggGroup = ExplicitRules.Group.make(this, getCatalog().describeFacts(mappingCube));
     }
 
@@ -616,9 +627,9 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
      * @return A dimension
      */
     private RolapCubeDimension getOrCreateDimension(
-    		org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector mappingCubeDimension,
+    		DimensionConnector mappingCubeDimension,
         RolapCatalog schema,
-        org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mappingSchema,
+        Catalog mappingSchema,
         int dimensionOrdinal,
         List<RolapHierarchy> cubeHierarchyList)
     {
@@ -662,7 +673,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
      * @param errOnDups throws an error if a duplicate member is found
      */
     public void createCalcMembersAndNamedSets(
-    	List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember> list,
+    	List<? extends CalculatedMember> list,
         List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.NamedSet> mappingNamedSets,
         List<RolapMember> memberList,
         RolapCube cube,
@@ -692,7 +703,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
     }
 
     protected Query resolveCalcMembers(
-    	List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember> list,
+    	List<? extends CalculatedMember> list,
         List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.NamedSet> mappingNamedSets,
         RolapCube cube,
         boolean errOnDups)
@@ -792,12 +803,12 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
     }
 
     private void postCalcMember(
-        List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember> mappingCalcMembers,
+        List<? extends CalculatedMember> mappingCalcMembers,
         int i,
         final Query queryExp,
         List<RolapMember> memberList)
     {
-    	org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember mappingCalcMember = mappingCalcMembers.get(i);
+    	CalculatedMember mappingCalcMember = mappingCalcMembers.get(i);
 
         final Formula formula = queryExp.getFormulas()[i];
 
@@ -842,14 +853,14 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
     }
 
     private void preCalcMember(
-    	List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember> list,
+    	List<? extends CalculatedMember> list,
         int j,
         StringBuilder buf,
         RolapCube cube,
         boolean errOnDup,
         Set<String> fqNames)
     {
-    	org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember mappingCalcMember = list.get(j);
+    	CalculatedMember mappingCalcMember = list.get(j);
 
         // Lookup dimension
         Hierarchy hierarchy = null;
@@ -928,7 +939,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
             throw new CalcMemberNotUniqueException(fqName, getName());
         }
 
-        final List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty> mappingProperties =
+        final List<? extends CalculatedMemberProperty> mappingProperties =
                 mappingCalcMember.getCalculatedMemberProperties();
         List<String> propNames = new ArrayList<>();
         List<String> propExprs = new ArrayList<>();
@@ -1002,7 +1013,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
     }
 
     public void processFormatStringAttribute(
-    		org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember mappingCalcMember,
+    		CalculatedMember mappingCalcMember,
         StringBuilder buf)
     {
         if (getFormatString(mappingCalcMember) != null) {
@@ -1024,7 +1035,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
      * @param memberName Name of member which the properties belong to.
      */
     protected void validateMemberProps(
-        final List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty> list,
+        final List<? extends CalculatedMemberProperty> list,
         List<String> propNames,
         List<String> propExprs,
         String memberName)
@@ -1032,7 +1043,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         if (list == null) {
             return;
         }
-        for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty mappingProperty : list) {
+        for (CalculatedMemberProperty mappingProperty : list) {
             if (mappingProperty.getExpression() == null && mappingProperty.getValue() == null) {
                 throw  new OlapRuntimeException(MessageFormat.format(
                     neitherExprNorValueForCalcMemberProperty,
@@ -1099,11 +1110,11 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         }
     }
 
-    private org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector lookup(
-        List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector> mappingDimensions,
+    private DimensionConnector lookup(
+        List<? extends DimensionConnector> mappingDimensions,
         String name)
     {
-        for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cd : mappingDimensions) {
+        for (DimensionConnector cd : mappingDimensions) {
             if (name.equals(RolapDimension.getDimensionName(cd))) {
                 return cd;
             }
@@ -1112,7 +1123,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         return null;
     }
 
-    protected void init(List<? extends org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector> mappingDimensions) {
+    protected void init(List<? extends DimensionConnector> mappingDimensions) {
         for (Dimension dimension1 : dimensions) {
             final RolapDimension dimension = (RolapDimension) dimension1;
             dimension.init(lookup(mappingDimensions, dimension.getName()));
@@ -1214,7 +1225,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
 
     private void createUsages(
         RolapCubeDimension dimension,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector mappingCubeDimension)
+        DimensionConnector mappingCubeDimension)
     {
         // RME level may not be in all hierarchies
         // If one uses the DimensionUsage attribute "level", which level
@@ -1267,7 +1278,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
 
     void createUsage(
         RolapCubeHierarchy hierarchy,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDim)
+        DimensionConnector cubeDim)
     {
         HierarchyUsage usage = new HierarchyUsage(this, hierarchy, cubeDim);
         if (LOGGER.isDebugEnabled()) {
@@ -1442,7 +1453,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         for (Hierarchy hierarchy1 : hierarchies) {
             RolapHierarchy hierarchy = (RolapHierarchy) hierarchy1;
 
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation = org.eclipse.daanse.rolap.common.binding.Star.of(hierarchy).relation();
+            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation = Star.of(hierarchy).relation();
             if (relation == null) {
                 continue; // e.g. [Measures] hierarchy
             }
@@ -1543,7 +1554,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                 }
 
                 // cube and dimension usage are in different tables
-                if (relation != null && !org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(
+                if (relation != null && !DescribedRelations.equalsQuery(
                         relation, table.getDescribedRelation())) {
                     // HierarchyUsage should have checked this.
                     if (hierarchyUsage.getForeignKey() == null) {
@@ -1554,8 +1565,8 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                     // parameters:
                     //   fact table,
                     //   fact table foreign key,
-                    org.eclipse.daanse.rolap.element.RolapColumn column =
-                        new org.eclipse.daanse.rolap.element.RolapColumn(
+                    RolapColumn column =
+                        new RolapColumn(
                             table.getAlias(),
                             hierarchyUsage.getForeignKey().name());
                     // parameters:
@@ -1570,15 +1581,15 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                     // joins that table
                     if (hierarchy.getHierarchyMapping() != null
                             && hierarchy.getHierarchyMapping().getPrimaryKey() != null
-                            && hierarchy.getHierarchyMapping().getPrimaryKey().getOwner() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Table _pkTbl
+                            && hierarchy.getHierarchyMapping().getPrimaryKey().getOwner() instanceof Table _pkTbl
                             && relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join
                             && join.right().source() instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table tqm
                             && tqm.sqlAlias() != null
                             && tqm.sqlAlias().equals(_pkTbl.getName()))
                     {
                         relation = new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join(
-                            new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.rightAlias(join), join.right().key(), join.right().source()),
-                            new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.leftAlias(join), join.left().key(), join.left().source()));
+                            new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(DescribedRelations.rightAlias(join), join.right().key(), join.right().source()),
+                            new org.eclipse.daanse.olap.metadata.relational.RelationalSource.Element(DescribedRelations.leftAlias(join), join.left().key(), join.left().source()));
                     }
 
                     table = table.addJoin(this, relation, joinCondition);
@@ -2249,11 +2260,11 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         SqlSelectSource view = SourceFactory.eINSTANCE.createSqlSelectSource();
         view.setAlias(getAlias(inlineTable));
 
-        org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
+        SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
         sqlStatement.getDialects().add("generic");
         sqlStatement.setBody(dialect.sqlGenerator().generateInline(columnNames, columnTypes, valueList).toString());
 
-        org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlView = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
+        DialectSqlView sqlView = RelationalFactory.eINSTANCE.createDialectSqlView();
         sqlView.getDialectStatements().add(sqlStatement);
 
         view.setSql(sqlView);
@@ -2272,38 +2283,38 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
             List<String> columnNames = new ArrayList<>();
             List<String> columnTypes = new ArrayList<>();
 
-            List<? extends org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> columns = ColumnSets
+            List<? extends Column> columns = ColumnSets
                     .columnStream(inlineTable.getTable())
                     .sorted(Comparator.comparingInt(o -> orderColumns.indexOf(o.getName()))).toList();
 
-            for (org.eclipse.daanse.cwm.model.cwm.resource.relational.Column columnMapping : columns) {
+            for (Column columnMapping : columns) {
             		columnNames.add(columnMapping.getName());
             		columnTypes.add(columnMapping.getType().getName());
             }
             List<String[]> valueList = new ArrayList<>();
-            List<? extends org.eclipse.daanse.cwm.model.cwm.resource.relational.Row> rows =
+            List<? extends Row> rows =
                 inlineTable.getTable().getExtent() == null ? List.of()
                     : inlineTable.getTable().getExtent().getOwnedElement().stream()
-                        .filter(org.eclipse.daanse.cwm.model.cwm.resource.relational.Row.class::isInstance)
-                        .map(org.eclipse.daanse.cwm.model.cwm.resource.relational.Row.class::cast).toList();
-            for (org.eclipse.daanse.cwm.model.cwm.resource.relational.Row row : rows) {
+                        .filter(Row.class::isInstance)
+                        .map(Row.class::cast).toList();
+            for (Row row : rows) {
                 List<String> values = new ArrayList<>();
-                List<? extends org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot> rowValues = row.getSlot().stream()
-                    .filter(org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot.class::isInstance)
-                    .map(org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot.class::cast)
-                    .sorted(Comparator.comparingInt(v -> orderColumns.indexOf(((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) v.getFeature()).getName())))
+                List<? extends DataSlot> rowValues = row.getSlot().stream()
+                    .filter(DataSlot.class::isInstance)
+                    .map(DataSlot.class::cast)
+                    .sorted(Comparator.comparingInt(v -> orderColumns.indexOf(((Column) v.getFeature()).getName())))
                     .toList();
-                for (org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue : rowValues) {
+                for (DataSlot rowValue : rowValues) {
                 	values.add(rowValue.getDataValue());
                 }
                 valueList.add(values.toArray(new String[0]));
             }
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
             sqlStatement.getDialects().add("generic");
             sqlStatement.setBody(dialect.sqlGenerator().generateInline(columnNames, columnTypes, valueList).toString());
 
-            org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlView = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
+            DialectSqlView sqlView = RelationalFactory.eINSTANCE.createDialectSqlView();
             sqlView.getDialectStatements().add(sqlStatement);
 
             SqlSelectSource view = SourceFactory.eINSTANCE.createSqlSelectSource();
@@ -2320,7 +2331,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
 
     @Override
     public <T> T withPendingRows(List<Map<String, Entry<DataTypeJdbc, Object>>> sessionValues,
-            java.util.function.Supplier<T> work) {
+            Supplier<T> work) {
         if (!isWriteEnabled()) {
             // No writeback table, so modifyFact would put the fact back exactly as it
             // found it. Nothing to isolate, and no reason to make readers queue.
@@ -2408,15 +2419,15 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                         // mapping-model contract as a pre-rendered string, tagged with the live
                         // dialect only (the body is dialect-rendered, not generic).
                         String factSchema = mappingTable.getTable()
-                            .getNamespace() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema s
+                            .getNamespace() instanceof Schema s
                                     ? s.getName()
                                     : null;
-                        String sql = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.over(writebackTable,
+                        String sql = WritebackFactView.over(writebackTable,
                             factSchema, mappingTable.getTable().getName(), rolapSessionValues, dialect);
-                        org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
+                        SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
                         sqlStatement.setBody(sql);
                         sqlStatement.getDialects().add(dialect.name());
-                        org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlView = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
+                        DialectSqlView sqlView = RelationalFactory.eINSTANCE.createDialectSqlView();
                         sqlView.getDialectStatements().add(sqlStatement);
                         SqlSelectSource sqlSelectQuery = SourceFactory.eINSTANCE.createSqlSelectSource();
                         sqlSelectQuery.setSql(sqlView);
@@ -2441,8 +2452,8 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         if (mappingView.getSql() != null && mappingView.getSql().getDialectStatements() != null) {
             // The appended arms rendered once on the statement model; the existing per-dialect
             // view body stays the mapping-model string it always was.
-            final String appended = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.unionTail(dialect, writebackTable, sessionValues);
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement> statements = mappingView.getSql().getDialectStatements().stream()
+            final String appended = WritebackFactView.unionTail(dialect, writebackTable, sessionValues);
+            List<? extends SqlStatement> statements = mappingView.getSql().getDialectStatements().stream()
                 .map(sql -> {
                     SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
                     sqlStatement.setBody(new StringBuilder(sql.getBody()).append(appended).toString());
@@ -2450,7 +2461,7 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
                     return sqlStatement;
                 })
                 .toList();
-            org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlView = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
+            DialectSqlView sqlView = RelationalFactory.eINSTANCE.createDialectSqlView();
             sqlView.getDialectStatements().addAll(statements);
             SqlSelectSource sqlSelectQuery = SourceFactory.eINSTANCE.createSqlSelectSource();
             sqlSelectQuery.setSql(sqlView);
@@ -2485,9 +2496,9 @@ public abstract class RolapCube extends CubeBase implements org.eclipse.daanse.r
         // the same rows a second time) - stale caches heal on the next
         // flush, a double insert does not
         try {
-            org.eclipse.daanse.olap.api.connection.Connection internalConnection =
+            Connection internalConnection =
                     catalog.getInternalConnection();
-            org.eclipse.daanse.olap.api.cache.CacheControl cacheControl =
+            CacheControl cacheControl =
                     internalConnection.getCacheControl(null);
             cacheControl.flush(cacheControl.createMeasuresRegion(this));
         } catch (RuntimeException | Error e) {

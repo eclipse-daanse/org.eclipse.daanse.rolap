@@ -34,6 +34,8 @@ import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.result.RolapResult;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
+
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 @RolapContextTest(FoodmartTestInstance.class)
@@ -61,7 +63,7 @@ class RolapEvaluatorTest {
         String p1 = unquoted(slicerPredicateInfo);
         for (String required : new String[] {"store.store_state", "time_by_day.the_year",
                 "time_by_day.quarter", "CA", "WA", "1997", "Q1", "Q2"}) {
-            org.junit.jupiter.api.Assertions.assertTrue(p1.contains(required),
+            Assertions.assertTrue(p1.contains(required),
                 "missing " + required + " in: " + p1);
         }
         assertTrue(slicerPredicateInfo.isSatisfiable());
@@ -110,7 +112,7 @@ class RolapEvaluatorTest {
       for (String required : new String[] {"product_class.product_family",
               "product_class.product_department", "Drink", "Beverages", "Food",
               "Produce", "Non-Consumable"}) {
-          org.junit.jupiter.api.Assertions.assertTrue(p3.contains(required),
+          Assertions.assertTrue(p3.contains(required),
               "missing " + required + " in: " + p3);
       }
       assertTrue(slicerPredicateInfo.isSatisfiable());

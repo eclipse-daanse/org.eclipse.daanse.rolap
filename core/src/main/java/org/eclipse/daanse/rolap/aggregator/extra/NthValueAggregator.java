@@ -22,10 +22,12 @@ import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
+import org.eclipse.daanse.olap.api.sql.SortingDirection;
+import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 
-public class NthValueAggregator implements Aggregator, org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator {
+public class NthValueAggregator implements Aggregator, SqlNodeAggregator {
 
     private boolean ignoreNulls;
     private long n;
@@ -45,7 +47,7 @@ public class NthValueAggregator implements Aggregator, org.eclipse.daanse.rolap.
         if (rolapOrderedColumnList != null) {
             columnsList = rolapOrderedColumnList.stream()
                 .map(c -> new OrderedColumn(c.getName(), c.getTable(),
-                        org.eclipse.daanse.olap.api.sql.SortingDirection.NONE.equals(c.getSortingDirection()) ? Optional.empty() : Optional.of(SortDirection.valueOf(c.getSortingDirection().name())),
+                        SortingDirection.NONE.equals(c.getSortingDirection()) ? Optional.empty() : Optional.of(SortDirection.valueOf(c.getSortingDirection().name())),
                                 Optional.empty()))
                 .toList();
         }

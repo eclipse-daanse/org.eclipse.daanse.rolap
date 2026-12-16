@@ -26,7 +26,6 @@ import org.eclipse.daanse.cwm.testkit.data.DataLayer;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
@@ -161,7 +160,7 @@ class NativeCrossJoinActivationTest {
             DataLayer.apply(db.dataSource(), db.dialect(), dbSup.schema(), dataSup);
         }
         TestContext ctx = new TestContext(db.connectionPool(), db.dialect(), instance.mappingSupplier());
-        return ((Context<?>) ctx).getConnectionWithDefaultRole();
+        return ctx.getConnectionWithDefaultRole();
     }
 
     private static CatalogTestInstance find(String name) {

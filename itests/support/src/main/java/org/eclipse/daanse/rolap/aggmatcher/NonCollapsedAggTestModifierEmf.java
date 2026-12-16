@@ -15,6 +15,7 @@ package org.eclipse.daanse.rolap.aggmatcher;
 
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
@@ -44,6 +45,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
+
 public class NonCollapsedAggTestModifierEmf implements CatalogMappingSupplier {
 
     protected final Catalog catalog;
@@ -125,202 +127,202 @@ public class NonCollapsedAggTestModifierEmf implements CatalogMappingSupplier {
 
     protected void createTables() {
         // Create foo_fact table
-        lineIdFooFact = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineIdFooFact = RelationalFactory.eINSTANCE.createColumn();
         lineIdFooFact.setName("line_id");
         lineIdFooFact.setType(SQLSimpleTypes.Sql99.integerType());
 
-        unitSalesFooFact = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        unitSalesFooFact = RelationalFactory.eINSTANCE.createColumn();
         unitSalesFooFact.setName("unit_sales");
         unitSalesFooFact.setType(SQLSimpleTypes.Sql99.integerType());
 
-        fooFact = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        fooFact = RelationalFactory.eINSTANCE.createTable();
         fooFact.setName("foo_fact");
         fooFact.getFeature().add(lineIdFooFact);
         fooFact.getFeature().add(unitSalesFooFact);
 
         // Create line table
-        lineIdLine = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineIdLine = RelationalFactory.eINSTANCE.createColumn();
         lineIdLine.setName("line_id");
         lineIdLine.setType(SQLSimpleTypes.Sql99.integerType());
 
-        lineNameLine = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineNameLine = RelationalFactory.eINSTANCE.createColumn();
         lineNameLine.setName("line_name");
         lineNameLine.setType(SQLSimpleTypes.varcharType(255));
         // lineNameLine.setCharOctetLength(30);
 
-        line = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        line = RelationalFactory.eINSTANCE.createTable();
         line.setName("line");
         line.getFeature().add(lineIdLine);
         line.getFeature().add(lineNameLine);
 
         // Create line_tenant table
-        lineIdLineTenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineIdLineTenant = RelationalFactory.eINSTANCE.createColumn();
         lineIdLineTenant.setName("line_id");
         lineIdLineTenant.setType(SQLSimpleTypes.Sql99.integerType());
 
-        tenantIdLineTenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        tenantIdLineTenant = RelationalFactory.eINSTANCE.createColumn();
         tenantIdLineTenant.setName("tenant_id");
         tenantIdLineTenant.setType(SQLSimpleTypes.Sql99.integerType());
 
-        lineTenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        lineTenant = RelationalFactory.eINSTANCE.createTable();
         lineTenant.setName("line_tenant");
         lineTenant.getFeature().add(lineIdLineTenant);
         lineTenant.getFeature().add(tenantIdLineTenant);
 
         // Create tenant table
-        tenantIdTenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        tenantIdTenant = RelationalFactory.eINSTANCE.createColumn();
         tenantIdTenant.setName("tenant_id");
         tenantIdTenant.setType(SQLSimpleTypes.Sql99.integerType());
 
-        tenantNameTenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        tenantNameTenant = RelationalFactory.eINSTANCE.createColumn();
         tenantNameTenant.setName("tenant_name");
         tenantNameTenant.setType(SQLSimpleTypes.varcharType(255));
         // tenantNameTenant.setCharOctetLength(30);
 
-        tenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        tenant = RelationalFactory.eINSTANCE.createTable();
         tenant.setName("tenant");
         tenant.getFeature().add(tenantIdTenant);
         tenant.getFeature().add(tenantNameTenant);
 
         // Create line_line_class table
-        lineIdLineLineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineIdLineLineClass = RelationalFactory.eINSTANCE.createColumn();
         lineIdLineLineClass.setName("line_id");
         lineIdLineLineClass.setType(SQLSimpleTypes.Sql99.integerType());
 
-        lineClassIdLineLineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineClassIdLineLineClass = RelationalFactory.eINSTANCE.createColumn();
         lineClassIdLineLineClass.setName("line_class_id");
         lineClassIdLineLineClass.setType(SQLSimpleTypes.Sql99.integerType());
 
-        lineLineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        lineLineClass = RelationalFactory.eINSTANCE.createTable();
         lineLineClass.setName("line_line_class");
         lineLineClass.getFeature().add(lineIdLineLineClass);
         lineLineClass.getFeature().add(lineClassIdLineLineClass);
 
         // Create distributor table
-        distributorIdDistributor = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        distributorIdDistributor = RelationalFactory.eINSTANCE.createColumn();
         distributorIdDistributor.setName("distributor_id");
         distributorIdDistributor.setType(SQLSimpleTypes.Sql99.integerType());
 
-        distributorNameDistributor = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        distributorNameDistributor = RelationalFactory.eINSTANCE.createColumn();
         distributorNameDistributor.setName("distributor_name");
         distributorNameDistributor.setType(SQLSimpleTypes.varcharType(255));
         // distributorNameDistributor.setCharOctetLength(30);
 
-        distributor = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        distributor = RelationalFactory.eINSTANCE.createTable();
         distributor.setName("distributor");
         distributor.getFeature().add(distributorIdDistributor);
         distributor.getFeature().add(distributorNameDistributor);
 
         // Create line_class_distributor table
-        lineClassIdLineClassDistributor = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineClassIdLineClassDistributor = RelationalFactory.eINSTANCE.createColumn();
         lineClassIdLineClassDistributor.setName("line_class_id");
         lineClassIdLineClassDistributor.setType(SQLSimpleTypes.Sql99.integerType());
 
-        distributorIdLineClassDistributor = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        distributorIdLineClassDistributor = RelationalFactory.eINSTANCE.createColumn();
         distributorIdLineClassDistributor.setName("distributor_id");
         distributorIdLineClassDistributor.setType(SQLSimpleTypes.Sql99.integerType());
 
-        lineClassDistributor = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        lineClassDistributor = RelationalFactory.eINSTANCE.createTable();
         lineClassDistributor.setName("line_class_distributor");
         lineClassDistributor.getFeature().add(lineClassIdLineClassDistributor);
         lineClassDistributor.getFeature().add(distributorIdLineClassDistributor);
 
         // Create line_class table
-        lineClassIdLineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineClassIdLineClass = RelationalFactory.eINSTANCE.createColumn();
         lineClassIdLineClass.setName("line_class_id");
         lineClassIdLineClass.setType(SQLSimpleTypes.Sql99.integerType());
 
-        lineClassNameLineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineClassNameLineClass = RelationalFactory.eINSTANCE.createColumn();
         lineClassNameLineClass.setName("line_class_name");
         lineClassNameLineClass.setType(SQLSimpleTypes.varcharType(255));
         // lineClassNameLineClass.setCharOctetLength(30);
 
-        lineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        lineClass = RelationalFactory.eINSTANCE.createTable();
         lineClass.setName("line_class");
         lineClass.getFeature().add(lineClassIdLineClass);
         lineClass.getFeature().add(lineClassNameLineClass);
 
         // Create network table
-        networkIdNetwork = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        networkIdNetwork = RelationalFactory.eINSTANCE.createColumn();
         networkIdNetwork.setName("network_id");
         networkIdNetwork.setType(SQLSimpleTypes.Sql99.integerType());
 
-        networkNameNetwork = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        networkNameNetwork = RelationalFactory.eINSTANCE.createColumn();
         networkNameNetwork.setName("network_name");
         networkNameNetwork.setType(SQLSimpleTypes.varcharType(255));
         // networkNameNetwork.setCharOctetLength(30);
 
-        network = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        network = RelationalFactory.eINSTANCE.createTable();
         network.setName("network");
         network.getFeature().add(networkIdNetwork);
         network.getFeature().add(networkNameNetwork);
 
         // Create line_class_network table
-        lineClassIdLineClassNetwork = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineClassIdLineClassNetwork = RelationalFactory.eINSTANCE.createColumn();
         lineClassIdLineClassNetwork.setName("line_class_id");
         lineClassIdLineClassNetwork.setType(SQLSimpleTypes.Sql99.integerType());
 
-        networkIdLineClassNetwork = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        networkIdLineClassNetwork = RelationalFactory.eINSTANCE.createColumn();
         networkIdLineClassNetwork.setName("network_id");
         networkIdLineClassNetwork.setType(SQLSimpleTypes.Sql99.integerType());
 
-        lineClassNetwork = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        lineClassNetwork = RelationalFactory.eINSTANCE.createTable();
         lineClassNetwork.setName("line_class_network");
         lineClassNetwork.getFeature().add(lineClassIdLineClassNetwork);
         lineClassNetwork.getFeature().add(networkIdLineClassNetwork);
 
         // Create agg_tenant table
-        tenantIdAggTenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        tenantIdAggTenant = RelationalFactory.eINSTANCE.createColumn();
         tenantIdAggTenant.setName("tenant_id");
         tenantIdAggTenant.setType(SQLSimpleTypes.Sql99.integerType());
 
-        unitSalesAggTenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        unitSalesAggTenant = RelationalFactory.eINSTANCE.createColumn();
         unitSalesAggTenant.setName("unit_sales");
         unitSalesAggTenant.setType(SQLSimpleTypes.Sql99.integerType());
 
-        factCountAggTenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        factCountAggTenant = RelationalFactory.eINSTANCE.createColumn();
         factCountAggTenant.setName("fact_count");
         factCountAggTenant.setType(SQLSimpleTypes.Sql99.integerType());
 
-        aggTenant = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        aggTenant = RelationalFactory.eINSTANCE.createTable();
         aggTenant.setName("agg_tenant");
         aggTenant.getFeature().add(tenantIdAggTenant);
         aggTenant.getFeature().add(unitSalesAggTenant);
         aggTenant.getFeature().add(factCountAggTenant);
 
         // Create agg_line_class table
-        lineClassIdAggLineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineClassIdAggLineClass = RelationalFactory.eINSTANCE.createColumn();
         lineClassIdAggLineClass.setName("line_class_id");
         lineClassIdAggLineClass.setType(SQLSimpleTypes.Sql99.integerType());
 
-        unitSalesAggLineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        unitSalesAggLineClass = RelationalFactory.eINSTANCE.createColumn();
         unitSalesAggLineClass.setName("unit_sales");
         unitSalesAggLineClass.setType(SQLSimpleTypes.Sql99.integerType());
 
-        factCountAggLineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        factCountAggLineClass = RelationalFactory.eINSTANCE.createColumn();
         factCountAggLineClass.setName("fact_count");
         factCountAggLineClass.setType(SQLSimpleTypes.Sql99.integerType());
 
-        aggLineClass = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        aggLineClass = RelationalFactory.eINSTANCE.createTable();
         aggLineClass.setName("agg_line_class");
         aggLineClass.getFeature().add(lineClassIdAggLineClass);
         aggLineClass.getFeature().add(unitSalesAggLineClass);
         aggLineClass.getFeature().add(factCountAggLineClass);
 
         // Create agg_10_foo_fact table
-        lineClassIdAgg10FooFact = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        lineClassIdAgg10FooFact = RelationalFactory.eINSTANCE.createColumn();
         lineClassIdAgg10FooFact.setName("line_class_id");
         lineClassIdAgg10FooFact.setType(SQLSimpleTypes.Sql99.integerType());
 
-        unitSalesAgg10FooFact = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        unitSalesAgg10FooFact = RelationalFactory.eINSTANCE.createColumn();
         unitSalesAgg10FooFact.setName("unit_sales");
         unitSalesAgg10FooFact.setType(SQLSimpleTypes.Sql99.integerType());
 
-        factCountAgg10FooFact = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        factCountAgg10FooFact = RelationalFactory.eINSTANCE.createColumn();
         factCountAgg10FooFact.setName("fact_count");
         factCountAgg10FooFact.setType(SQLSimpleTypes.Sql99.integerType());
 
-        agg10FooFact = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        agg10FooFact = RelationalFactory.eINSTANCE.createTable();
         agg10FooFact.setName("agg_10_foo_fact");
         agg10FooFact.getFeature().add(lineClassIdAgg10FooFact);
         agg10FooFact.getFeature().add(unitSalesAgg10FooFact);

@@ -27,7 +27,6 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Cal
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
-import org.eclipse.emf.ecore.util.EcoreUtil;
 /**
  * EMF version of TestMemberVisibilityModifier from VirtualCubeTest.
  * Creates a virtual cube "Warehouse and Sales Member Visibility" with measures and calculated members

@@ -21,13 +21,19 @@ import static org.mockito.Mockito.when;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Function;
 
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.rolap.common.star.StarPredicate;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.rolap.common.agg.AndPredicate;
 import org.eclipse.daanse.rolap.common.agg.ListColumnPredicate;
 import org.eclipse.daanse.rolap.common.agg.MemberTuplePredicate;
 import org.eclipse.daanse.rolap.common.agg.MinusStarPredicate;
+import org.eclipse.daanse.rolap.common.agg.OrPredicate;
 import org.eclipse.daanse.rolap.common.agg.RangeColumnPredicate;
 import org.eclipse.daanse.rolap.common.agg.ValueColumnPredicate;
 import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
@@ -36,9 +42,11 @@ import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.sql.statement.api.From;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 /**
  * Verifies {@link StarPredicateTranslator} turns ROLAP star predicates
@@ -53,7 +61,7 @@ class StarPredicateTranslatorTest {
         when(table.getAlias()).thenReturn(alias);
         RolapStar.Column col = mock(RolapStar.Column.class);
         when(col.getTable()).thenReturn(table);
-        when(col.getExpression()).thenReturn(new org.eclipse.daanse.rolap.element.RolapColumn(alias, name));
+        when(col.getExpression()).thenReturn(new RolapColumn(alias, name));
         when(col.getDatatype()).thenReturn(type);
         return col;
     }
@@ -112,8 +120,8 @@ class StarPredicateTranslatorTest {
         ListColumnPredicate list = mock(ListColumnPredicate.class);
         when(list.getPredicates()).thenReturn(List.<StarColumnPredicate>of(v1, v2));
 
-        org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
-                org.eclipse.daanse.sql.statement.api.Expressions.column(
+        SqlExpression node =
+                Expressions.column(
                         TableAlias.of("agg"), "the_year");
         Predicate p = StarPredicateTranslator.toColumnPredicate(list, node, Datatype.INTEGER);
         assertThat(renderWhere(p)).isEqualTo("\"agg\".\"the_year\" in (1997, 1998)");
@@ -133,8 +141,8 @@ class StarPredicateTranslatorTest {
         when(list.getConstrainedColumn()).thenReturn(col);
         when(list.getPredicates()).thenReturn(List.<StarColumnPredicate>of(v1, v2));
 
-        java.util.function.Function<RolapStar.Column, org.eclipse.daanse.sql.statement.api.expression.SqlExpression>
-            resolver = c -> org.eclipse.daanse.sql.statement.api.Expressions.column(
+        Function<RolapStar.Column, SqlExpression>
+            resolver = c -> Expressions.column(
                 TableAlias.of("agg_c_10"), "the_year");
 
         // default path renders the base column; the resolver substitutes the agg node.
@@ -150,13 +158,13 @@ class StarPredicateTranslatorTest {
         RolapStar.Column col = column("time_by_day", "the_year", Datatype.INTEGER);
         ValueColumnPredicate v1 = value(col, 1997);
         ValueColumnPredicate v2 = value(col, 1998);
-        org.eclipse.daanse.rolap.common.agg.OrPredicate or =
-                mock(org.eclipse.daanse.rolap.common.agg.OrPredicate.class);
+        OrPredicate or =
+                mock(OrPredicate.class);
         when(or.getChildren()).thenReturn(
-                List.<org.eclipse.daanse.rolap.common.star.StarPredicate>of(v1, v2));
+                List.<StarPredicate>of(v1, v2));
 
-        java.util.function.Function<RolapStar.Column, org.eclipse.daanse.sql.statement.api.expression.SqlExpression>
-            resolver = c -> org.eclipse.daanse.sql.statement.api.Expressions.column(
+        Function<RolapStar.Column, SqlExpression>
+            resolver = c -> Expressions.column(
                 TableAlias.of("agg_c_10"), "the_year");
 
         assertThat(renderWhere(StarPredicateTranslator.toPredicate(or, resolver)))
@@ -288,7 +296,7 @@ class StarPredicateTranslatorTest {
         doAnswer(inv -> {
             ((Collection<Object>) inv.getArgument(0)).add(Util.sqlNullValue);
             return null;
-        }).when(minusSide).values(org.mockito.ArgumentMatchers.any());
+        }).when(minusSide).values(ArgumentMatchers.any());
         when(minus.getMinus()).thenReturn(minusSide);
 
         assertThat(renderWhere(StarPredicateTranslator.toPredicate(minus)))
@@ -322,10 +330,10 @@ class StarPredicateTranslatorTest {
         when(minus.getPlus()).thenReturn(plusSide);
         when(minus.getMinus()).thenReturn(minusSide);
 
-        org.eclipse.daanse.rolap.common.agg.AndPredicate and =
-                mock(org.eclipse.daanse.rolap.common.agg.AndPredicate.class);
+        AndPredicate and =
+                mock(AndPredicate.class);
         when(and.getChildren()).thenReturn(
-                List.<org.eclipse.daanse.rolap.common.star.StarPredicate>of(minus, sibling));
+                List.<StarPredicate>of(minus, sibling));
 
         assertThat(renderWhere(StarPredicateTranslator.toPredicate(and)))
                 .isEqualTo("((\"schul_jahr\".\"id\" = 4 and (not (\"schul_jahr\".\"id\" = 7)"

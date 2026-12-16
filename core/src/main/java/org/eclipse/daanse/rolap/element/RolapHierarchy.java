@@ -28,8 +28,6 @@ package org.eclipse.daanse.rolap.element;
 
 
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.left;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.right;
 import static org.eclipse.daanse.rolap.common.util.LevelUtil.getKeyExp;
 
 import java.io.PrintWriter;
@@ -43,7 +41,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.mdx.model.api.expression.operation.InternalOperationAtom;
 import org.eclipse.daanse.mdx.model.api.expression.operation.OperationAtom;
 import org.eclipse.daanse.olap.api.DataType;
@@ -58,6 +56,7 @@ import org.eclipse.daanse.olap.api.calc.compiler.ExpressionCompiler;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleListCalc;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.DimensionType;
 import org.eclipse.daanse.olap.api.element.HideMemberCondition;
@@ -96,6 +95,7 @@ import org.eclipse.daanse.olap.format.FormatterFactory;
 import org.eclipse.daanse.olap.fun.FunUtil;
 import org.eclipse.daanse.olap.function.core.FunctionMetaDataR;
 import org.eclipse.daanse.olap.function.core.FunctionParameterR;
+import org.eclipse.daanse.olap.metadata.relational.TableDef;
 import org.eclipse.daanse.olap.function.core.AbstractFunctionDefinition;
 import org.eclipse.daanse.olap.calc.base.aggregate.LimitedRollupCalc;
 import org.eclipse.daanse.olap.query.component.HierarchyExpressionImpl;
@@ -104,29 +104,34 @@ import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.olap.query.component.UnresolvedFunCallImpl;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapUtil;
+import org.eclipse.daanse.rolap.common.binding.StarHierarchyBinding;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.member.MemberReader;
 import org.eclipse.daanse.rolap.common.member.CachingRestrictedMemberReader;
 import org.eclipse.daanse.rolap.common.member.SubstitutingMemberReader;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.util.LevelUtil;
 import org.eclipse.daanse.rolap.common.util.PojoUtil;
-import org.eclipse.daanse.rolap.common.util.RelationUtil;
 import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
-import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildLink;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.cellformatter.UserDefinedCellFormatter;
 import org.eclipse.daanse.olap.cellformatter.FormatStringCellFormatter;
+
 /**
  * RolapHierarchy implements {@link Hierarchy} for a ROLAP database.
  *
@@ -141,7 +146,7 @@ import org.eclipse.daanse.olap.cellformatter.FormatStringCellFormatter;
  * @author jhyde
  * @since 10 August, 2001
   */
-public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.rolap.common.binding.StarHierarchyBinding {
+public class RolapHierarchy extends HierarchyBase implements StarHierarchyBinding {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RolapHierarchy.class);
     private final static String levelMustHaveNameExpression =
@@ -218,7 +223,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                 : new StringBuilder("All ").append(name).append("s").toString();
         this.closureFor = closureFor;
         if (hasAll) {
-            this.levels = new ArrayList<Level>();
+            this.levels = new ArrayList<>();
             this.levels.add(
                 new RolapLevel(
                     this,
@@ -243,7 +248,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                     "",
                     OlapMetaDataBase.empty()));
         } else {
-            this.levels = new ArrayList<Level>();
+            this.levels = new ArrayList<>();
         }
 
         // The null member belongs to a level with very similar properties to
@@ -285,7 +290,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
         RolapCube cube,
         RolapDimension dimension,
         org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy xmlHierarchy,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDimensionMapping)
+        DimensionConnector cubeDimensionMapping)
     {
         this(
             dimension,
@@ -375,7 +380,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
         }
         this.allMember.setOrdinal(0);
 
-        if (xmlHierarchy instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy eh) {
+        if (xmlHierarchy instanceof ExplicitHierarchy eh) {
             if (eh.getLevels().isEmpty()) {
                 throw new OlapRuntimeException(MessageFormat.format(hierarchyHasNoLevels,
                         getUniqueName()));
@@ -391,7 +396,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
 
             // If the hierarchy has an 'all' member, the 'all' level is level 0.
             if (hasAll) {
-                this.levels = new ArrayList<Level>();
+                this.levels = new ArrayList<>();
                 this.levels.add(allLevel);
                 int i = 1;
                 for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level xmlLevel : eh.getLevels()) {
@@ -406,7 +411,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                     i++;
                 }
             } else {
-                this.levels = new ArrayList<Level>();
+                this.levels = new ArrayList<>();
                 int i = 0;
                 for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level xmlLevel : eh.getLevels()) {
                     RolapLevel rl = new RolapLevel(this, i, xmlLevel);
@@ -414,7 +419,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                     i++;
                 }
             }
-        } else if (xmlHierarchy instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy pch ){
+        } else if (xmlHierarchy instanceof ParentChildHierarchy pch ){
             if (pch.getLevel() == null) {
                 throw new OlapRuntimeException(MessageFormat.format(hierarchyHasNoLevels,
                         getUniqueName()));
@@ -425,7 +430,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
             }
             // If the hierarchy has an 'all' member, the 'all' level is level 0.
             if (hasAll) {
-                this.levels = new ArrayList<Level>();
+                this.levels = new ArrayList<>();
                 this.levels.add(allLevel);
                 int i = 1;
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level xmlLevel = pch.getLevel();
@@ -443,7 +448,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                 RolapLevel l = new RolapLevel(sb.toString(), LevelUtil.getParentExp(pch, this), pch.getNullParentValue(), pch.getParentChildLink(), this, i,
                         pch.isParentAsLeafEnable(), pch.getParentAsLeafNameFormat(), xmlLevel);
                 levels.add(l);
-                Map<Integer, Set<RolapMember>> childMap = getChildMap((RolapLevel)l);
+                Map<Integer, Set<RolapMember>> childMap = getChildMap(l);
                 for (Map.Entry<Integer, Set<RolapMember>> e : childMap.entrySet()) {
                     if (e.getKey() != 0) {
                         i++;
@@ -454,7 +459,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                     }
                 }
             } else {
-                this.levels = new ArrayList<Level>();
+                this.levels = new ArrayList<>();
                 int i = 0;
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level xmlLevel = pch.getLevel();
                 StringBuilder sb = new StringBuilder();
@@ -462,7 +467,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                 RolapLevel l = new RolapLevel(sb.toString(), LevelUtil.getParentExp(pch, this), pch.getNullParentValue(), pch.getParentChildLink(), this, i,
                         pch.isParentAsLeafEnable(), pch.getParentAsLeafNameFormat(), xmlLevel);
                 levels.add(l);
-                Map<Integer, Set<RolapMember>> childMap = getChildMap((RolapLevel)l);
+                Map<Integer, Set<RolapMember>> childMap = getChildMap(l);
                 for (Map.Entry<Integer, Set<RolapMember>> e : childMap.entrySet()) {
                     if (e.getKey() != 0) {
                         i++;
@@ -507,7 +512,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
 
     private static String sharedSubName(
         org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy xmlHierarchy,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDimensionMapping)
+        DimensionConnector cubeDimensionMapping)
     {
         if (!Util.isEmpty(xmlHierarchy.getName())) {
             return xmlHierarchy.getName();
@@ -530,7 +535,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
     public OlapElement lookupChild(CatalogReader schemaReader, Segment s, MatchType matchType) {
         if (s instanceof NameSegment name
                 && hierarchyMapping
-                    instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy pch
+                    instanceof ParentChildHierarchy pch
                 && pch.getLevel() != null && Util.equalName(pch.getLevel().getName(), name.getName())) {
             for (Level level : getLevels()) {
                 if (level.isParentChild()) {
@@ -625,7 +630,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
     }
 
     @Override
-    public org.eclipse.daanse.olap.api.element.Cube cube() {
+    public Cube cube() {
         return null;
     }
 
@@ -644,7 +649,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
     /**
      * Initializes a hierarchy within the context of a cube.
      */
-    void init(org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector xmlDimension) {
+    void init(DimensionConnector xmlDimension) {
         // first create memberReader
         if (this.memberReader == null) {
             this.memberReader = getRolapCatalog().createMemberReader(
@@ -659,7 +664,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                 uniqueNameParts = Util.parseIdentifier(defaultMemberName);
             } else {
                 uniqueNameParts =
-                    Collections.<Segment>singletonList(
+                    Collections.singletonList(
                         new IdImpl.NameSegmentImpl(
                             defaultMemberName,
                             Quoting.UNQUOTED));
@@ -763,7 +768,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
      * the tree does not alias it, or when {@code owner} is null.
      */
     public String findAliasForOwner(
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet owner)
+        NamedColumnSet owner)
     {
         if (owner == null) {
             return null;
@@ -778,7 +783,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
     }
 
     private static String findAliasForOwner(
-        org.eclipse.daanse.olap.metadata.relational.TableDef owner,
+        TableDef owner,
         String ownerName,
         org.eclipse.daanse.olap.metadata.relational.RelationalSource relationOrJoin)
     {
@@ -811,8 +816,8 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
                 return rel;
             }
             return getTable(tableName, join.right().source());
-        } else if (tableName.equals(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(relationOrJoin))
-                || tableName.equals(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.tableName(relationOrJoin))) {
+        } else if (tableName.equals(DescribedRelations.alias(relationOrJoin))
+                || tableName.equals(DescribedRelations.tableName(relationOrJoin))) {
             return relationOrJoin;
         } else {
             return null;
@@ -960,7 +965,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
         org.eclipse.daanse.olap.metadata.relational.RelationalSource subRelation = getDescribedRelation();
         if (subRelation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join && expression != null) {
                 subRelation =
-                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.relationSubsetInverse(subRelation, getTableAlias(expression));
+                    DescribedRelations.relationSubsetInverse(subRelation, getTableAlias(expression));
         }
         query.addFrom(subRelation, null, failIfExists);
     }
@@ -999,7 +1004,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
             // Search for the smallest subset of the relation which
             // uses C.
             subRelation =
-                org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.relationSubset(described, getTableAlias(expression));
+                DescribedRelations.relationSubset(described, getTableAlias(expression));
             if (subRelation == null) {
                 subRelation = described;
             }
@@ -1353,7 +1358,7 @@ public class RolapHierarchy extends HierarchyBase implements org.eclipse.daanse.
      */
     public RolapDimension createClosedPeerDimension(
         RolapLevel src,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildLink clos)
+        ParentChildLink clos)
     {
         // REVIEW (mb): What about attribute primaryKeyTable?
 

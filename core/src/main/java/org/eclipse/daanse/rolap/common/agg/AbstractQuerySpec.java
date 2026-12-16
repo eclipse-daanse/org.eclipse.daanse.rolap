@@ -31,17 +31,23 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
+import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
+import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.sql.statement.api.render.RenderedSql;
+import org.eclipse.daanse.rolap.common.RolapUtil;
+import org.eclipse.daanse.rolap.common.SqlRender;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
+import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggregateSqlMapper;
+import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext;
 import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
@@ -107,15 +113,15 @@ public abstract class AbstractQuerySpec {
         // as count(*)-style star, PERCENTILE-style aggregators take their own column). The aggregator
         // wraps it into its node form (Aggregate / ExtraAggregate); only aggregators without a node
         // form (not a SqlNodeAggregator, e.g. custom) fall back to the rendered-string path below.
-        org.eclipse.daanse.sql.statement.api.expression.SqlExpression operandNode =
+        SqlExpression operandNode =
             measure.getExpression() == null ? null
-                : (measure.getExpression() instanceof org.eclipse.daanse.rolap.element.RolapColumn
-                    ? org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(measure.getExpression())
-                    : org.eclipse.daanse.sql.statement.api.Expressions.rawVariant(
-                        org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.sqlVariants(
+                : (measure.getExpression() instanceof RolapColumn
+                    ? JoinPlanner.expressionFor(measure.getExpression())
+                    : Expressions.rawVariant(
+                        SqlExpressionResolver.sqlVariants(
                             measure.getExpression())));
-        org.eclipse.daanse.sql.statement.api.expression.SqlExpression outerNode =
-            org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator.toNodeOrNull(
+        SqlExpression outerNode =
+            SqlNodeAggregator.toNodeOrNull(
                 measure.getAggregator(), operandNode);
         if (outerNode != null) {
             // Keep the explicit measure alias (m{i}) in both cases; the comment is added only when on and
@@ -125,9 +131,9 @@ public abstract class AbstractQuerySpec {
         } else {
             // Render the operand (count(*)-star / plain column / computed RawVariant) to its dialect
             // string; a computed column renders via its RawVariant instead of being rejected.
-            String exprInner = org.eclipse.daanse.rolap.common.SqlRender.renderExpression(
+            String exprInner = SqlRender.renderExpression(
                 operandNode == null
-                    ? org.eclipse.daanse.sql.statement.api.Expressions.star() : operandNode,
+                    ? Expressions.star() : operandNode,
                 getStar().getDialect());
             StringBuilder exprOuter = SqlNodeAggregator.expression(measure.getAggregator(), exprInner);
             query.addSelect(
@@ -198,7 +204,7 @@ public abstract class AbstractQuerySpec {
                     query.addWhere(
                         StarPredicateTranslator.toColumnPredicate(
                             predicate,
-                            org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(column),
+                            JoinPlanner.expressionFor(column),
                             column.getDatatype()));
                 }
             }
@@ -270,8 +276,8 @@ public abstract class AbstractQuerySpec {
     }
 
     /** The narrow capability view for the planner probes of this spec. */
-    protected final org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities caps() {
-        return org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of(getStar().getDialect());
+    protected final SqlQueryCapabilities caps() {
+        return SqlQueryCapabilities.of(getStar().getDialect());
     }
 
 	public RenderedSql generateSql() {
@@ -289,7 +295,7 @@ public abstract class AbstractQuerySpec {
         // SPELLING stays in the Dialect/renderer. supportsGroupingSets is deliberately NOT gated here:
         // the statement model carries both the plain group keys and the grouping sets, and the renderer
         // picks the spelling per dialect — identical for recorder and builder.
-        final org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities caps = caps();
+        final SqlQueryCapabilities caps = caps();
         boolean distinctRewrite = (!caps.countDistinct() && k > 0)
             || (!caps.multipleCountDistinct() && k > 1);
         boolean usesNonDistinct = !distinctRewrite;
@@ -315,8 +321,8 @@ public abstract class AbstractQuerySpec {
                 return built;
             }
             // A mapper decline was already logged with its reason inside tryAggregateBuilderAuthoritative.
-        } else if (org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.isDebugEnabled()) {
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+        } else if (RolapUtil.SQL_GEN_LOGGER.isDebugEnabled()) {
+            RolapUtil.SQL_GEN_LOGGER.debug(
                 "aggregate segment: path=recorder reason={} distinctMeasures={} allowsCountDistinct={} allowsMultipleCountDistinct={}",
                 isAggregate() ? "distinct-subquery-rewrite" : "not-aggregate",
                 k, caps.countDistinct(), caps.multipleCountDistinct());
@@ -343,7 +349,7 @@ public abstract class AbstractQuerySpec {
         // Only the declined shapes reach here (the distinct-subquery rewrite — alone or combined with
         // countOnly/grouping sets —, a non-aggregate spec, or a mapper out-of-scope decline) — the
         // QueryRecorder is authoritative for them.
-        return org.eclipse.daanse.rolap.common.SqlRender.render(query.buildStatement(), dialect, query.renderOptions());
+        return SqlRender.render(query.buildStatement(), dialect, query.renderOptions());
     }
 
     /**
@@ -367,7 +373,7 @@ public abstract class AbstractQuerySpec {
                 RolapStar.Column column = columns[i];
                 if (column.getTable().isFunky() || !isPartOfSelect(column)) {
                     // Out of mapper scope -> the QueryRecorder path builds this segment.
-                    org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+                    RolapUtil.SQL_GEN_LOGGER.debug(
                         "aggregate segment: path=recorder reason=column-out-of-scope column={}",
                         column.getName());
                     return null;
@@ -382,7 +388,7 @@ public abstract class AbstractQuerySpec {
                 RolapStar.Measure measure = getMeasure(i);
                 if (!isPartOfSelect(measure)) {
                     // Out of mapper scope -> the QueryRecorder path builds this segment.
-                    org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+                    RolapUtil.SQL_GEN_LOGGER.debug(
                         "aggregate segment: path=recorder reason=measure-out-of-scope measure={}",
                         measure.getName());
                     return null;
@@ -419,7 +425,7 @@ public abstract class AbstractQuerySpec {
                 .render();
         } catch (RuntimeException e) {
             // A translator/mapper shape outside builder scope -> the QueryRecorder path builds this segment.
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+            RolapUtil.SQL_GEN_LOGGER.debug(
                 "aggregate segment: path=recorder reason=mapper-exception detail={}", e.toString());
             return null;
         }
@@ -438,7 +444,7 @@ public abstract class AbstractQuerySpec {
     private boolean measuresAreSimpleAggregates(Dialect dialect) {
         for (int i = 0, count = getMeasureCount(); i < count; i++) {
             SqlExpression node =
-                org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(getMeasure(i), dialect);
+                JoinPlanner.expressionFor(getMeasure(i), dialect);
             if (!(node instanceof SqlExpression.Aggregate a) || a.arguments().size() != 1
                     || a.arguments().get(0) instanceof SqlExpression.Star) {
                 return false;
@@ -568,7 +574,7 @@ public abstract class AbstractQuerySpec {
                     innerQuery.addWhere(
                         StarPredicateTranslator.toColumnPredicate(
                             predicate,
-                            org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(column),
+                            JoinPlanner.expressionFor(column),
                             column.getDatatype()));
                 }
             }
@@ -583,8 +589,8 @@ public abstract class AbstractQuerySpec {
             }
             // Node channel: the outer SELECT/GROUP BY reference the inner alias as a column node —
             // the renderer quotes it per dialect.
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression aliasNode =
-                org.eclipse.daanse.sql.statement.api.Expressions.column(alias);
+            SqlExpression aliasNode =
+                Expressions.column(alias);
             String outerAlias = outerQuery.addSelectNode(aliasNode, null);
             outerQuery.addGroupByNode(aliasNode, outerAlias);
             // Grouping-sets alias map (defensive distinct+grouping-sets residual): the consumer emits
@@ -624,10 +630,10 @@ public abstract class AbstractQuerySpec {
             // Node channel: re-aggregate the inner alias with the non-distinct sibling as a node
             // (count(distinct x) -> count("m0")); an aggregator without a node form keeps the
             // rendered-string fallback.
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression reAgg =
-                org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator.toNodeOrNull(
+            SqlExpression reAgg =
+                SqlNodeAggregator.toNodeOrNull(
                     measure.getAggregator().getNonDistinctAggregator(),
-                    org.eclipse.daanse.sql.statement.api.Expressions.column(alias));
+                    Expressions.column(alias));
             if (reAgg != null) {
                 outerQuery.addSelectNode(reAgg, measure.getInternalType());
             } else {

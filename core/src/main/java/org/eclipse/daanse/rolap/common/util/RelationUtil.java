@@ -19,6 +19,11 @@ import static org.eclipse.daanse.rolap.common.util.JoinUtil.right;
 import java.util.Objects;
 
 import org.eclipse.daanse.rolap.common.RolapRuntimeException;
+import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 
 public class RelationUtil {
 
@@ -26,31 +31,31 @@ public class RelationUtil {
         // constructor
     }
 
-    public static org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource find(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relationOrJoin, String tableName) {
+    public static RelationalSource find(RelationalSource relationOrJoin, String tableName) {
         switch (relationOrJoin) {
-        case org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource inlineTable -> {
-            return tableName.equals(inlineTable.getAlias()) ? (org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource) relationOrJoin : null;
+        case InlineTableSource inlineTable -> {
+            return tableName.equals(inlineTable.getAlias()) ? relationOrJoin : null;
         }
-        case org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table -> {
+        case TableSource table -> {
             if (tableName.equals(table.getTable().getName())) {
-                return (org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource) relationOrJoin;
+                return relationOrJoin;
             } else {
                     return null; //old version of code had wrong condition with equals
             }
         }
-        case org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource view -> {
+        case SqlSelectSource view -> {
             if (tableName.equals(view.getAlias())) {
-                return (org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource) relationOrJoin;
+                return relationOrJoin;
             } else {
                 return null;
             }
         }
-        case org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join -> {
-        	org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation = find(left(join), tableName);
+        case JoinSource join -> {
+        	RelationalSource relation = find(left(join), tableName);
             if (relation == null) {
                 relation = find(right(join), tableName);
             }
-            return (org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource) relation;
+            return relation;
         }
         case null, default -> {
         }
@@ -59,8 +64,8 @@ public class RelationUtil {
         throw new RolapRuntimeException("Rlation: find error");
     }
 
-    public static String getAlias(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table) {
+    public static String getAlias(RelationalSource relation) {
+        if (relation instanceof TableSource table) {
             return (table.getAlias() != null) ? table.getAlias() : table.getTable() != null ? table.getTable().getName() : null;
         }
         else {
@@ -68,8 +73,8 @@ public class RelationUtil {
         }
     }
 
-    public static String getTableName(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table) {
+    public static String getTableName(RelationalSource relation) {
+        if (relation instanceof TableSource table) {
             return table.getTable() != null ? table.getTable().getName() : null;
         }
         else {
@@ -77,9 +82,9 @@ public class RelationUtil {
         }
     }
 
-    public static boolean equals(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation, Object o) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource view) {
-            if (o instanceof org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource that) {
+    public static boolean equals(RelationalSource relation, Object o) {
+        if (relation instanceof SqlSelectSource view) {
+            if (o instanceof SqlSelectSource that) {
                 if (!Objects.equals(relation.getAlias(), that.getAlias())) {
                     return false;
                 }
@@ -111,8 +116,8 @@ public class RelationUtil {
                 return false;
             }
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table) {
-            if (o instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource that) {
+        if (relation instanceof TableSource table) {
+            if (o instanceof TableSource that) {
                 return table.getTable() != null &&  that.getTable() != null && 
                 	table.getTable().getName().equals(that.getTable().getName()) &&
                     Objects.equals(relation.getAlias(), that.getAlias()) &&
@@ -121,8 +126,8 @@ public class RelationUtil {
                 return false;
             }
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource) {
-            if (o instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource that) {
+        if (relation instanceof InlineTableSource) {
+            if (o instanceof InlineTableSource that) {
                 return relation.getAlias().equals(that.getAlias());
             } else {
                 return false;
@@ -132,28 +137,28 @@ public class RelationUtil {
         return relation == o;
     }
 
-    public static int hashCode(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource) {
+    public static int hashCode(RelationalSource relation) {
+        if (relation instanceof TableSource) {
             return toString(relation).hashCode();
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource) {
+        if (relation instanceof InlineTableSource) {
             return toString(relation).hashCode();
         }
         return System.identityHashCode(relation);
     }
 
-    private static Object toString(org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.TableSource table) {
+    private static Object toString(RelationalSource relation) {
+        if (relation instanceof TableSource table) {
             return (table.getTable().getNamespace() == null || table.getTable().getNamespace().getName() == null) ?
                 table.getTable().getName() :
                 new StringBuilder(table.getTable().getNamespace().getName()).append(".").append(table.getTable().getName()).toString();
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join) {
+        if (relation instanceof JoinSource join) {
             return new StringBuilder("(").append(left(join)).append(") join (").append(right(join)).append(") on ")
                 .append(join.getLeft().getAlias()).append(".").append(join.getLeft().getKey()).append(" = ")
                 .append(join.getRight().getAlias()).append(".").append(join.getRight().getKey()).toString();
         }
-        if (relation instanceof org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource) {
+        if (relation instanceof InlineTableSource) {
             return "<inline data>";
         }
         return relation.toString();

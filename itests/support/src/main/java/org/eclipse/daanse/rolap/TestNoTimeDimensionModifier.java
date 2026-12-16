@@ -23,7 +23,6 @@ import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
-import org.eclipse.emf.ecore.util.EcoreUtil;
 /**
  * EMF version of TestNoTimeDimensionModifier from VirtualCubeTest. Creates a
  * virtual cube "Sales vs Warehouse" with only Product dimension (no Time

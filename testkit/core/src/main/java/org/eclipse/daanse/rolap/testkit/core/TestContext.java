@@ -29,6 +29,7 @@ import org.eclipse.daanse.olap.api.aggregator.CustomAggregatorFactory;
 import org.eclipse.daanse.olap.api.monitor.EventBus;
 import org.eclipse.daanse.olap.api.monitor.event.Event;
 import org.eclipse.daanse.olap.calc.base.compiler.BaseExpressionCompilerFactory;
+import org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier;
 import org.eclipse.daanse.rolap.core.internal.BasicContext;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 
@@ -76,13 +77,13 @@ public class TestContext extends BasicContext {
      * with the builders, its relational half naming the tables. The pool is not closed with this context.
      */
     public TestContext(ConnectionPool connectionPool, Dialect dialect,
-            org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier description) {
+            CatalogDescriptionSupplier description) {
         this(connectionPool, false, dialect, null, description, List.of());
     }
 
     private TestContext(ConnectionPool connectionPool, boolean owned, Dialect dialect,
             CatalogMappingSupplier catalogMappingSupplier,
-            org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier description,
+            CatalogDescriptionSupplier description,
             List<CustomAggregatorFactory> customAggregators) {
         this.ownedPool = owned ? connectionPool : null;
         setConnectionPool(connectionPool);

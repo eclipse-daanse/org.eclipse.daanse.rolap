@@ -13,9 +13,15 @@
  */
 package org.eclipse.daanse.rolap.common.binding;
 
+import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.cache.CachePolicy;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.aggmatcher.ExplicitRules;
+
+import java.util.List;
 import java.util.Optional;
 
 import org.eclipse.daanse.olap.key.BitKey;
@@ -36,13 +42,13 @@ public interface StarCubeBinding {
      * The measure that counts the cube's atomic cells (its fact count), which writeback spreads a written value by
      * (ScenarioImpl.computeAtomicCellCount); nothing for a cube without one.
      */
-    java.util.Optional<org.eclipse.daanse.olap.api.element.Member> atomicCellCountMeasure();
+    Optional<Member> atomicCellCountMeasure();
 
     /** Whether the cube draws its measures from other cubes rather than from facts of its own. */
     boolean isVirtual();
 
     /** The cubes a virtual cube draws its measures from; empty for a cube with facts of its own. */
-    java.util.List<? extends org.eclipse.daanse.olap.api.element.Cube> baseCubes();
+    List<? extends Cube> baseCubes();
 
     /** The star columns of closure tables (parent-child): a cell request on them is not cached as a plain segment. */
     BitKey closureColumnBitKey();
@@ -57,13 +63,13 @@ public interface StarCubeBinding {
     Hierarchy baseHierarchy(Hierarchy hierarchy);
 
     /** The cube's cache policy (what of it may be cached and shared). */
-    org.eclipse.daanse.olap.cache.CachePolicy cachePolicy();
+    CachePolicy cachePolicy();
 
     /** Whether the cube's facts carry a session's pending writeback rows (they must not be cached for others). */
     boolean sessionRowsActive();
 
     /** The cube's catalog reader under the root role (the one the cube keeps). */
-    org.eclipse.daanse.olap.api.catalog.CatalogReader rootReader();
+    CatalogReader rootReader();
 
     /** The cube's rules for aggregate tables (explicit tables and excludes), if it has any. */
     Optional<ExplicitRules.Group> aggregationRules();

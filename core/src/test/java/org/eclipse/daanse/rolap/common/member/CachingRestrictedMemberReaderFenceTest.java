@@ -27,8 +27,10 @@ import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.util.Pair;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
+import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * The role-filtered children cache has no direct flush path; it fences on
@@ -61,16 +63,16 @@ class CachingRestrictedMemberReaderFenceTest {
         MemberLoadRegistry registry = new MemberLoadRegistry();
         doReturn(registry).when(caching).loadRegistry();
         // the flush lands while the delegate load is running
-        org.mockito.Mockito.doAnswer(inv -> {
+        Mockito.doAnswer(inv -> {
             registry.bumpGeneration();
             return Map.of();
         }).when(caching).getMemberChildren(
-            org.mockito.Mockito.any(RolapMember.class),
-            org.mockito.Mockito.anyList(),
-            org.mockito.Mockito.any());
+            Mockito.any(RolapMember.class),
+            Mockito.anyList(),
+            Mockito.any());
 
         Role role = mock(Role.class);
-        doReturn(null).when(role).getAccessDetails(org.mockito.Mockito.any(Hierarchy.class));
+        doReturn(null).when(role).getAccessDetails(Mockito.any(Hierarchy.class));
 
         CachingRestrictedMemberReader reader =
             new CachingRestrictedMemberReader(caching, role);
@@ -105,7 +107,7 @@ class CachingRestrictedMemberReaderFenceTest {
         doReturn(new MemberLoadRegistry()).when(caching).loadRegistry();
 
         Role role = mock(Role.class);
-        doReturn(null).when(role).getAccessDetails(org.mockito.Mockito.any(Hierarchy.class));
+        doReturn(null).when(role).getAccessDetails(Mockito.any(Hierarchy.class));
         CachingRestrictedMemberReader reader =
             new CachingRestrictedMemberReader(caching, role);
 
@@ -142,7 +144,7 @@ class CachingRestrictedMemberReaderFenceTest {
         doReturn(registry).when(caching).loadRegistry();
 
         Role role = mock(Role.class);
-        doReturn(null).when(role).getAccessDetails(org.mockito.Mockito.any(Hierarchy.class));
+        doReturn(null).when(role).getAccessDetails(Mockito.any(Hierarchy.class));
 
         CachingRestrictedMemberReader reader =
             new CachingRestrictedMemberReader(caching, role);
@@ -184,17 +186,17 @@ class CachingRestrictedMemberReaderFenceTest {
         CachingMemberReader caching = mock(CachingMemberReader.class);
         doReturn(hierarchy).when(caching).getHierarchy();
         doReturn(new MemberLoadRegistry()).when(caching).loadRegistry();
-        doReturn(java.util.Map.of()).when(caching).getMemberChildren(
-            org.mockito.Mockito.any(RolapMember.class),
-            org.mockito.Mockito.anyList(),
-            org.mockito.Mockito.any());
+        doReturn(Map.of()).when(caching).getMemberChildren(
+            Mockito.any(RolapMember.class),
+            Mockito.anyList(),
+            Mockito.any());
         Role role = mock(Role.class);
-        doReturn(null).when(role).getAccessDetails(org.mockito.Mockito.any(Hierarchy.class));
+        doReturn(null).when(role).getAccessDetails(Mockito.any(Hierarchy.class));
         CachingRestrictedMemberReader reader =
             new CachingRestrictedMemberReader(caching, role);
         RolapMember parent = mock(RolapMember.class);
-        org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint uncacheable =
-            mock(org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint.class);
+        MemberChildrenConstraint uncacheable =
+            mock(MemberChildrenConstraint.class);
         doReturn(null).when(uncacheable).getCacheKey();
 
         reader.getMemberChildren(parent, new ArrayList<>(), uncacheable);
@@ -203,7 +205,7 @@ class CachingRestrictedMemberReaderFenceTest {
         // storing it anyway would land in Pair(member, null) - the exact
         // slot the constraint-less lookup reads
         assertThat(reader.memberToChildren.get(
-            org.eclipse.daanse.olap.util.Pair.of(parent, (Object) null)))
+            Pair.of(parent, (Object) null)))
             .isNull();
     }
 
@@ -227,21 +229,21 @@ class CachingRestrictedMemberReaderFenceTest {
         doReturn(levels).when(hierarchy).getLevels();
         doReturn(true).when(hierarchy).isRagged();
         MemberReader source = mock(MemberReader.class);
-        doReturn(true).when(source).setCache(org.mockito.Mockito.any());
+        doReturn(true).when(source).setCache(Mockito.any());
         doReturn(hierarchy).when(source).getHierarchy();
-        doReturn(java.util.Map.of()).when(source).getMemberChildren(
-            org.mockito.Mockito.any(RolapMember.class),
-            org.mockito.Mockito.anyList(),
-            org.mockito.Mockito.any());
+        doReturn(Map.of()).when(source).getMemberChildren(
+            Mockito.any(RolapMember.class),
+            Mockito.anyList(),
+            Mockito.any());
         NoCacheMemberReader noCache = new NoCacheMemberReader(source);
         Role role = mock(Role.class);
-        doReturn(null).when(role).getAccessDetails(org.mockito.Mockito.any(Hierarchy.class));
+        doReturn(null).when(role).getAccessDetails(Mockito.any(Hierarchy.class));
 
         CachingRestrictedMemberReader reader =
             new CachingRestrictedMemberReader(noCache, role);
         RolapMember parent = mock(RolapMember.class);
-        org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint cacheable =
-            mock(org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint.class);
+        MemberChildrenConstraint cacheable =
+            mock(MemberChildrenConstraint.class);
         doReturn("k").when(cacheable).getCacheKey();
 
         reader.getMemberChildren(parent, new ArrayList<>(), cacheable);
@@ -252,14 +254,14 @@ class CachingRestrictedMemberReaderFenceTest {
         // this test drives that interface channel on the base reader (the
         // cube variant additionally wires getRolapCubeMemberCache() == this
         // in its constructor - a plain assignment, not asserted here)
-        ((org.eclipse.daanse.rolap.common.member.MemberCache) noCache).removeMember("any");
+        noCache.removeMember("any");
 
         reader.getMemberChildren(parent, new ArrayList<>(), cacheable);
         assertThat(delegateReads(source)).as("post-edit read reloads").isEqualTo(2);
     }
 
     private static long delegateReads(MemberReader source) {
-        return org.mockito.Mockito.mockingDetails(source).getInvocations().stream()
+        return Mockito.mockingDetails(source).getInvocations().stream()
             .filter(invocation -> "getMemberChildren".equals(invocation.getMethod().getName()))
             .count();
     }

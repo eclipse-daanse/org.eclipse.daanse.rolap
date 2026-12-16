@@ -14,7 +14,8 @@ package org.eclipse.daanse.rolap.aggregator.extra;
 
 import java.util.List;
 import java.util.Optional;
-
+import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggType;
 import org.eclipse.daanse.sql.model.sql.BitOperation;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
@@ -23,13 +24,13 @@ import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 
-public class BitAggAggregator implements Aggregator, org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator {
+public class BitAggAggregator implements Aggregator, SqlNodeAggregator {
 
     private boolean not;
-    private org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggType bitAggType;
+    private BitAggType bitAggType;
 
     //
-    public BitAggAggregator(boolean not, org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggType bitAggType) {
+    public BitAggAggregator(boolean not, BitAggType bitAggType) {
         this.not = not;
         this.bitAggType = bitAggType;
     }
@@ -37,9 +38,9 @@ public class BitAggAggregator implements Aggregator, org.eclipse.daanse.rolap.ag
     @Override
     public SqlExpression toNode(SqlExpression operand) {
         BitOperation operation = switch (bitAggType) {
-        case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggType.AND -> not ? BitOperation.NAND : BitOperation.AND;
-        case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggType.OR -> not ? BitOperation.NOR : BitOperation.OR;
-        case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggType.XOR -> not ? BitOperation.NXOR : BitOperation.XOR;
+        case BitAggType.AND -> not ? BitOperation.NAND : BitOperation.AND;
+        case BitAggType.OR -> not ? BitOperation.NOR : BitOperation.OR;
+        case BitAggType.XOR -> not ? BitOperation.NXOR : BitOperation.XOR;
         };
         return new SqlExpression.ExtraAggregate(Optional.ofNullable(operand),
                 new SqlExpression.ExtraAggregate.Spec.BitAggregation(operation));

@@ -29,8 +29,6 @@ package org.eclipse.daanse.rolap.element;
 
 import org.eclipse.daanse.olap.cache.CachePolicy;
 import static java.util.Collections.EMPTY_LIST;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.left;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.right;
 
 import java.sql.SQLException;
 import java.util.AbstractList;
@@ -43,14 +41,15 @@ import java.util.Optional;
 
 import java.util.OptionalInt;
 import org.eclipse.daanse.olap.api.access.AccessMember;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.query.component.Formula;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.SqlStatement;
 import org.eclipse.daanse.rolap.common.TupleReader.MemberBuilder;
-import org.eclipse.daanse.rolap.common.Utils;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 import org.eclipse.daanse.rolap.common.member.MemberCache;
 import org.eclipse.daanse.rolap.common.member.MemberCacheImpl;
@@ -61,8 +60,9 @@ import org.eclipse.daanse.rolap.common.member.CachingMemberReader;
 import org.eclipse.daanse.rolap.common.member.SqlMemberSource;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
-import org.eclipse.daanse.rolap.common.util.RelationUtil;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 
 /**
  * Hierarchy that is associated with a specific Cube.
@@ -88,7 +88,7 @@ public class RolapCubeHierarchy extends RolapHierarchy {
     private RolapCubeMember currentNullMember;
     private RolapCubeMember currentAllMember;
     /** The shared relation re-aliased for this cube's join path (RolapStar.getUniqueRelation), as described. */
-    private final org.eclipse.daanse.olap.metadata.relational.RelationalSource currentRelation;
+    private final RelationalSource currentRelation;
     private final RolapCubeHierarchyMemberReader reader;
     private HierarchyUsage usage;
     private final Map<String, String> aliases = new HashMap<>();
@@ -120,7 +120,7 @@ public class RolapCubeHierarchy extends RolapHierarchy {
      */
     public RolapCubeHierarchy(
         RolapCubeDimension cubeDimension,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDim,
+        DimensionConnector cubeDim,
         RolapHierarchy rolapHierarchy,
         String subName,
         int ordinal)
@@ -145,7 +145,7 @@ public class RolapCubeHierarchy extends RolapHierarchy {
      */
     public RolapCubeHierarchy(
         RolapCubeDimension cubeDimension,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDim,
+        DimensionConnector cubeDim,
         RolapHierarchy rolapHierarchy,
         String subName,
         int ordinal,
@@ -176,9 +176,9 @@ public class RolapCubeHierarchy extends RolapHierarchy {
         // RolapCatalog.applySharedMemberCachePolicy - the three sites agree
         // today only because a null hierarchy mapping (which would make
         // usesSharedHierarchy diverge) is unreachable for dimension hierarchies
-        this.cachingEnabled = org.eclipse.daanse.olap.cache.CachePolicy
+        this.cachingEnabled = CachePolicy
             .membersFor(rolapHierarchy.getMetaData(), cubeDimension.getCube().getCachePolicy());
-        this.levelPreCacheThresholdOverride = org.eclipse.daanse.olap.cache.CachePolicy
+        this.levelPreCacheThresholdOverride = CachePolicy
             .levelPreCacheThresholdFor(rolapHierarchy.getMetaData(), cubeDimension.getCube().getCachePolicy());
         this.hierarchyMapping = rolapHierarchy.getHierarchyMapping();
         // this relation should equal the name of the new dimension table
@@ -193,19 +193,19 @@ public class RolapCubeHierarchy extends RolapHierarchy {
         usingCubeFact =
             (factCube == null
               || factCube.getFact() == null
-              || org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.equalsQuery(factCube.getCatalog().describe(factCube.getFact()),
+              || DescribedRelations.equalsQuery(factCube.getCatalog().describe(factCube.getFact()),
                   rolapHierarchy.getDescribedRelation()));
 
         // re-alias names if necessary
         if (!cubeIsVirtual && !usingCubeFact) {
             // join expressions are columns only
-            assert (usage.getJoinExp() instanceof org.eclipse.daanse.rolap.element.RolapColumn column);
+            assert (usage.getJoinExp() instanceof RolapColumn column);
             currentRelation =
                 this.cubeDimension.getCube().getStar().getUniqueRelation(
                     rolapHierarchy.getDescribedRelation(),
                     usage.getForeignKey().name(),
-                    ((org.eclipse.daanse.rolap.element.RolapColumn)usage.getJoinExp()).getName(),
-                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(usage.getJoinTable()));
+                    ((RolapColumn)usage.getJoinExp()).getName(),
+                    DescribedRelations.alias(usage.getJoinTable()));
         } else {
             currentRelation = rolapHierarchy.getDescribedRelation();
         }
@@ -278,7 +278,7 @@ public class RolapCubeHierarchy extends RolapHierarchy {
      * @return Caption or description, possibly prefixed by dimension role name
      */
     private static String applyPrefix(
-    	org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDim,
+    	DimensionConnector cubeDim,
         String caption)
     {
         if (caption == null) {
@@ -341,19 +341,19 @@ public class RolapCubeHierarchy extends RolapHierarchy {
      * shared between all cubes with similar structure
      */
     protected void extractNewAliases(
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource oldrel,
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource newrel)
+        RelationalSource oldrel,
+        RelationalSource newrel)
     {
         if (oldrel != null && newrel != null) {
-            if (oldrel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join oldjoin
-                && newrel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join newjoin) {
+            if (oldrel instanceof RelationalSource.Join oldjoin
+                && newrel instanceof RelationalSource.Join newjoin) {
                 extractNewAliases(oldjoin.left().source(), newjoin.left().source());
                 extractNewAliases(oldjoin.right().source(), newjoin.right().source());
-            } else if (!(oldrel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join)
-                && !(newrel instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join)) {
+            } else if (!(oldrel instanceof RelationalSource.Join)
+                && !(newrel instanceof RelationalSource.Join)) {
                 aliases.put(
-                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(oldrel),
-                    org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(newrel));
+                    DescribedRelations.alias(oldrel),
+                    DescribedRelations.alias(newrel));
             } else {
                 throw new UnsupportedOperationException();
             }
@@ -515,7 +515,7 @@ public class RolapCubeHierarchy extends RolapHierarchy {
     }
 
     @Override
-	void init(org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector xmlDimension) {
+	void init(DimensionConnector xmlDimension) {
         // first init shared hierarchy
         rolapHierarchy.init(xmlDimension);
         // second init cube hierarchy
@@ -1075,7 +1075,7 @@ public class RolapCubeHierarchy extends RolapHierarchy {
                             level, constraint);
                 }
 
-                return new AbstractList<RolapMember>() {
+                return new AbstractList<>() {
                     @Override
                     public RolapMember get(int index) {
                         return mutate(list.get(index));
@@ -1187,7 +1187,7 @@ public class RolapCubeHierarchy extends RolapHierarchy {
     }
 
     @Override
-    public org.eclipse.daanse.olap.api.element.Cube cube() {
+    public Cube cube() {
         return getCube();
     }
 }

@@ -18,18 +18,24 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
+import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Property;
+import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
+import org.eclipse.daanse.olap.api.formatter.MemberPropertyFormatter;
 import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.metadata.model.AggregatorDef;
 import org.eclipse.daanse.olap.metadata.model.DimensionUsageDef;
 import org.eclipse.daanse.olap.metadata.model.FormatterSpec;
 import org.eclipse.daanse.olap.metadata.model.HierarchyDef;
@@ -50,13 +56,16 @@ import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.olap.metadata.relational.SqlExpressionColumnDef;
 import org.eclipse.daanse.olap.metadata.relational.TableDef;
 import org.eclipse.daanse.olap.metadata.relational.UsageJoin;
+import org.eclipse.daanse.olap.metadata.relational.WritebackTableDef;
 import org.eclipse.daanse.olap.runtime.RuntimeCatalog;
 import org.eclipse.daanse.olap.runtime.RuntimeCube;
 import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
 import org.eclipse.daanse.olap.runtime.RuntimeLevel;
 import org.eclipse.daanse.olap.runtime.RuntimeMeasure;
 import org.eclipse.daanse.rolap.aggregator.CountAggregator;
+import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
 import org.eclipse.daanse.rolap.aggregator.extra.ListAggAggregator;
+import org.eclipse.daanse.rolap.common.BadMeasureSourceException;
 import org.eclipse.daanse.rolap.common.aggmatcher.ExplicitRules;
 import org.eclipse.daanse.rolap.common.binding.SqlCubeBinding;
 import org.eclipse.daanse.rolap.common.binding.SqlHierarchyBinding;
@@ -68,6 +77,10 @@ import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.rolap.common.writeback.RolapWritebackAttribute;
+import org.eclipse.daanse.rolap.common.writeback.RolapWritebackColumn;
+import org.eclipse.daanse.rolap.common.writeback.RolapWritebackMeasure;
+import org.eclipse.daanse.rolap.common.writeback.RolapWritebackTable;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -90,7 +103,7 @@ final class StarBinder {
     // the first level bound for a level of the description: what the ROLAP tree knows as the shared level, the
     // identity the member source caches rows by
     private final Map<LevelDef, Level> sharedLevels = new IdentityHashMap<>();
-    private final Map<Cube, java.util.function.Supplier<org.eclipse.daanse.olap.api.catalog.CatalogReader>> rootReaders =
+    private final Map<Cube, Supplier<CatalogReader>> rootReaders =
             new IdentityHashMap<>();
     // one expression object per SQL expression of a level of the description, whichever cube reads it: a star reuses
     // a column by the identity of its expression (RolapStar.Table.lookupColumnByExpression), and the ROLAP tree holds
@@ -220,14 +233,14 @@ final class StarBinder {
      * dimension usage, a measure per stored measure, the type a measure is bound with taken from its star measure
      * (a text aggregate writes text).
      */
-    private static org.eclipse.daanse.rolap.common.writeback.RolapWritebackTable writebackTable(RuntimeCube cube,
-            org.eclipse.daanse.olap.metadata.relational.WritebackTableDef table) {
-        List<org.eclipse.daanse.rolap.common.writeback.RolapWritebackColumn> columns = new ArrayList<>();
+    private static RolapWritebackTable writebackTable(RuntimeCube cube,
+            WritebackTableDef table) {
+        List<RolapWritebackColumn> columns = new ArrayList<>();
         for (var attribute : table.attributes()) {
             Dimension dimension = cube.getDimensions().stream().filter(d -> d.getName().equals(attribute.usage()))
                     .findFirst().orElseThrow(() -> Util.newError("Error while creating `WritebackTable`. Dimension '"
                             + attribute.usage() + "' not found"));
-            columns.add(new org.eclipse.daanse.rolap.common.writeback.RolapWritebackAttribute(dimension,
+            columns.add(new RolapWritebackAttribute(dimension,
                     attribute.column()));
         }
         for (var writebackMeasure : table.measures()) {
@@ -239,10 +252,10 @@ final class StarBinder {
             Datatype datatype = Star.of(measure).aggregator() instanceof ListAggAggregator ? Datatype.VARCHAR
                     : starMeasure != null && starMeasure.getDatatype() != null ? starMeasure.getDatatype()
                             : Datatype.NUMERIC;
-            columns.add(new org.eclipse.daanse.rolap.common.writeback.RolapWritebackMeasure(measure,
+            columns.add(new RolapWritebackMeasure(measure,
                     writebackMeasure.column(), datatype));
         }
-        return new org.eclipse.daanse.rolap.common.writeback.RolapWritebackTable(table.name(), table.schema(),
+        return new RolapWritebackTable(table.name(), table.schema(),
                 columns);
     }
 
@@ -260,7 +273,7 @@ final class StarBinder {
             UsageJoin join = usage.join();
             HierarchyUsage sharedUsage = new HierarchyUsage(cube.getName(), fact, usage.name(),
                     usage.dimension().name(), hierarchy, shared, join, rows, level -> sharedKeyExp(level, shared),
-                    java.util.function.UnaryOperator.identity());
+                    UnaryOperator.identity());
             if (!(sharedUsage.getJoinExp() instanceof RolapColumn joinColumn)) {
                 throw new IllegalStateException("The usage of " + hierarchy.getUniqueName() + " in cube "
                         + cube.getName() + " joins by an expression; a column is needed to alias it");
@@ -414,7 +427,7 @@ final class StarBinder {
                 properties.toArray(RolapProperty[]::new), def.uniqueMembers()));
     }
 
-    private static org.eclipse.daanse.olap.api.formatter.MemberPropertyFormatter propertyFormatter(
+    private static MemberPropertyFormatter propertyFormatter(
             MemberPropertyDef def) {
         if (def.formatter() instanceof FormatterSpec.ByInstance byInstance) {
             return (member, property, value) -> byInstance.formatter().apply(value);
@@ -494,7 +507,7 @@ final class StarBinder {
             }
             if (joined != null && !DescribedRelations.equalsQuery(joined, table.getDescribedRelation())) {
                 if (usage.getForeignKey() == null) {
-                    throw new org.eclipse.daanse.olap.api.exception.OlapRuntimeException("In usage of hierarchy '"
+                    throw new OlapRuntimeException("In usage of hierarchy '"
                             + hierarchy.getName() + "' in cube '" + cube.getName()
                             + "', you must specify a foreign key, because the hierarchy table is different from the fact table");
                 }
@@ -573,16 +586,16 @@ final class StarBinder {
         // among the standard aggregators only a count may read no column (count(*)); any other one without a
         // column is a fault of the catalog (RolapPhysicalCube.createMeasure). An aggregator with parameters
         // (percentile) names its own column.
-        if (expression == null && def.aggregator() instanceof org.eclipse.daanse.olap.metadata.model.AggregatorDef.Standard
+        if (expression == null && def.aggregator() instanceof AggregatorDef.Standard
                 && aggregator != CountAggregator.INSTANCE
-                && aggregator != org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator.INSTANCE) {
-            throw new org.eclipse.daanse.rolap.common.BadMeasureSourceException(cube.getName(), measure.getName());
+                && aggregator != DistinctCountAggregator.INSTANCE) {
+            throw new BadMeasureSourceException(cube.getName(), measure.getName());
         }
         // the type the catalog declares, else by the aggregator (RolapBaseCubeMeasure): a count is an integer, a
         // text aggregate a string, anything else numeric
         Datatype datatype = def.kind() != null ? SqlTypes.ofKind(def.kind())
                 : aggregator == CountAggregator.INSTANCE
-                        || aggregator == org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator.INSTANCE
+                        || aggregator == DistinctCountAggregator.INSTANCE
                                 ? Datatype.INTEGER
                 : aggregator instanceof ListAggAggregator ? Datatype.VARCHAR : Datatype.NUMERIC;
         RolapStar.Measure starMeasure = factTable.makeMeasure(measure.getName(), cube.getName(), aggregator,
@@ -647,10 +660,10 @@ final class StarBinder {
 
     // ---- helpers ------------------------------------------------------------------------------------------
 
-    private java.util.function.Supplier<org.eclipse.daanse.olap.api.catalog.CatalogReader> rootReader(
+    private Supplier<CatalogReader> rootReader(
             RuntimeCube cube) {
         return rootReaders.computeIfAbsent(cube, c -> {
-            org.eclipse.daanse.olap.api.catalog.CatalogReader[] made = new org.eclipse.daanse.olap.api.catalog.CatalogReader[1];
+            CatalogReader[] made = new CatalogReader[1];
             return () -> {
                 synchronized (made) {
                     if (made[0] == null) {
@@ -705,7 +718,7 @@ final class StarBinder {
         // alias, as ROLAP reads a level over a view (LevelUtil: the hierarchy relation's alias)
         if (owner == null && key instanceof PhysicalColumnDef && shared != null
                 && !(shared instanceof RelationalSource.Join)) {
-            return org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(shared);
+            return DescribedRelations.alias(shared);
         }
         return owner;
     }

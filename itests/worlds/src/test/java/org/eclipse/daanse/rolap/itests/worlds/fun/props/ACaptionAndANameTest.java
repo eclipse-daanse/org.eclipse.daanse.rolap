@@ -14,6 +14,7 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.props;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.result.Result;
@@ -127,7 +128,7 @@ class ACaptionAndANameTest {
                 FROM [Sales]
                 """;
         Result result = ask(art, Ask.of(shortQuestion, longQuestion, typedQuestion, mdx));
-        List<Object> values = new java.util.ArrayList<>();
+        List<Object> values = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             values.add(SmallWorld.value(result, i));
         }

@@ -15,7 +15,6 @@ package org.eclipse.daanse.rolap;
 
 
 import static org.eclipse.daanse.rolap.mapping.model.provider.util.Expressions.mdx;
-import java.util.Collection;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;

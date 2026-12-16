@@ -23,7 +23,6 @@ import org.eclipse.daanse.cwm.testkit.data.DataLayer;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.element.Cube;
@@ -55,7 +54,7 @@ class MemberSqlCaptureTest {
         DataLayer.apply(db.dataSource(), db.dialect(), dbSup.schema(), new SchoolDataSupplier());
 
         TestContext ctx = new TestContext(db.dataSource(), db.dialect(), new CatalogSupplier());
-        Connection conn = ((Context<?>) ctx).getConnectionWithDefaultRole();
+        Connection conn = ctx.getConnectionWithDefaultRole();
         CatalogReader reader = conn.getCatalogReader();
 
         // First multi-level, non-measure hierarchy in any cube — and the cube it belongs to.

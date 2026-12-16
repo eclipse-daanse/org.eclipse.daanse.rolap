@@ -14,6 +14,7 @@
 package org.eclipse.daanse.rolap.common.binding;
 
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
+import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 
 /** A stored measure in the SQL family. Read through {@link Star#of(org.eclipse.daanse.olap.api.element.Member)}. */
@@ -26,7 +27,7 @@ public interface StarMeasureBinding {
     RolapStar.Measure starMeasure();
 
     /** The expression the measure aggregates; {@code null} for a count of fact rows. */
-    org.eclipse.daanse.rolap.common.star.RolapSqlExpression definition();
+    RolapSqlExpression definition();
 
     /** How the measure's facts roll up. */
     Aggregator aggregator();

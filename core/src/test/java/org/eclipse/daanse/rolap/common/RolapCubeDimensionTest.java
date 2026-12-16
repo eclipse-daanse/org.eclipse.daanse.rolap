@@ -47,12 +47,16 @@ import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapVirtualCube;
 import org.eclipse.daanse.rolap.element.TestPublicRolapDimension;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
-import org.eclipse.daanse.rolap.mapping.model.RolapMappingFactory;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube;
+
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeFactory;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension;
+
 class RolapCubeDimensionTest {
 
   private RolapCubeDimension stubRolapCubeDimension(boolean virtualCube) {
@@ -63,14 +67,14 @@ class RolapCubeDimensionTest {
     doReturn(rolapDim_hierarchies).when(rolapDim).getHierarchies();
     doReturn(OlapMetaDataBase.empty()).when(rolapDim).getMetaData();
     
-    org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension cubeDim = DimensionFactory.eINSTANCE.createStandardDimension();
+    StandardDimension cubeDim = DimensionFactory.eINSTANCE.createStandardDimension();
     cubeDim.setName("StubCubeDimCaption");
     cubeDim.setVisible(true);
 
     String name = "StubCubeName";
     int cubeOrdinal = 0;
     List<RolapHierarchy> hierarchyList = null;
-    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector = DimensionFactory.eINSTANCE.createDimensionConnector();
+    DimensionConnector dimensionConnector = DimensionFactory.eINSTANCE.createDimensionConnector();
     dimensionConnector.setDimension(cubeDim);
     
     return new RolapCubeDimension(
@@ -85,14 +89,14 @@ class RolapCubeDimensionTest {
   @Test
   void lookupCubeNull() {
     RolapCubeDimension rcd = stubRolapCubeDimension(false);
-    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimConnector = DimensionFactory.eINSTANCE.createDimensionConnector();
+    DimensionConnector dimConnector = DimensionFactory.eINSTANCE.createDimensionConnector();
       assertThat(rcd.lookupFactCube(dimConnector, null)).isNull();
   }
 
   @Test
   void lookupCubeNotVirtual() {
     RolapCubeDimension rcd = stubRolapCubeDimension(false);
-    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDim = DimensionFactory.eINSTANCE.createDimensionConnector();
+    DimensionConnector cubeDim = DimensionFactory.eINSTANCE.createDimensionConnector();
     RolapCatalog schema = mock(RolapCatalog.class);
 
       assertThat(rcd.lookupFactCube(cubeDim, schema)).isNull();
@@ -106,11 +110,11 @@ class RolapCubeDimensionTest {
     final String cubeName = "TheCubeName";
     PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
     cube.setName(cubeName);
-    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimCon = DimensionFactory.eINSTANCE.createDimensionConnector();
+    DimensionConnector dimCon = DimensionFactory.eINSTANCE.createDimensionConnector();
     dimCon.setPhysicalCube(cube);
 
     // explicit doReturn - just to make it evident
-    doReturn(null).when(schema).lookupCube(any(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class));
+    doReturn(null).when(schema).lookupCube(any(Cube.class));
 
       assertThat(rcd.lookupFactCube(dimCon, schema)).isNull();
     Mockito.verify(schema).lookupCube(cube);
@@ -122,7 +126,7 @@ class RolapCubeDimensionTest {
     final String cubeName = "TheCubeName";
     PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
     cube.setName(cubeName);
-    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeCon = DimensionFactory.eINSTANCE.createDimensionConnector();
+    DimensionConnector cubeCon = DimensionFactory.eINSTANCE.createDimensionConnector();
     cubeCon.setPhysicalCube(cube);
 
     RolapCatalog schema = mock(RolapCatalog.class);

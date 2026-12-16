@@ -16,6 +16,7 @@ package org.eclipse.daanse.rolap.common.sqlbuild;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -45,6 +46,8 @@ class DialectConfinementInvariantTest {
         "common/writeback/BatchInsertEmitter.java",       // InsertStatement render seam
         "common/writeback/WritebackFactView.java",        // writeback fact view render seam (both trees)
         "common/binding/WritebackSupport.java",           // the dialect a writeback view of the bound tree renders in
+        "common/binding/SqlCubeBinding.java",             // hands that dialect to the writeback of a bound cube
+        "common/catalog/SqlCatalogBinding.java",          // the dialect a catalog's writeback renders in
         "core/internal/BasicContext.java",                // dialect creation (DialectFactory)
         // --- the narrow-view adapter itself (permanent) ---
         "common/sqlbuild/QueryBuildContext.java",
@@ -78,7 +81,7 @@ class DialectConfinementInvariantTest {
                     try {
                         return Files.readString(p).contains(DIALECT_IMPORT);
                     } catch (IOException e) {
-                        throw new java.io.UncheckedIOException(e);
+                        throw new UncheckedIOException(e);
                     }
                 })
                 .map(p -> root.relativize(p).toString().replace('\\', '/'))
@@ -101,7 +104,7 @@ class DialectConfinementInvariantTest {
                     Path p = root.resolve(rel);
                     return !Files.exists(p) || !Files.readString(p).contains(DIALECT_IMPORT);
                 } catch (IOException e) {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
             })
             .sorted()

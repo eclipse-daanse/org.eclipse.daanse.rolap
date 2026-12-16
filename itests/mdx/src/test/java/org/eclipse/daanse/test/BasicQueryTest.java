@@ -42,7 +42,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.net.URL;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -85,10 +84,10 @@ import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.exceptions.CurrentMemberWithCompoundSlicerException;
 import org.eclipse.daanse.olap.exceptions.QueryCanceledException;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.query.component.IdImpl;
-import org.eclipse.daanse.test.StatisticsProvider;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
@@ -97,12 +96,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
-import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;
@@ -5859,13 +5856,13 @@ public class BasicQueryTest {
    * Analysis Services.
    */
   private static void assertFailsForTheSet( Cell cell ) {
-    org.junit.jupiter.api.Assertions.assertTrue( cell.isError(), "the cell that asks for the CurrentMember fails" );
+    Assertions.assertTrue( cell.isError(), "the cell that asks for the CurrentMember fails" );
     boolean forTheSet = false;
     for ( Object failure = cell.getValue(); failure instanceof Throwable thrown;
         failure = thrown.getCause() == thrown ? null : thrown.getCause() ) {
-      forTheSet |= failure instanceof org.eclipse.daanse.olap.exceptions.CurrentMemberWithCompoundSlicerException;
+      forTheSet |= failure instanceof CurrentMemberWithCompoundSlicerException;
     }
-    org.junit.jupiter.api.Assertions.assertTrue( forTheSet, "the cell fails because the coordinate is a set" );
+    Assertions.assertTrue( forTheSet, "the cell fails because the coordinate is a set" );
   }
 
     @Test

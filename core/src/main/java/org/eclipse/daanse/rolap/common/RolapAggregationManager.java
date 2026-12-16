@@ -48,7 +48,6 @@ import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.api.result.CellValue;
 import org.eclipse.daanse.olap.api.result.NullValue;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.agg.DrillThroughCellRequest;
 import org.eclipse.daanse.rolap.common.agg.CompoundPredicateInfo;
@@ -127,7 +126,7 @@ public abstract class RolapAggregationManager {
         List<OlapElement> applicableMembers = getApplicableReturnClauseMembers(
             cube, members, returnClauseMembers, extendedContext);
 
-        List<OlapElement> nonApplicableMembers =new ArrayList<OlapElement>();
+        List<OlapElement> nonApplicableMembers =new ArrayList<>();
         nonApplicableMembers.addAll(returnClauseMembers);
         nonApplicableMembers.removeAll(applicableMembers);
 

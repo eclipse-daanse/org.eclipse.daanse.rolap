@@ -19,6 +19,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import org.eclipse.daanse.rolap.mapping.model.RolapMappingPackage;
+import org.eclipse.daanse.rolap.mapping.model.access.common.CommonPackage;
+import org.eclipse.daanse.rolap.mapping.model.access.database.DatabasePackage;
+import org.eclipse.daanse.rolap.mapping.model.access.olap.OlapPackage;
+import org.eclipse.daanse.rolap.mapping.model.catalog.CatalogPackage;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationPackage;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalPackage;
+import org.eclipse.daanse.rolap.mapping.model.database.source.SourcePackage;
+import org.eclipse.daanse.rolap.mapping.model.database.writeback.WritebackPackage;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubePackage;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.action.ActionPackage;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MeasurePackage;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionPackage;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.HierarchyPackage;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelPackage;
+import org.eclipse.daanse.rolap.mapping.model.olap.format.FormatPackage;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EClassifier;
 import org.eclipse.emf.ecore.EPackage;
@@ -32,22 +48,22 @@ import org.junit.jupiter.api.Test;
 class EveryMappingClassHasAVerdictTest {
 
     private static final List<EPackage> PACKAGES = List.of(
-            org.eclipse.daanse.rolap.mapping.model.RolapMappingPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.catalog.CatalogPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.access.common.CommonPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.access.database.DatabasePackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.access.olap.OlapPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.database.source.SourcePackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.database.writeback.WritebackPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.action.ActionPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.CubePackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MeasurePackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.HierarchyPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelPackage.eINSTANCE,
-            org.eclipse.daanse.rolap.mapping.model.olap.format.FormatPackage.eINSTANCE);
+            RolapMappingPackage.eINSTANCE,
+            CatalogPackage.eINSTANCE,
+            CommonPackage.eINSTANCE,
+            DatabasePackage.eINSTANCE,
+            OlapPackage.eINSTANCE,
+            AggregationPackage.eINSTANCE,
+            RelationalPackage.eINSTANCE,
+            SourcePackage.eINSTANCE,
+            WritebackPackage.eINSTANCE,
+            ActionPackage.eINSTANCE,
+            CubePackage.eINSTANCE,
+            MeasurePackage.eINSTANCE,
+            DimensionPackage.eINSTANCE,
+            HierarchyPackage.eINSTANCE,
+            LevelPackage.eINSTANCE,
+            FormatPackage.eINSTANCE);
 
     /** The verdict per class, by the class's package and name. */
     private static final Map<String, String> VERDICTS = new TreeMap<>();

@@ -16,6 +16,7 @@ package org.eclipse.daanse.rolap;
 import java.util.List;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
@@ -46,6 +47,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+
 /**
  * EMF version of TestTwoNonCollapsedAggregateModifier from TestAggregationManager.
  * Creates a cube "Foo" with two non-collapsed aggregate levels for testing aggregation.
@@ -130,26 +132,26 @@ public class TestTwoNonCollapsedAggregateModifier implements CatalogMappingSuppl
         PhysicalCube CUBE_FOO;
 
         // Create custom region table columns
-        COLUMN_SALES_REGION = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        COLUMN_SALES_REGION = RelationalFactory.eINSTANCE.createColumn();
         COLUMN_SALES_REGION.setName("sales_region");
         COLUMN_SALES_REGION.setType(SQLSimpleTypes.varcharType(255));
         // COLUMN_SALES_REGION.setCharOctetLength(30);
 
-        COLUMN_SALES_CITY = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        COLUMN_SALES_CITY = RelationalFactory.eINSTANCE.createColumn();
         COLUMN_SALES_CITY.setName("sales_city");
         COLUMN_SALES_CITY.setType(SQLSimpleTypes.varcharType(255));
         // COLUMN_SALES_CITY.setCharOctetLength(30);
 
-        COLUMN_SALES_DISTRICT_ID = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        COLUMN_SALES_DISTRICT_ID = RelationalFactory.eINSTANCE.createColumn();
         COLUMN_SALES_DISTRICT_ID.setName("sales_district_id");
         COLUMN_SALES_DISTRICT_ID.setType(SQLSimpleTypes.Sql99.integerType());
 
-        COLUMN_REGION_ID_REGION = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        COLUMN_REGION_ID_REGION = RelationalFactory.eINSTANCE.createColumn();
         COLUMN_REGION_ID_REGION.setName("region_id");
         COLUMN_REGION_ID_REGION.setType(SQLSimpleTypes.Sql99.integerType());
 
         // Create custom region table
-        TABLE_REGION = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        TABLE_REGION = RelationalFactory.eINSTANCE.createTable();
         TABLE_REGION.setName("region");
         TABLE_REGION.getFeature().addAll(List.of(
             COLUMN_SALES_REGION,

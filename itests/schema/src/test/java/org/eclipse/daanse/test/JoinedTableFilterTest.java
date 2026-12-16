@@ -24,12 +24,14 @@ import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
+import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory;
@@ -72,7 +74,7 @@ class JoinedTableFilterTest {
     public static class ManagementRoleOfSeniorsOnly implements CatalogMappingSupplier {
         private final CatalogImpl catalog;
 
-        public ManagementRoleOfSeniorsOnly(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog original) {
+        public ManagementRoleOfSeniorsOnly(Catalog original) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) original);
             this.catalog = (CatalogImpl) copier.get(original);
 
@@ -118,14 +120,14 @@ class JoinedTableFilterTest {
             connector.setDimension(dimension);
 
             PhysicalCube hr = (PhysicalCube) Packages.available(catalog,
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
+                    Cube.class).stream()
                 .filter(c -> "HR".equals(c.getName())).findAny().orElseThrow();
             // first, so the later dimensions over employee find this one's table and join it again
             hr.getDimensionConnectors().add(0, connector);
         }
 
         @Override
-        public org.eclipse.daanse.rolap.mapping.model.catalog.Catalog get() {
+        public Catalog get() {
             return catalog;
         }
     }

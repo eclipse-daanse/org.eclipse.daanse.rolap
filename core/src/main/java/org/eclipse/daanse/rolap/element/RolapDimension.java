@@ -48,11 +48,14 @@ import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.member.MemberReader;
 import org.eclipse.daanse.rolap.common.util.DimensionTypeUtil;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
+
 /**
  * RolapDimension implements {@link Dimension}for a ROLAP
  * database.
@@ -124,7 +127,7 @@ public class RolapDimension extends DimensionBase {
         RolapCatalog schema,
         RolapCube cube,
         org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension mappingDimension,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector)
+        DimensionConnector dimensionConnector)
     {
         this(
             schema,
@@ -189,7 +192,7 @@ public class RolapDimension extends DimensionBase {
         }
     }
 
-    public static String getDimensionName(org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector mappingCubeDimension) {
+    public static String getDimensionName(DimensionConnector mappingCubeDimension) {
         return  mappingCubeDimension.getOverrideDimensionName() != null ? mappingCubeDimension.getOverrideDimensionName() : mappingCubeDimension.getDimension().getName();
     }
 
@@ -201,7 +204,7 @@ public class RolapDimension extends DimensionBase {
     /**
      * Initializes a dimension within the context of a cube.
      */
-    void init(org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector mappingDimension) {
+    void init(DimensionConnector mappingDimension) {
         for (Hierarchy h : hierarchies) {
             if (h != null) {
                 ((RolapHierarchy) h).init(mappingDimension);

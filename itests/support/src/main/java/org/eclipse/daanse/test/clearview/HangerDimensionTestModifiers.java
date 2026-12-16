@@ -125,7 +125,7 @@ public class HangerDimensionTestModifiers {
 
 
             // Create column for inline table using RolapMappingFactory
-            Column hangerKey = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column hangerKey = RelationalFactory.eINSTANCE.createColumn();
             hangerKey.setName("HANGER_KEY");
             hangerKey.setType(SQLSimpleTypes.numericType(18, 4));
 

@@ -32,6 +32,7 @@ import org.eclipse.daanse.rolap.common.agg.ValueColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
+import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
@@ -130,7 +131,7 @@ public final class StarPredicateTranslator {
      */
     public static Predicate toColumnPredicate(
             StarColumnPredicate predicate, SqlExpression col,
-            org.eclipse.daanse.sql.model.type.Datatype fallbackType) {
+            Datatype fallbackType) {
         if (predicate instanceof ValueColumnPredicate value) {
             Object v = value.getValue();
             if (v == null || v == Util.sqlNullValue) {
@@ -173,8 +174,8 @@ public final class StarPredicateTranslator {
     }
 
     /** The literal datatype: the predicate's star column when present, else the caller's fallback. */
-    private static org.eclipse.daanse.sql.model.type.Datatype literalType(
-            ValueColumnPredicate value, org.eclipse.daanse.sql.model.type.Datatype fallbackType) {
+    private static Datatype literalType(
+            ValueColumnPredicate value, Datatype fallbackType) {
         return value.getConstrainedColumn() != null ? value.getConstrainedColumn().getDatatype() : fallbackType;
     }
 
@@ -186,15 +187,15 @@ public final class StarPredicateTranslator {
      * {@code SMALLINT = true} - accepted by lenient engines (mysql, duckdb), rejected outright
      * by strict ones (h2, postgres). So convert here, where value and column type are both known.
      */
-    private static SqlExpression typedLiteral(Object value, org.eclipse.daanse.sql.model.type.Datatype datatype) {
+    private static SqlExpression typedLiteral(Object value, Datatype datatype) {
         return Expressions.literal(coerceToDatatype(value, datatype), datatype);
     }
 
-    private static Object coerceToDatatype(Object value, org.eclipse.daanse.sql.model.type.Datatype datatype) {
+    private static Object coerceToDatatype(Object value, Datatype datatype) {
         if (datatype == null || value == null) {
             return value;
         }
-        if (datatype == org.eclipse.daanse.sql.model.type.Datatype.BOOLEAN && !(value instanceof Boolean)) {
+        if (datatype == Datatype.BOOLEAN && !(value instanceof Boolean)) {
             String text = value.toString().trim();
             if ("1".equals(text) || "true".equalsIgnoreCase(text)) {
                 return Boolean.TRUE;

@@ -15,11 +15,13 @@ package org.eclipse.daanse.rolap.star;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
+import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
@@ -31,6 +33,9 @@ import org.eclipse.daanse.rolap.common.catalog.SqlCatalogBinding;
 import org.eclipse.daanse.rolap.common.connection.AbstractRolapConnection;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
+import org.eclipse.daanse.rolap.common.writeback.RolapWritebackAttribute;
+import org.eclipse.daanse.rolap.common.writeback.RolapWritebackMeasure;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -84,7 +89,7 @@ class StarParityTest {
         }
     }
 
-    private static List<String> database(org.eclipse.daanse.olap.api.element.Catalog catalog) {
+    private static List<String> database(Catalog catalog) {
         List<String> rows = new ArrayList<>();
         for (var schema : catalog.getDatabaseSchemas()) {
             for (var table : schema.getDbTables()) {
@@ -154,8 +159,8 @@ class StarParityTest {
         assertThat(writeback(bound)).as("writeback table of " + cubeName).isEqualTo(writeback(rolap));
     }
 
-    private record Trees(org.eclipse.daanse.olap.api.element.Catalog rolap,
-            org.eclipse.daanse.olap.api.element.Catalog bound, SqlCatalogBinding binding) implements AutoCloseable {
+    private record Trees(Catalog rolap,
+            Catalog bound, SqlCatalogBinding binding) implements AutoCloseable {
 
         /** The bound catalog's internal connection and caches go with the test; its segments are the shared ones. */
         @Override
@@ -186,7 +191,7 @@ class StarParityTest {
     private static List<ColumnShape> columns(RolapStar star) {
         List<ColumnShape> columns = new ArrayList<>();
         collect(star.getFactTable(), columns);
-        columns.sort(java.util.Comparator.comparingInt(ColumnShape::bit));
+        columns.sort(Comparator.comparingInt(ColumnShape::bit));
         return columns;
     }
 
@@ -254,10 +259,10 @@ class StarParityTest {
         return Star.of(cube).writebackTable().map(table -> {
             List<String> shape = new ArrayList<>(List.of(table.getName() + "@" + table.getSchema()));
             for (var column : table.getColumns()) {
-                String target = column instanceof org.eclipse.daanse.rolap.common.writeback.RolapWritebackAttribute a
+                String target = column instanceof RolapWritebackAttribute a
                         ? a.getDimension().getName()
-                        : ((org.eclipse.daanse.rolap.common.writeback.RolapWritebackMeasure) column).getMeasure()
-                                .getName() + ":" + ((org.eclipse.daanse.rolap.common.writeback.RolapWritebackMeasure) column)
+                        : ((RolapWritebackMeasure) column).getMeasure()
+                                .getName() + ":" + ((RolapWritebackMeasure) column)
                                         .getDatatype();
                 shape.add(column.getColumn().getName() + ":" + column.getColumn().getType() + "->" + target);
             }
@@ -273,7 +278,7 @@ class StarParityTest {
         if (expression == null) {
             return null;
         }
-        if (expression instanceof org.eclipse.daanse.rolap.element.RolapColumn column) {
+        if (expression instanceof RolapColumn column) {
             return column.getTable() + "." + column.getName() + " " + column.getSortingDirection();
         }
         return SqlExpressionResolver.genericSql(expression);

@@ -32,11 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.daanse.olap.api.Context;
@@ -60,14 +58,17 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.daanse.rolap.testkit.junit.api.Roles;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
+
 import org.eclipse.daanse.test.FoodmartData;
+
 /**
  * Unit test for {@link RolapCube}.
  *
  * @author mkambol
  * @since 25 January, 2007
  */
-@org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+@DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
         disabledReason = "tests the ROLAP element class RolapCube itself, which the bound tree has not; it falls with"
             + " the ROLAP tree")
 @RolapContextTest(FoodmartTestInstance.class)

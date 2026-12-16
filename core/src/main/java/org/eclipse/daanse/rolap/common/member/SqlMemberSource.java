@@ -28,7 +28,6 @@ package org.eclipse.daanse.rolap.common.member;
 
 import org.eclipse.daanse.rolap.common.binding.StarLevelBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
-import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.render;
 
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -45,6 +44,7 @@ import java.util.Optional;
 
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.access.AccessMember;
 import org.eclipse.daanse.olap.api.query.Segment;
@@ -84,7 +84,12 @@ import org.eclipse.daanse.rolap.common.sql.MemberKeyConstraint;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 
 import org.eclipse.daanse.rolap.common.sql.BuiltSql;
+import org.eclipse.daanse.rolap.common.sqlbuild.CountQueries;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
+import org.eclipse.daanse.rolap.common.sqlbuild.ParentChildQueries;
+import org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext;
+import org.eclipse.daanse.rolap.common.sqlbuild.TupleSqlMapper;
+import org.eclipse.daanse.rolap.common.sqlbuild.route.MemberChildrenRouter;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapBaseCubeMeasure;
@@ -294,20 +299,20 @@ public class SqlMemberSource
         // or formatted per config). Other shapes (full-depth count(*), the non-FROM-query
         // count-distinct, and levels the mapper does not support) fall through to the QueryRecorder
         // path below, each fallback logging path=recorder with its reason.
-        final org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext buildCtx =
-            org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext.of(context);
+        final QueryBuildContext buildCtx =
+            QueryBuildContext.of(context);
         if (levelDepth != levels.size() && buildCtx.capabilities().fromQuery()
-            && org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.countSupports(level)) {
+            && CountQueries.countSupports(level)) {
             return buildCtx.build(
-                () -> org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.levelMemberCountSql(level))
+                () -> CountQueries.levelMemberCountSql(level))
                 .render().sql();
         }
         // Leaf level: "select count(*) from <table>" — rendered by the builder when the key is a plain
         // column in a renderable relation (the FROM is derived as the generic count does).
         if (levelDepth == levels.size()
-            && org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.leafCountSupports(level)) {
+            && CountQueries.leafCountSupports(level)) {
             return buildCtx.build(
-                () -> org.eclipse.daanse.rolap.common.sqlbuild.CountQueries.leafCountSql(level))
+                () -> CountQueries.leafCountSql(level))
                 .render().sql();
         }
 
@@ -363,7 +368,7 @@ public class SqlMemberSource
                 // Canonical count(distinct c1[, c2...]) node (compoundCountDistinct-capable
                 // dialects); the renderer owns the spelling.
                 sqlQuery.addSelectNode(
-                    org.eclipse.daanse.sql.statement.api.Expressions.countDistinct(
+                    Expressions.countDistinct(
                         keyExpressions.stream()
                             .map(JoinPlanner::expressionFor)
                             .toArray(org.eclipse.daanse.sql.statement.api.expression.SqlExpression[]::new)),
@@ -570,7 +575,7 @@ RME is this right
         // Whole-hierarchy member enumeration is built entirely by the statement builder; keysSql
         // handles every relation (tables/joins/views/inline via from) and parent-child
         // levels (emitting the level key, no parent column).
-        return SqlRender.render(org.eclipse.daanse.rolap.common.sqlbuild.TupleSqlMapper.keysSql(
+        return SqlRender.render(TupleSqlMapper.keysSql(
                 hierarchy, true), RelationalContext.of(context).getDialect());
     }
 
@@ -635,8 +640,8 @@ RME is this right
         Context<?> context,
         MemberChildrenConstraint constraint)
     {
-        final org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext buildCtx =
-            org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext.of(context);
+        final QueryBuildContext buildCtx =
+            QueryBuildContext.of(context);
 
         // If this is a non-empty constraint, it is more efficient to join to
         // an aggregate table than to the fact table. See whether a suitable
@@ -645,11 +650,11 @@ RME is this right
 
         // The routing ladder lives in MemberChildrenRouter (routing is data — see its javadoc);
         // this method only EXECUTES the decision.
-        return switch (org.eclipse.daanse.rolap.common.sqlbuild.route.MemberChildrenRouter.route(
+        return switch (MemberChildrenRouter.route(
                 hierarchy, member, aggStar, constraint)) {
-            case org.eclipse.daanse.rolap.common.sqlbuild.route.MemberChildrenRouter.Route.Builder b ->
+            case MemberChildrenRouter.Route.Builder b ->
                 buildCtx.build(b.statement());
-            case org.eclipse.daanse.rolap.common.sqlbuild.route.MemberChildrenRouter.Route.Throw t ->
+            case MemberChildrenRouter.Route.Throw t ->
                 throw new IllegalStateException(t.reason());
         };
     }
@@ -1135,7 +1140,7 @@ RME is this right
 
         // Roots of a parent-child hierarchy are rendered by the builder
         // (WHERE parentExp IS NULL / = nullParentValue), no QueryRecorder needed.
-        return SqlRender.render(org.eclipse.daanse.rolap.common.sqlbuild.ParentChildQueries.parentChildRootSql(
+        return SqlRender.render(ParentChildQueries.parentChildRootSql(
                 member, true), RelationalContext.of(context).getDialect());
     }
 
@@ -1162,7 +1167,7 @@ RME is this right
             new StringBuilder("parent-child level '").append(level).append("' must be ").append("unique").toString());
         // Children of a parent-child member are rendered entirely by the builder; parentChildChildrenSql
         // handles every renderable PC hierarchy. No QueryRecorder fallback needed.
-        return SqlRender.render(org.eclipse.daanse.rolap.common.sqlbuild.ParentChildQueries.parentChildChildrenSql(
+        return SqlRender.render(ParentChildQueries.parentChildChildrenSql(
                 member, true), RelationalContext.of(context).getDialect());
     }
 
@@ -1175,8 +1180,8 @@ RME is this right
                 level.isUnique(),
                 new StringBuilder("parent-child level '").append(level).append("' must be ").append("unique").toString());
             // Builder renders children at an intermediate PC level (WHERE parentChildLevel.parentExp = key).
-            return SqlRender.render(org.eclipse.daanse.rolap.common.sqlbuild.ParentChildQueries.parentChildChildrenForLevelSql(
-                    member, (RolapLevel) parentChildLevel, true), RelationalContext.of(context).getDialect());
+            return SqlRender.render(ParentChildQueries.parentChildChildrenForLevelSql(
+                    member, parentChildLevel, true), RelationalContext.of(context).getDialect());
         }
 
     // implement MemberReader

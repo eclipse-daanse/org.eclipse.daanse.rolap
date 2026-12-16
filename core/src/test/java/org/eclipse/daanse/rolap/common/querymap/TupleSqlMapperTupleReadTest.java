@@ -20,25 +20,39 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
+import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sqlbuild.CountQueries;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.rolap.common.sqlbuild.TupleSqlMapper;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
+import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
+import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
+
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Verifies the SQL {@link TupleSqlMapper#tupleLevelMembersSql} (and its same-table, comma-product,
@@ -98,8 +112,8 @@ class TupleSqlMapperTupleReadTest {
     private static TableSource tableSource(String name) {
         TableSource source = mock(TableSource.class);
         when(source.getAlias()).thenReturn(name);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn(name);
         when(source.getTable()).thenReturn(ncs);
         return source;
@@ -111,11 +125,11 @@ class TupleSqlMapperTupleReadTest {
         JoinSource joinSource = mock(JoinSource.class);
         JoinedQueryElement left = mock(JoinedQueryElement.class);
         JoinedQueryElement right = mock(JoinedQueryElement.class);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column leftKey =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class);
+        Column leftKey =
+                mock(Column.class);
         when(leftKey.getName()).thenReturn(leftKeyName);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column rightKey =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class);
+        Column rightKey =
+                mock(Column.class);
         when(rightKey.getName()).thenReturn(rightKeyName);
         when(left.getSource()).thenReturn(leftSource);
         when(left.getKey()).thenReturn(leftKey);
@@ -133,12 +147,12 @@ class TupleSqlMapperTupleReadTest {
     }
 
     private static RolapCubeHierarchy hierarchy(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+            RelationalSource relation,
             RolapCubeLevel... levels) {
         RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
         // doReturn: getLevels()'s wildcard return defeats when().thenReturn() type inference.
-        org.mockito.Mockito.doReturn(List.of(levels)).when(h).getLevels();
+        Mockito.doReturn(List.of(levels)).when(h).getLevels();
         for (RolapCubeLevel level : levels) {
             when(level.getHierarchy()).thenReturn(h);
         }
@@ -155,17 +169,17 @@ class TupleSqlMapperTupleReadTest {
         when(l.internalType()).thenReturn(BestFitColumnType.STRING);
         when(l.getOrdinalExps()).thenReturn(List.of());
         when(l.ordinalExps()).thenReturn(List.of());
-        when(l.getProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
-        when(l.starProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
+        when(l.getProperties()).thenReturn(new RolapProperty[0]);
+        when(l.starProperties()).thenReturn(new RolapProperty[0]);
         when(l.getUniqueName()).thenReturn("[" + table + "].[" + column + "]");
         RolapStar.Column starColumn = mock(RolapStar.Column.class);
         when(starColumn.getTable()).thenReturn(starTable);
         when(l.getBaseStarKeyColumn(null)).thenReturn(starColumn);
-        when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starColumn);
+        when(l.starKeyColumn(null)).thenReturn(starColumn);
         return l;
     }
 
-    private String render(org.eclipse.daanse.sql.statement.api.model.SelectStatement statement) {
+    private String render(SelectStatement statement) {
         return new DialectSqlRenderer(ansi).render(statement).sql();
     }
 
@@ -528,15 +542,15 @@ class TupleSqlMapperTupleReadTest {
     void sameTableDuplicateColumnKeepsBothAliasesGroupsOnceAndCarriesHaving() {
         RolapStar.Table storeFact = sameTableStoreFact();
         RolapCubeLevel storeName = level(0, "store", "store_name", storeFact);
-        org.eclipse.daanse.rolap.element.RolapProperty typeProperty =
-                mock(org.eclipse.daanse.rolap.element.RolapProperty.class);
+        RolapProperty typeProperty =
+                mock(RolapProperty.class);
         when(typeProperty.getExp()).thenReturn(new RolapColumn("store", "store_type"));
         when(typeProperty.getName()).thenReturn("Store Type");
         when(typeProperty.dependsOnLevelValue()).thenReturn(false);
         when(storeName.getProperties()).thenReturn(
-                new org.eclipse.daanse.rolap.element.RolapProperty[] { typeProperty });
+                new RolapProperty[] { typeProperty });
         when(storeName.starProperties()).thenReturn(
-                new org.eclipse.daanse.rolap.element.RolapProperty[] { typeProperty });
+                new RolapProperty[] { typeProperty });
         hierarchy(tableSource("store"), storeName);
         RolapCubeLevel storeType = level(0, "store", "store_type", storeFact);
         hierarchy(tableSource("store"), storeType);
@@ -580,7 +594,7 @@ class TupleSqlMapperTupleReadTest {
         List<RolapLevel> targets = List.of(storeType, country);
         assertThat(TupleSqlMapper.supportsSameTableTupleRead(targets, null, List.of(), List.of()))
                 .isFalse();
-        org.assertj.core.api.Assertions.assertThatThrownBy(
+        Assertions.assertThatThrownBy(
                 () -> TupleSqlMapper.sameTableTupleLevelMembersSql(targets, true,
                         Optional.empty(), List.of(), List.of(), Optional.empty(), Optional.empty(),
                         null, true))
@@ -603,9 +617,9 @@ class TupleSqlMapperTupleReadTest {
         hierarchy(productJoinSource(), family, department);
 
         ConstraintContribution.NativeOrder topCount = new ConstraintContribution.NativeOrder(
-                org.eclipse.daanse.sql.statement.api.Expressions.raw(
+                Expressions.raw(
                         "sum(\"sales_fact_1997\".\"unit_sales\")"),
-                org.eclipse.daanse.olap.api.sql.SortingDirection.DESC, true);
+                SortingDirection.DESC, true);
 
         String sql = render(TupleSqlMapper.tupleLevelMembersSql(List.of(department), true,
                 Optional.empty(), List.of(), List.of(), Optional.of(topCount), Optional.empty(),
@@ -688,7 +702,7 @@ class TupleSqlMapperTupleReadTest {
 
         assertThat(TupleSqlMapper.supportsProductTupleRead(targets, List.of(), List.of(foreign)))
                 .isFalse();
-        org.assertj.core.api.Assertions.assertThatThrownBy(
+        Assertions.assertThatThrownBy(
                 () -> TupleSqlMapper.productTupleLevelMembersSql(targets, true,
                         Optional.empty(), List.of(foreign), Optional.empty(), Optional.empty(),
                         null, true))
@@ -701,8 +715,8 @@ class TupleSqlMapperTupleReadTest {
     /** A table source declared with a schema {@code <SQL>} WHERE filter. */
     private static TableSource filteredTableSource(String name, String filterSql) {
         TableSource source = tableSource(name);
-        org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement filter =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement.class);
+        SqlStatement filter =
+                mock(SqlStatement.class);
         when(filter.getBody()).thenReturn(filterSql);
         when(source.getSqlWhereExpression()).thenReturn(filter);
         return source;
@@ -747,7 +761,7 @@ class TupleSqlMapperTupleReadTest {
         TableSource filteredFact = filteredTableSource("sales_fact_1997",
                 "\"sales_fact_1997\".\"store_id\" in (select distinct \"store_id\" from \"store\""
                 + " where \"store\".\"store_state\" = 'CA')");
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(filteredFact); org.mockito.Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
+        { var described = DescribedForTests.of(filteredFact); Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
         // A single-element AND renders parenthesised.
         ConstraintContribution.ColumnPredicate country = new ConstraintContribution.ColumnPredicate(
                 store, Predicates.and(List.of(
@@ -782,7 +796,7 @@ class TupleSqlMapperTupleReadTest {
         RolapCubeLevel pc = level(0, "employee", "employee_id", employee);
         when(pc.isParentChild()).thenReturn(true);
         when(pc.getParentExp()).thenReturn(new RolapColumn("employee", "supervisor_id"));
-        when(pc.parentExp()).thenReturn(java.util.Optional.ofNullable(new RolapColumn("employee", "supervisor_id")));
+        when(pc.parentExp()).thenReturn(Optional.ofNullable(new RolapColumn("employee", "supervisor_id")));
         when(pc.getNullParentValue()).thenReturn(null);
         when(pc.nullParentValue()).thenReturn(null);
         hierarchy(tableSource("employee"), pc);
@@ -905,14 +919,14 @@ class TupleSqlMapperTupleReadTest {
         assertThat(TupleSqlMapper.supportsTupleRead(List.of(country, type), null)).isTrue();
 
         // projection-outside-scope decline: a further-target property on a foreign table.
-        org.eclipse.daanse.rolap.element.RolapProperty outside =
-                mock(org.eclipse.daanse.rolap.element.RolapProperty.class);
+        RolapProperty outside =
+                mock(RolapProperty.class);
         when(outside.getName()).thenReturn("p");
         when(outside.getExp()).thenReturn(new RolapColumn("warehouse", "warehouse_name"));
         when(type.getProperties()).thenReturn(
-                new org.eclipse.daanse.rolap.element.RolapProperty[] { outside });
+                new RolapProperty[] { outside });
         when(type.starProperties()).thenReturn(
-                new org.eclipse.daanse.rolap.element.RolapProperty[] { outside });
+                new RolapProperty[] { outside });
 
         assertThat(TupleSqlMapper.supportsTupleReadQuiet(List.of(country, type), null)).isFalse();
         assertThat(TupleSqlMapper.supportsTupleRead(List.of(country, type), null)).isFalse();
@@ -925,7 +939,7 @@ class TupleSqlMapperTupleReadTest {
                 mock(org.eclipse.daanse.olap.api.SqlStatement.class);
         when(stmt.getDialects()).thenReturn(List.of("generic"));
         when(stmt.getSql()).thenReturn(genericSql);
-        org.mockito.Mockito.doReturn(List.of(stmt)).when(e).getSqls();
+        Mockito.doReturn(List.of(stmt)).when(e).getSqls();
         return e;
     }
 
@@ -945,7 +959,7 @@ class TupleSqlMapperTupleReadTest {
 
         SqlExpression computedParent = computed("RTRIM(supervisor_id)");
         when(pc.getParentExp()).thenReturn(computedParent);
-        when(pc.parentExp()).thenReturn(java.util.Optional.ofNullable(computedParent));
+        when(pc.parentExp()).thenReturn(Optional.ofNullable(computedParent));
         assertThat(TupleSqlMapper.supportsParentChild(pc)).isFalse();
         assertThat(TupleSqlMapper.supportsParentChildComputedParent(pc)).isTrue();
 
@@ -966,11 +980,11 @@ class TupleSqlMapperTupleReadTest {
         RolapCubeLevel pc = parentChildLevel();
         SqlExpression computedParent = computed("RTRIM(supervisor_id)");
         when(pc.getParentExp()).thenReturn(computedParent);
-        when(pc.parentExp()).thenReturn(java.util.Optional.ofNullable(computedParent));
+        when(pc.parentExp()).thenReturn(Optional.ofNullable(computedParent));
         when(pc.getNullParentValue()).thenReturn("0");
         when(pc.nullParentValue()).thenReturn("0");
-        when(pc.getDatatype()).thenReturn(org.eclipse.daanse.sql.model.type.Datatype.NUMERIC);
-        when(pc.keyDatatype()).thenReturn(org.eclipse.daanse.sql.model.type.Datatype.NUMERIC);
+        when(pc.getDatatype()).thenReturn(Datatype.NUMERIC);
+        when(pc.keyDatatype()).thenReturn(Datatype.NUMERIC);
 
         String sql = render(TupleSqlMapper.levelMembersSql(pc, true));
 
@@ -1018,7 +1032,7 @@ class TupleSqlMapperTupleReadTest {
     void noStarKeySingleTargetAnchorsAtHierarchyRelation() {
         RolapCubeLevel mediaType = level(0, "promotion", "media_type", null);
         when(mediaType.getBaseStarKeyColumn(null)).thenReturn(null);
-        when(mediaType.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(null);
+        when(mediaType.starKeyColumn(null)).thenReturn(null);
         hierarchy(tableSource("promotion"), mediaType);
 
         String sql = render(TupleSqlMapper.tupleLevelMembersSql(List.of(mediaType), true,
@@ -1045,20 +1059,20 @@ class TupleSqlMapperTupleReadTest {
         hierarchy(tableSource("customer"), country);
 
         RolapLevel shared = mock(RolapLevel.class);
-        org.eclipse.daanse.rolap.element.RolapHierarchy sharedHierarchy =
-                mock(org.eclipse.daanse.rolap.element.RolapHierarchy.class);
+        RolapHierarchy sharedHierarchy =
+                mock(RolapHierarchy.class);
         TableSource storeSource = tableSource("store");
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(storeSource); org.mockito.Mockito.lenient().when(sharedHierarchy.getDescribedRelation()).thenReturn(described);
-        org.mockito.Mockito.lenient().when(sharedHierarchy.relation()).thenReturn(described); }
-        org.mockito.Mockito.doReturn(List.of(shared)).when(sharedHierarchy).getLevels();
+        { var described = DescribedForTests.of(storeSource); Mockito.lenient().when(sharedHierarchy.getDescribedRelation()).thenReturn(described);
+        Mockito.lenient().when(sharedHierarchy.relation()).thenReturn(described); }
+        Mockito.doReturn(List.of(shared)).when(sharedHierarchy).getLevels();
         when(shared.getHierarchy()).thenReturn(sharedHierarchy);
         when(shared.getDepth()).thenReturn(0);
         when(shared.getKeyExp()).thenReturn(new RolapColumn("store", "store_sqft"));
         when(shared.keyExp()).thenReturn(new RolapColumn("store", "store_sqft"));
         when(shared.getOrdinalExps()).thenReturn(List.of());
         when(shared.ordinalExps()).thenReturn(List.of());
-        when(shared.getProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
-        when(shared.starProperties()).thenReturn(new org.eclipse.daanse.rolap.element.RolapProperty[0]);
+        when(shared.getProperties()).thenReturn(new RolapProperty[0]);
+        when(shared.starProperties()).thenReturn(new RolapProperty[0]);
 
         assertThat(TupleSqlMapper.supportsTupleRead(List.of(country, shared), null)).isFalse();
     }

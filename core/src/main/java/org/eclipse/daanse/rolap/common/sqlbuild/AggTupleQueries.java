@@ -16,22 +16,40 @@ package org.eclipse.daanse.rolap.common.sqlbuild;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.member.SqlMemberSource;
+import org.eclipse.daanse.rolap.common.sql.AggPlan;
+import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
+import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapProperty;
+import org.eclipse.daanse.sql.statement.api.From;
+import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.model.FromClause;
+import org.eclipse.daanse.sql.statement.api.model.JoinKind;
 import org.eclipse.daanse.sql.statement.api.model.ProjectionRef;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.model.NullOrder;
 import org.eclipse.daanse.sql.statement.api.model.SortDirection;
 import org.eclipse.daanse.sql.statement.api.model.SortSpec;
+import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 
@@ -70,9 +88,9 @@ public final class AggTupleQueries {
     public static SelectStatement collapsedSingleColumnSql(
             List<? extends Level> collapsedLevels,
             AggStar aggStar,
-            java.util.Optional<Predicate> where,
-            java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
-            java.util.Optional<Predicate> nativeHaving) {
+            Optional<Predicate> where,
+            Optional<ConstraintContribution.NativeOrder> nativeOrder,
+            Optional<Predicate> nativeHaving) {
         return collapsedTupleLevelMembersSql(List.of(collapsedLevels), aggStar, where, nativeOrder,
                 nativeHaving);
     }
@@ -103,9 +121,9 @@ public final class AggTupleQueries {
     public static SelectStatement collapsedTupleLevelMembersSql(
             List<? extends List<? extends Level>> targetCollapsedLevels,
             AggStar aggStar,
-            java.util.Optional<Predicate> where,
-            java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
-            java.util.Optional<Predicate> nativeHaving) {
+            Optional<Predicate> where,
+            Optional<ConstraintContribution.NativeOrder> nativeOrder,
+            Optional<Predicate> nativeHaving) {
         Level firstLevel = targetCollapsedLevels.get(0).get(0);
         AggStar.Table.Column firstAgg =
                 aggStar.lookupColumn(Star.of(firstLevel).starKeyColumn().getBitPosition());
@@ -113,10 +131,10 @@ public final class AggTupleQueries {
         // FROM the single agg table (collapsed = every level's key column IS a column of the agg fact),
         // schema-qualified like AggJoinPlanner.aggTableFrom when the agg relation carries one.
         String aggSchema = DescribedRelations.schemaOf(firstAgg.getTable().getDescribedRelation());
-        q.from(org.eclipse.daanse.sql.statement.api.From.table(
-                org.eclipse.daanse.sql.statement.api.From.tableRef(aggSchema, firstAgg.getTable().getName()),
-                org.eclipse.daanse.sql.statement.api.model.TableAlias.of(
-                        org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias(
+        q.from(From.table(
+                From.tableRef(aggSchema, firstAgg.getTable().getName()),
+                TableAlias.of(
+                        SqlExpressionResolver.getTableAlias(
                                 firstAgg.getExpression()))));
         // Diagnostic provenance (rendered only when comments are on; never part of the executed SQL).
         if (targetCollapsedLevels.size() > 1) {
@@ -131,7 +149,7 @@ public final class AggTupleQueries {
         // Each recorded context restriction is its own WHERE conjunct (a nested AND stays grouped) —
         // the same split MemberSqlMapper.collapsedSingleColumnSql applies.
         where.ifPresent(p -> {
-            if (p instanceof org.eclipse.daanse.sql.statement.api.expression.Predicate.And and) {
+            if (p instanceof Predicate.And and) {
                 and.operands().forEach(op -> q.where(op, "context"));
             } else {
                 q.where(p, "context");
@@ -143,8 +161,8 @@ public final class AggTupleQueries {
         nativeHaving.ifPresent(p -> q.having(p, "native filter"));
         // Project each target's collapsed levels root..target, in the loop order addLevelMemberSql
         // emits. Defer the level ORDER BY so a native measure order can be PREPENDED below.
-        java.util.Set<String> orderedColumns = new java.util.LinkedHashSet<>();
-        List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders = new java.util.ArrayList<>();
+        Set<String> orderedColumns = new LinkedHashSet<>();
+        List<Map.Entry<ProjectionRef, SortSpec>> levelOrders = new ArrayList<>();
         for (List<? extends Level> target : targetCollapsedLevels) {
             // needsGroupBy is only consulted by the multi-column (targetExp) branch; computing it
             // lazily keeps the single-column route free of new hierarchy reads. The
@@ -163,7 +181,7 @@ public final class AggTupleQueries {
             }
             for (Level level : target) {
                 if (collapsedLevelMultipleColumns(level)) {
-                    java.util.Map<SqlExpression, SqlExpression> targetExp =
+                    Map<SqlExpression, SqlExpression> targetExp =
                             AggJoinPlanner.levelTargetExpMap(level, aggStar);
                     if (AggJoinPlanner.requiresJoinToDim(targetExp)) {
                         throw new IllegalStateException(
@@ -238,17 +256,17 @@ public final class AggTupleQueries {
     public static SelectStatement aggTupleLevelMembersSql(List<? extends Level> targetLevels,
             AggStar aggStar,
             boolean viewAware,
-            java.util.Optional<Predicate> where,
-            List<org.eclipse.daanse.rolap.common.sql.AggPlan.AggColumnPredicate> orderedAggPredicates,
+            Optional<Predicate> where,
+            List<AggPlan.AggColumnPredicate> orderedAggPredicates,
             List<HavingJoin> havingJoins,
-            java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> nativeOrder,
-            java.util.Optional<Predicate> nativeHaving,
+            Optional<ConstraintContribution.NativeOrder> nativeOrder,
+            Optional<Predicate> nativeHaving,
             boolean factJoinRequired,
             Cube baseCube,
             boolean emitOrderBy) {
-        java.util.LinkedHashMap<String, FromClause> items =
-                new java.util.LinkedHashMap<>();
-        List<FoldEdge> edges = new java.util.ArrayList<>();
+        LinkedHashMap<String, FromClause> items =
+                new LinkedHashMap<>();
+        List<FoldEdge> edges = new ArrayList<>();
         for (Level target : targetLevels) {
             Hierarchy hierarchy = target.getHierarchy();
             List<? extends Level> levels = hierarchy.getLevels();
@@ -258,9 +276,9 @@ public final class AggTupleQueries {
                     continue;
                 }
                 Level cubeLevel = lvl;
-                boolean collapsed = org.eclipse.daanse.rolap.common.member.SqlMemberSource
+                boolean collapsed = SqlMemberSource
                         .isLevelCollapsed(aggStar, cubeLevel);
-                boolean multipleCols = org.eclipse.daanse.rolap.common.member.SqlMemberSource
+                boolean multipleCols = SqlMemberSource
                         .levelContainsMultipleColumns(lvl);
                 if (collapsed && !multipleCols) {
                     // addAggColumnToSql: agg column projection only (see projectAggLevel) + the agg
@@ -269,7 +287,7 @@ public final class AggTupleQueries {
                             .lookupColumn(Star.of(cubeLevel).starKeyColumn().getBitPosition()).getTable());
                     continue;
                 }
-                java.util.Map<SqlExpression, SqlExpression> targetExp =
+                Map<SqlExpression, SqlExpression> targetExp =
                         AggJoinPlanner.levelTargetExpMap(lvl, aggStar);
                 SqlExpression keyExp = targetExp.get(Star.of(lvl).keyExp());
                 // The recorder's FROM-side ordinal list: filtered by targetExp membership, mapped.
@@ -308,9 +326,9 @@ public final class AggTupleQueries {
                             aggStar.lookupColumn(Star.of(cubeLevel).starKeyColumn().getBitPosition());
                     registerAggChain(items, edges, aggColumn.getTable());
                     edges.add(new FoldEdge(
-                            org.eclipse.daanse.rolap.common.util.SqlExpressionResolver
+                            SqlExpressionResolver
                                     .getTableAlias(Star.of(lvl).keyExp()),
-                            org.eclipse.daanse.rolap.common.util.SqlExpressionResolver
+                            SqlExpressionResolver
                                     .getTableAlias(aggColumn.getExpression()),
                             AggJoinPlanner.dimToAggEdge(cubeLevel, aggStar)));
                 } else if (collapsed) {
@@ -337,9 +355,9 @@ public final class AggTupleQueries {
         // Context constraint (after ALL targets — addConstraintOps order): per column, the table's
         // agg chain on first appearance, then its WHERE conjunct.
         List<Predicate> conjuncts =
-                new java.util.ArrayList<>();
+                new ArrayList<>();
         if (!orderedAggPredicates.isEmpty()) {
-            for (org.eclipse.daanse.rolap.common.sql.AggPlan.AggColumnPredicate cp : orderedAggPredicates) {
+            for (AggPlan.AggColumnPredicate cp : orderedAggPredicates) {
                 if (cp.table() != null) {
                     registerAggChain(items, edges, cp.table());
                 }
@@ -347,7 +365,7 @@ public final class AggTupleQueries {
             }
         } else {
             where.ifPresent(p -> {
-                if (p instanceof org.eclipse.daanse.sql.statement.api.expression.Predicate.And and) {
+                if (p instanceof Predicate.And and) {
                     conjuncts.addAll(and.operands());
                 } else {
                     conjuncts.add(p);
@@ -357,9 +375,9 @@ public final class AggTupleQueries {
         // Assembler fold: builds the left-deep FROM tree and APPENDS the unused (cycle) edges
         // to the conjunct list — after the context conjuncts, deduped by predicate value.
         FromClause from = foldAggFrom(items, edges, conjuncts);
-        java.util.Optional<Predicate> where2 =
-                conjuncts.isEmpty() ? java.util.Optional.empty()
-                        : java.util.Optional.of(org.eclipse.daanse.sql.statement.api.Predicates.and(conjuncts));
+        Optional<Predicate> where2 =
+                conjuncts.isEmpty() ? Optional.empty()
+                        : Optional.of(Predicates.and(conjuncts));
         return TupleSqlMapper.buildLevelSelect(targetLevels, from, viewAware, List.of(), where2, nativeOrder,
                 nativeHaving, emitOrderBy, true, aggStar);
     }
@@ -398,7 +416,7 @@ public final class AggTupleQueries {
      * value dedup absorbs the duplicates.
      */
     private static void registerAggChain(
-            java.util.Map<String, FromClause> items,
+            Map<String, FromClause> items,
             List<FoldEdge> edges, AggStar.Table table) {
         List<AggJoinPlanner.AggJoinEdge> chain = AggJoinPlanner.aggTableChain(table);
         for (AggJoinPlanner.AggJoinEdge e : chain) {
@@ -418,16 +436,16 @@ public final class AggTupleQueries {
      * when unresolved), registered leaf-per-leaf via {@link #walkRelation}.
      */
     private static void registerLevelRelation(
-            java.util.Map<String, FromClause> items,
+            Map<String, FromClause> items,
             List<FoldEdge> edges, Hierarchy hierarchy, SqlExpression exp) {
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation =
+        RelationalSource relation =
                 Star.of(hierarchy).relation();
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource sub = relation;
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
+        RelationalSource sub = relation;
+        if (relation instanceof RelationalSource.Join
                 && exp != null) {
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource subset =
+            RelationalSource subset =
                     DescribedRelations.relationSubset(relation,
-                            org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias(exp));
+                            SqlExpressionResolver.getTableAlias(exp));
             sub = subset != null ? subset : relation;
         }
         walkRelation(items, edges, sub);
@@ -440,15 +458,15 @@ public final class AggTupleQueries {
      * unresolved subset is a caller bug, exactly as {@code addFrom(null)} would be.
      */
     private static void registerInverseRelation(
-            java.util.Map<String, FromClause> items,
+            Map<String, FromClause> items,
             List<FoldEdge> edges, Hierarchy hierarchy, SqlExpression exp) {
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation =
+        RelationalSource relation =
                 Star.of(hierarchy).relation();
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource sub = relation;
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join
+        RelationalSource sub = relation;
+        if (relation instanceof RelationalSource.Join
                 && exp != null) {
             sub = DescribedRelations.relationSubsetInverse(relation,
-                    org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias(exp));
+                    SqlExpressionResolver.getTableAlias(exp));
         }
         if (sub == null) {
             throw new IllegalStateException("inverse relation subset unresolved for " + exp);
@@ -463,10 +481,10 @@ public final class AggTupleQueries {
      * added.
      */
     private static boolean walkRelation(
-            java.util.Map<String, FromClause> items,
+            Map<String, FromClause> items,
             List<FoldEdge> edges,
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation) {
-        if (relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Join join) {
+            RelationalSource relation) {
+        if (relation instanceof RelationalSource.Join join) {
             boolean addedLeft = walkRelation(items, edges, join.left().source());
             boolean addedRight = walkRelation(items, edges, join.right().source());
             if (addedLeft || addedRight) {
@@ -479,7 +497,7 @@ public final class AggTupleQueries {
         }
         String alias = DescribedRelations.alias(relation);
         if (!items.containsKey(alias)) {
-            items.put(alias, DescribedRelations.fromReferenced(relation, java.util.Set.of(alias)));
+            items.put(alias, DescribedRelations.fromReferenced(relation, Set.of(alias)));
             return true;
         }
         return false;
@@ -494,7 +512,7 @@ public final class AggTupleQueries {
      * registration) short-circuits exactly like the assembler.
      */
     private static FromClause foldAggFrom(
-            java.util.LinkedHashMap<String, FromClause> items,
+            LinkedHashMap<String, FromClause> items,
             List<FoldEdge> edges,
             List<Predicate> outConjuncts) {
         List<String> aliases = List.copyOf(items.keySet());
@@ -502,26 +520,26 @@ public final class AggTupleQueries {
                 List.copyOf(items.values());
         if (itemList.size() == 1 || edges.isEmpty()) {
             return itemList.size() == 1 ? itemList.get(0)
-                    : new org.eclipse.daanse.sql.statement.api.model.FromClause.FromProduct(itemList);
+                    : new FromClause.FromProduct(itemList);
         }
-        java.util.Map<String, List<FoldEdge>> byAlias = new java.util.HashMap<>();
+        Map<String, List<FoldEdge>> byAlias = new HashMap<>();
         for (FoldEdge e : edges) {
-            byAlias.computeIfAbsent(e.leftAlias(), k -> new java.util.ArrayList<>()).add(e);
-            byAlias.computeIfAbsent(e.rightAlias(), k -> new java.util.ArrayList<>()).add(e);
+            byAlias.computeIfAbsent(e.leftAlias(), k -> new ArrayList<>()).add(e);
+            byAlias.computeIfAbsent(e.rightAlias(), k -> new ArrayList<>()).add(e);
         }
         FromClause acc = itemList.get(0);
-        java.util.Set<String> placed = new java.util.HashSet<>();
+        Set<String> placed = new HashSet<>();
         placed.add(aliases.get(0));
-        java.util.Set<Predicate> treeOns =
-                new java.util.HashSet<>();
-        List<Integer> pending = new java.util.ArrayList<>();
+        Set<Predicate> treeOns =
+                new HashSet<>();
+        List<Integer> pending = new ArrayList<>();
         for (int i = 1; i < itemList.size(); i++) {
             pending.add(i);
         }
         boolean progress = true;
         while (progress && !pending.isEmpty()) {
             progress = false;
-            List<Integer> stillPending = new java.util.ArrayList<>();
+            List<Integer> stillPending = new ArrayList<>();
             for (Integer idx : pending) {
                 String a = aliases.get(idx);
                 Predicate on = null;
@@ -533,8 +551,8 @@ public final class AggTupleQueries {
                     }
                 }
                 if (on != null) {
-                    acc = new org.eclipse.daanse.sql.statement.api.model.FromClause.FromJoin(
-                            acc, org.eclipse.daanse.sql.statement.api.model.JoinKind.INNER,
+                    acc = new FromClause.FromJoin(
+                            acc, JoinKind.INNER,
                             itemList.get(idx), on);
                     placed.add(a);
                     treeOns.add(on);
@@ -554,12 +572,12 @@ public final class AggTupleQueries {
             return acc;
         }
         List<FromClause> product =
-                new java.util.ArrayList<>();
+                new ArrayList<>();
         product.add(acc);
         for (Integer idx : pending) {
             product.add(itemList.get(idx));
         }
-        return new org.eclipse.daanse.sql.statement.api.model.FromClause.FromProduct(product);
+        return new FromClause.FromProduct(product);
     }
 
     /**
@@ -571,8 +589,8 @@ public final class AggTupleQueries {
      */
     static void projectAggTargetLevels(SelectStatementBuilder q, Level targetLevel,
             AggStar aggStar,
-            java.util.Set<String> orderedColumns,
-            List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders,
+            Set<String> orderedColumns,
+            List<Map.Entry<ProjectionRef, SortSpec>> levelOrders,
             boolean projectParent) {
         Hierarchy hierarchy = targetLevel.getHierarchy();
         List<? extends Level> levels = hierarchy.getLevels();
@@ -606,12 +624,12 @@ public final class AggTupleQueries {
      */
     private static void projectAggLevel(SelectStatementBuilder q, Level level, AggStar aggStar,
             boolean needsGroupBy,
-            java.util.Set<String> orderedColumns,
-            List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders,
+            Set<String> orderedColumns,
+            List<Map.Entry<ProjectionRef, SortSpec>> levelOrders,
             boolean projectParent) {
         Level cubeLevel = level;
-        if (org.eclipse.daanse.rolap.common.member.SqlMemberSource.isLevelCollapsed(aggStar, cubeLevel)
-                && !org.eclipse.daanse.rolap.common.member.SqlMemberSource
+        if (SqlMemberSource.isLevelCollapsed(aggStar, cubeLevel)
+                && !SqlMemberSource
                         .levelContainsMultipleColumns(level)) {
             projectAggCollapsedColumn(q, cubeLevel, aggStar, orderedColumns, levelOrders);
             return;
@@ -636,7 +654,7 @@ public final class AggTupleQueries {
                 || captionExp != null
                 || (properties != null && properties.length > 0);
         return anyExtra
-                && org.eclipse.daanse.rolap.common.member.SqlMemberSource.levelContainsMultipleColumns(level);
+                && SqlMemberSource.levelContainsMultipleColumns(level);
     }
 
     /**
@@ -645,8 +663,8 @@ public final class AggTupleQueries {
      */
     private static void projectAggCollapsedColumn(SelectStatementBuilder q, Level level,
             AggStar aggStar,
-            java.util.Set<String> orderedColumns,
-            List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders) {
+            Set<String> orderedColumns,
+            List<Map.Entry<ProjectionRef, SortSpec>> levelOrders) {
         RolapStar.Column starColumn = Star.of(level).starKeyColumn();
         AggStar.Table.Column aggColumn = aggStar.lookupColumn(starColumn.getBitPosition());
         ProjectionRef ref = q.project(aggColumn.toSqlExpression(), starColumn.getInternalType(),
@@ -663,10 +681,10 @@ public final class AggTupleQueries {
      */
     private static void projectAggSubstitutedLevel(SelectStatementBuilder q, Level level,
             AggStar aggStar, boolean needsGroupBy,
-            java.util.Set<String> orderedColumns,
-            List<java.util.Map.Entry<ProjectionRef, SortSpec>> levelOrders,
+            Set<String> orderedColumns,
+            List<Map.Entry<ProjectionRef, SortSpec>> levelOrders,
             boolean projectParent) {
-        java.util.Map<SqlExpression, SqlExpression> targetExp =
+        Map<SqlExpression, SqlExpression> targetExp =
                 AggJoinPlanner.levelTargetExpMap(level, aggStar);
         SqlExpression keyExp = targetExp.get(Star.of(level).keyExp());
         SqlExpression captionExp = targetExp.get(Star.of(level).captionExp().orElse(null));
@@ -684,7 +702,7 @@ public final class AggTupleQueries {
             if (npv != null && !"null".equalsIgnoreCase(npv)) {
                 parentSort = parentSort.withNullSortValue(npv, Star.of(level).keyDatatype());
             }
-            levelOrders.add(java.util.Map.entry(parentRef, parentSort));
+            levelOrders.add(Map.entry(parentRef, parentSort));
         }
         ProjectionRef keyRef = q.project(JoinPlanner.expressionFor(keyExp), Star.of(level).internalType(),
                 null, "level key " + level.getUniqueName());
@@ -726,7 +744,7 @@ public final class AggTupleQueries {
             SqlExpression propExp = targetExp.get(property.getExp());
             // The recorder's rule: a mapped plain column projects (with the agg/level table alias);
             // anything else falls back to the raw property expression.
-            SqlExpression toProject = (propExp instanceof org.eclipse.daanse.rolap.element.RolapColumn)
+            SqlExpression toProject = (propExp instanceof RolapColumn)
                     ? propExp : property.getExp();
             ProjectionRef ref = q.project(JoinPlanner.expressionFor(toProject), null, null,
                     "member property " + property.getName());

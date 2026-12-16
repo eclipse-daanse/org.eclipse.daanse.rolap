@@ -20,6 +20,8 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.olap.api.SqlStatement;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
@@ -29,8 +31,8 @@ import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
 import org.eclipse.daanse.rolap.element.RolapColumn;
+import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.statement.api.Expressions;
@@ -40,6 +42,7 @@ import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Verifies the SQL for the COMPUTED-expression member-children read WITH a fact join — the
@@ -85,8 +88,8 @@ class MemberSqlMapperComputedFactJoinTest {
     private static TableSource tableSource(String name) {
         TableSource source = mock(TableSource.class);
         when(source.getAlias()).thenReturn(name);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn(name);
         when(source.getTable()).thenReturn(ncs);
         return source;
@@ -95,11 +98,11 @@ class MemberSqlMapperComputedFactJoinTest {
     /** A computed ({@code <SQL>}) expression carrying ONE generic variant — the RawVariant payload. */
     private static SqlExpression computed(String genericSql) {
         SqlExpression e = mock(SqlExpression.class);
-        org.eclipse.daanse.olap.api.SqlStatement stmt =
-                mock(org.eclipse.daanse.olap.api.SqlStatement.class);
+        SqlStatement stmt =
+                mock(SqlStatement.class);
         when(stmt.getDialects()).thenReturn(List.of("generic"));
         when(stmt.getSql()).thenReturn(genericSql);
-        org.mockito.Mockito.doReturn(List.of(stmt)).when(e).getSqls();
+        Mockito.doReturn(List.of(stmt)).when(e).getSqls();
         return e;
     }
 
@@ -108,11 +111,11 @@ class MemberSqlMapperComputedFactJoinTest {
             TableSource relation) {
         RolapCubeLevel l = mock(RolapCubeLevel.class);
         // RolapCubeLevel.getHierarchy() covariantly returns RolapCubeHierarchy — mock that type.
-        org.eclipse.daanse.rolap.element.RolapCubeHierarchy h =
-                mock(org.eclipse.daanse.rolap.element.RolapCubeHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
-        org.mockito.Mockito.doReturn(List.of(l)).when(h).getLevels();
-        org.mockito.Mockito.doReturn(h).when(l).getHierarchy();
+        RolapCubeHierarchy h =
+                mock(RolapCubeHierarchy.class);
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+        Mockito.doReturn(List.of(l)).when(h).getLevels();
+        Mockito.doReturn(h).when(l).getHierarchy();
         when(l.getDepth()).thenReturn(0);
         when(l.getUniqueName()).thenReturn(uniqueName);
         when(l.getKeyExp()).thenReturn(keyExp);
@@ -192,9 +195,9 @@ class MemberSqlMapperComputedFactJoinTest {
         RolapCubeLevel level = level("[Promotions].[Promotion Name]",
                 new RolapColumn("promotion", "promotion_name"), promotionLeg(fact),
                 tableSource("promotion"));
-        org.mockito.Mockito.doReturn(List.of(computed("RTRIM(\"promotion_name\")")))
+        Mockito.doReturn(List.of(computed("RTRIM(\"promotion_name\")")))
                 .when(level).getOrdinalExps();
-        org.mockito.Mockito.doReturn(List.of(computed("RTRIM(\"promotion_name\")"))).when(level).ordinalExps();
+        Mockito.doReturn(List.of(computed("RTRIM(\"promotion_name\")"))).when(level).ordinalExps();
 
         String sql = render(level, Optional.empty(), List.of(), List.of(), Optional.empty());
 
@@ -223,7 +226,7 @@ class MemberSqlMapperComputedFactJoinTest {
         SqlExpression caption = computed("RTRIM(\"promotion_name\")");
         when(level.hasCaptionColumn()).thenReturn(true);
         when(level.getCaptionExp()).thenReturn(caption);
-        when(level.captionExp()).thenReturn(java.util.Optional.ofNullable(caption));
+        when(level.captionExp()).thenReturn(Optional.ofNullable(caption));
 
         String sql = render(level, Optional.empty(), List.of(), List.of(), Optional.empty());
 
@@ -285,8 +288,8 @@ class MemberSqlMapperComputedFactJoinTest {
         RolapCubeLevel level = level("[Customers].[Name]",
                 new RolapColumn("customer", "customer_id"), customer, tableSource("customer"));
         SqlExpression fullName = computed("CONCAT(\"customer\".\"fname\", ' ', \"customer\".\"lname\")");
-        org.mockito.Mockito.doReturn(List.of(fullName)).when(level).getOrdinalExps();
-        org.mockito.Mockito.doReturn(List.of(fullName)).when(level).ordinalExps();
+        Mockito.doReturn(List.of(fullName)).when(level).getOrdinalExps();
+        Mockito.doReturn(List.of(fullName)).when(level).ordinalExps();
         RolapProperty nameProp = property("$name", fullName, true);
         RolapProperty genderProp = property("Gender", new RolapColumn("customer", "gender"), false);
         when(level.getProperties()).thenReturn(new RolapProperty[] { nameProp, genderProp });

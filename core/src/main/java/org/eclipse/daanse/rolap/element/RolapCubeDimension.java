@@ -32,12 +32,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.element.Catalog;
+import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.DimensionType;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
-import org.eclipse.daanse.olap.element.HierarchyBase;
-
+import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
+
 /**
  * RolapCubeDimension wraps a RolapDimension for a specific Cube.
  *
@@ -49,7 +51,7 @@ public class RolapCubeDimension extends RolapDimension {
 
     RolapDimension rolapDimension;
     int cubeOrdinal;
-    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector xmlDimension;
+    DimensionConnector xmlDimension;
 
     /**
      * Creates a RolapCubeDimension.
@@ -64,7 +66,7 @@ public class RolapCubeDimension extends RolapDimension {
     public RolapCubeDimension(
         RolapCube cube,
         RolapDimension rolapDim,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDim,
+        DimensionConnector cubeDim,
         String name,
         int cubeOrdinal,
         List<RolapHierarchy> hierarchyList)
@@ -118,16 +120,16 @@ public class RolapCubeDimension extends RolapDimension {
      */
     private String usageSubName(RolapHierarchy hierarchy) {
         if (hierarchy.getHierarchyMapping() != null
-            && org.eclipse.daanse.olap.common.Util.isEmpty(hierarchy.getHierarchyMapping().getName())
+            && Util.isEmpty(hierarchy.getHierarchyMapping().getName())
             && xmlDimension.getDimension() != null
-            && !org.eclipse.daanse.olap.common.Util.isEmpty(xmlDimension.getDimension().getName())) {
+            && !Util.isEmpty(xmlDimension.getDimension().getName())) {
             return xmlDimension.getDimension().getName();
         }
-        return ((HierarchyBase) hierarchy).getSubName();
+        return hierarchy.getSubName();
     }
 
     public RolapCube lookupFactCube(
-    		org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector cubeDim, RolapCatalog schema)
+    		DimensionConnector cubeDim, RolapCatalog schema)
     {
 
       if (cubeDim.getPhysicalCube() != null && cubeDim.getPhysicalCube().getName() != null) {
@@ -146,9 +148,9 @@ public class RolapCubeDimension extends RolapDimension {
             return false;
         }
         if (cube instanceof RolapVirtualCube) {
-            List<RolapCubeDimension> uses = new java.util.ArrayList<>();
+            List<RolapCubeDimension> uses = new ArrayList<>();
             for (RolapCube base : cube.getBaseCubes()) {
-                for (org.eclipse.daanse.olap.api.element.Dimension own : base.getDimensions()) {
+                for (Dimension own : base.getDimensions()) {
                     if (own.getUniqueName().equals(getUniqueName()) && own instanceof RolapCubeDimension use) {
                         uses.add(use);
                     }
@@ -219,7 +221,7 @@ public class RolapCubeDimension extends RolapDimension {
         return rolapDimension.getDimensionType();
     }
 
-    public org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector getDimensionConnector() {
+    public DimensionConnector getDimensionConnector() {
         return xmlDimension;
     }
 

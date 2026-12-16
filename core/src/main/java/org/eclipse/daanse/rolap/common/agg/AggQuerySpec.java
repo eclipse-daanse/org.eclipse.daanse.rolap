@@ -29,12 +29,31 @@
 package org.eclipse.daanse.rolap.common.agg;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.rolap.common.RolapUtil;
+import org.eclipse.daanse.rolap.common.SqlRender;
+import org.eclipse.daanse.rolap.element.RolapColumn;
+import org.eclipse.daanse.sql.statement.api.From;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
+import org.eclipse.daanse.sql.statement.api.model.FromClause;
+import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
+import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.sql.statement.api.render.RenderedSql;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggregateSqlMapper;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
+import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
+import org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext;
+import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.slf4j.Logger;
@@ -138,21 +157,21 @@ class AggQuerySpec {
         // missing/computed column, fake-column predicate); a translator/mapper RuntimeException
         // declines the same way. Declines fall to the recorder below with a debug-logged reason.
         try {
-            org.eclipse.daanse.sql.statement.api.model.SelectStatement nonRollup =
+            SelectStatement nonRollup =
                 nonRollupSegmentStatement();
             if (nonRollup != null) {
-                return org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext
+                return QueryBuildContext
                     .of(getStar().getDialect(), getStar().getContext())
                     .build(() -> nonRollup)
                     .render();
             }
         } catch (RuntimeException e) {
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+            RolapUtil.SQL_GEN_LOGGER.debug(
                 "agg segment: path=recorder reason={}", e.toString());
         }
         QueryRecorder query = newQuery();
         generateSql(query);
-        return org.eclipse.daanse.rolap.common.SqlRender.render(query.buildStatement(), getStar().getDialect(), query.renderOptions());
+        return SqlRender.render(query.buildStatement(), getStar().getDialect(), query.renderOptions());
     }
 
     /**
@@ -169,7 +188,7 @@ class AggQuerySpec {
      * {@code FilterChildlessSnowflakeMembers=off}, a missing/computed agg column, a fake-column
      * predicate, a distinct or string-form measure.
      */
-    private org.eclipse.daanse.sql.statement.api.model.SelectStatement nonRollupSegmentStatement() {
+    private SelectStatement nonRollupSegmentStatement() {
         if (rollup) {
             return null;
         }
@@ -179,8 +198,8 @@ class AggQuerySpec {
         if (!aggStar.getStar().getContext().getConfig().filterChildlessSnowflakeMembers()) {
             return null;
         }
-        java.util.Map<AggStar.Table, AggregateSqlMapper.AggFromTable> tables =
-            new java.util.IdentityHashMap<>();
+        Map<AggStar.Table, AggregateSqlMapper.AggFromTable> tables =
+            new IdentityHashMap<>();
 
         List<AggregateSqlMapper.AggSegmentColumn> columns = new ArrayList<>();
         int columnCnt = getColumnCount();
@@ -189,16 +208,16 @@ class AggQuerySpec {
             if (column == null) {
                 return null;
             }
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+            SqlExpression node =
                 column.toSqlExpression();
             StarColumnPredicate predicate = getPredicate(i);
             if (node == null || predicate.getConstrainedColumn() == null) {
                 return null;
             }
-            org.eclipse.daanse.sql.statement.api.expression.Predicate filter =
-                org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator.isAlwaysTrue(predicate)
+            Predicate filter =
+                StarPredicateTranslator.isAlwaysTrue(predicate)
                     ? null
-                    : org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator
+                    : StarPredicateTranslator
                         .toColumnPredicate(predicate, node);
             columns.add(new AggregateSqlMapper.AggSegmentColumn(
                 aggFromTable(column.getTable(), tables), node, column.getInternalType(), filter,
@@ -212,7 +231,7 @@ class AggQuerySpec {
             if (measure.isDistinct()) {
                 return null;
             }
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+            SqlExpression node =
                 measure.generateExpression();
             if (node == null) {
                 return null;
@@ -252,29 +271,29 @@ class AggQuerySpec {
      */
     private RenderedSql tryBuilderAuthoritative() {
         if (!rollup) {
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+            RolapUtil.SQL_GEN_LOGGER.debug(
                 "agg segment: path=recorder reason=non-rollup");
             return null;
         }
         if (!aggStar.getStar().getContext().getConfig().filterChildlessSnowflakeMembers()) {
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+            RolapUtil.SQL_GEN_LOGGER.debug(
                 "agg segment: path=recorder reason=filter-childless-snowflake-members-off");
             return null;
         }
         try {
-            org.eclipse.daanse.sql.statement.api.model.SelectStatement statement =
+            SelectStatement statement =
                 rollupSegmentStatement();
             if (statement == null) {
                 // The decline was already logged with its reason inside rollupSegmentStatement.
                 return null;
             }
-            return org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext
+            return QueryBuildContext
                 .of(getStar().getDialect(), getStar().getContext())
                 .build(() -> statement)
                 .render();
         } catch (RuntimeException e) {
             // A translator/mapper shape outside builder scope: the recorder builds this segment.
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+            RolapUtil.SQL_GEN_LOGGER.debug(
                 "agg segment: path=recorder reason={}", e.toString());
             return null;
         }
@@ -297,12 +316,12 @@ class AggQuerySpec {
      * has no node form ({@code measure-string-form}) — only the custom/user-template case, all
      * built-in aggregators having a node via the generic {@code AbstractAggregator.toNode} default.
      */
-    private org.eclipse.daanse.sql.statement.api.model.SelectStatement rollupSegmentStatement()
+    private SelectStatement rollupSegmentStatement()
     {
         // One shared AggFromTable per AggStar.Table (identity-keyed): the mapper's FROM fold
         // follows parent references through these records.
-        java.util.Map<AggStar.Table, AggregateSqlMapper.AggFromTable> tables =
-            new java.util.IdentityHashMap<>();
+        Map<AggStar.Table, AggregateSqlMapper.AggFromTable> tables =
+            new IdentityHashMap<>();
 
         List<AggregateSqlMapper.AggSegmentColumn> columns = new ArrayList<>();
         int columnCnt = getColumnCount();
@@ -310,11 +329,11 @@ class AggQuerySpec {
             AggStar.Table.Column column = getColumn(i);
             if (column == null) {
                 // lookupColumn miss (already error-logged): out of scope.
-                org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+                RolapUtil.SQL_GEN_LOGGER.debug(
                     "agg segment: path=recorder reason=missing-agg-column");
                 return null;
             }
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+            SqlExpression node =
                 column.toSqlExpression();
             StarColumnPredicate predicate = getPredicate(i);
             if (node == null) {
@@ -322,7 +341,7 @@ class AggQuerySpec {
                 // it as an Expressions.rawVariant node (the per-dialect SQL map). node == null
                 // therefore means a NULL column expression — a shape the recorder cannot render
                 // either (SqlExpressionResolver.render throws); it stays declined.
-                org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+                RolapUtil.SQL_GEN_LOGGER.debug(
                     "agg segment: path=recorder reason=computed-column");
                 return null;
             }
@@ -330,10 +349,10 @@ class AggQuerySpec {
             // constrained column) the node substitutes it via the fallback datatype; a predicate
             // carrying its own star column uses that column's type. Skipped when always-true, like
             // the recorder.
-            org.eclipse.daanse.sql.statement.api.expression.Predicate filter =
-                org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator.isAlwaysTrue(predicate)
+            Predicate filter =
+                StarPredicateTranslator.isAlwaysTrue(predicate)
                     ? null
-                    : org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator
+                    : StarPredicateTranslator
                         .toColumnPredicate(predicate, node, column.getDatatype());
             columns.add(new AggregateSqlMapper.AggSegmentColumn(
                 aggFromTable(column.getTable(), tables), node, column.getInternalType(), filter,
@@ -350,11 +369,11 @@ class AggQuerySpec {
             // sum-of-counts, dialect-free) and simply flows into the AggShape grouping-sets form
             // below. The grouping-sets machinery is measure-node-agnostic, so the batched
             // combination is the distinct-rollup node fed into the grouping-sets shape.
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+            SqlExpression node =
                 measure.generateRollupExpression();
             if (node == null) {
                 // Composite / non-node rollup aggregator: recorder's generateRollupString path.
-                org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+                RolapUtil.SQL_GEN_LOGGER.debug(
                     "agg segment: path=recorder reason=measure-string-form");
                 return null;
             }
@@ -371,13 +390,13 @@ class AggQuerySpec {
         // (generateExprString). An unresolvable column declines.
         AggregateSqlMapper.AggShape shape = AggregateSqlMapper.AggShape.PLAIN;
         if (groupingSetsList.useGroupingSets()) {
-            List<List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression>> sets =
+            List<List<SqlExpression>> sets =
                 new ArrayList<>();
             for (RolapStar.Column[] set : groupingSetsList.getGroupingSetsColumns()) {
-                List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression> keys =
+                List<SqlExpression> keys =
                     new ArrayList<>();
                 for (RolapStar.Column starColumn : set) {
-                    org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+                    SqlExpression node =
                         aggColumnNode(starColumn);
                     if (node == null) {
                         return null;
@@ -386,10 +405,10 @@ class AggQuerySpec {
                 }
                 sets.add(keys);
             }
-            List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression> groupingFunctions =
+            List<SqlExpression> groupingFunctions =
                 new ArrayList<>();
             for (RolapStar.Column starColumn : groupingSetsList.getRollupColumns()) {
-                org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+                SqlExpression node =
                     aggColumnNode(starColumn);
                 if (node == null) {
                     return null;
@@ -404,14 +423,14 @@ class AggQuerySpec {
     /** The AGG column node for a base star column (grouping-sets keys / grouping(x) functions) —
      *  the node twin of {@link #findColumnExpr}; {@code null} (reason debug-logged) when the
      *  column has no agg node. */
-    private org.eclipse.daanse.sql.statement.api.expression.SqlExpression aggColumnNode(
+    private SqlExpression aggColumnNode(
         RolapStar.Column starColumn)
     {
         AggStar.Table.Column column = aggStar.lookupColumn(starColumn.getBitPosition());
-        org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+        SqlExpression node =
             column == null ? null : column.toSqlExpression();
         if (node == null) {
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+            RolapUtil.SQL_GEN_LOGGER.debug(
                 "agg segment: path=recorder reason=grouping-sets-column-unresolved");
         }
         return node;
@@ -426,7 +445,7 @@ class AggQuerySpec {
      */
     private AggregateSqlMapper.AggFromTable aggFromTable(
         AggStar.Table table,
-        java.util.Map<AggStar.Table, AggregateSqlMapper.AggFromTable> tables)
+        Map<AggStar.Table, AggregateSqlMapper.AggFromTable> tables)
     {
         AggregateSqlMapper.AggFromTable known = tables.get(table);
         if (known != null) {
@@ -435,7 +454,7 @@ class AggQuerySpec {
         AggregateSqlMapper.AggFromTable parent =
             table.getParent() != null ? aggFromTable(table.getParent(), tables) : null;
 
-        org.eclipse.daanse.sql.statement.api.expression.Predicate joinToParent = null;
+        Predicate joinToParent = null;
         if (table.hasJoinCondition()) {
             if (parent == null) {
                 throw new IllegalStateException("agg segment: join condition without parent on "
@@ -445,22 +464,22 @@ class AggQuerySpec {
             // Recorder parity: the fold keys join edges by the two sides' TABLE ALIASES; require
             // them to be plain columns on exactly {this table, parent} so the structural edge below
             // matches the recorder's alias-keyed edge.
-            if (!(jc.getLeft() instanceof org.eclipse.daanse.rolap.element.RolapColumn left)
-                || !(jc.getRight() instanceof org.eclipse.daanse.rolap.element.RolapColumn right)) {
+            if (!(jc.getLeft() instanceof RolapColumn left)
+                || !(jc.getRight() instanceof RolapColumn right)) {
                 throw new IllegalStateException("agg segment: non-column join condition on "
                     + table.getName());
             }
-            java.util.Set<String> sides = java.util.Set.of(left.getTable(), right.getTable());
-            if (!sides.equals(java.util.Set.of(table.getName(), table.getParent().getName()))) {
+            Set<String> sides = Set.of(left.getTable(), right.getTable());
+            if (!sides.equals(Set.of(table.getName(), table.getParent().getName()))) {
                 throw new IllegalStateException("agg segment: join condition aliases " + sides
                     + " do not match tables (" + table.getName() + ", "
                     + table.getParent().getName() + ")");
             }
             // Stored orientation (left = right), like the recorder's JoinEdge.
-            joinToParent = org.eclipse.daanse.sql.statement.api.Predicates.comparison(
-                org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(jc.getLeft()),
-                org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.EQ,
-                org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(jc.getRight()));
+            joinToParent = Predicates.comparison(
+                JoinPlanner.expressionFor(jc.getLeft()),
+                ComparisonOperator.EQ,
+                JoinPlanner.expressionFor(jc.getRight()));
         }
 
         AggregateSqlMapper.AggFromTable made = new AggregateSqlMapper.AggFromTable(
@@ -477,16 +496,16 @@ class AggQuerySpec {
      * AggStar table's name). View / inline relations are out of the fast path's scope and throw,
      * so the recorder keeps them.
      */
-    private org.eclipse.daanse.sql.statement.api.model.FromClause aggTableFromClause(AggStar.Table table) {
-        if (table.getDescribedRelation() instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table ts
+    private FromClause aggTableFromClause(AggStar.Table table) {
+        if (table.getDescribedRelation() instanceof RelationalSource.Table ts
             && ts.table() != null
             && ts.table().name() != null && !ts.table().name().isBlank()) {
-            String schema = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.schemaOf(ts);
-            org.eclipse.daanse.sql.statement.api.model.TableAlias alias =
-                org.eclipse.daanse.sql.statement.api.model.TableAlias.of(table.getName());
+            String schema = DescribedRelations.schemaOf(ts);
+            TableAlias alias =
+                TableAlias.of(table.getName());
             return schema == null
-                ? org.eclipse.daanse.sql.statement.api.From.table(ts.table().name(), alias)
-                : org.eclipse.daanse.sql.statement.api.From.table(schema, ts.table().name(), alias);
+                ? From.table(ts.table().name(), alias)
+                : From.table(schema, ts.table().name(), alias);
         }
         throw new IllegalStateException("agg segment: relation of " + table.getName()
             + " is not a named table");
@@ -495,10 +514,10 @@ class AggQuerySpec {
     /** The table's own {@code sqlWhereExpression} as a parenthesised WHERE predicate (or
      *  {@code null}) — the recorder adds it at {@code addFromTable} time, so the mapper must emit
      *  it at table-registration position. */
-    private static org.eclipse.daanse.sql.statement.api.expression.Predicate aggTableFilter(
+    private static Predicate aggTableFilter(
         AggStar.Table table)
     {
-        return org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.tableFilter(table.getDescribedRelation());
+        return DescribedRelations.tableFilter(table.getDescribedRelation());
     }
 
     private void addGroupingSets(QueryRecorder query) {
@@ -532,7 +551,7 @@ class AggQuerySpec {
         String alias = getMeasureAlias(i);
 
         // Dialect-free when the (rollup or plain) measure column yields a simple node; else string.
-        org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+        SqlExpression node =
             rollup ? column.generateRollupExpression() : column.generateExpression();
         if (node != null) {
             // Keep the explicit measure alias (m{i}); comment is added only when on (diagnostic copy only).
@@ -568,14 +587,14 @@ class AggQuerySpec {
             table.addToFrom(query, false, true);
 
             StarColumnPredicate predicate = getPredicate(i);
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression node = column.toSqlExpression();
+            SqlExpression node = column.toSqlExpression();
             if (node != null) {
                 // Dialect-free: use the agg column node for WHERE / SELECT / GROUP BY. A fake-column
                 // predicate (no constrained column) substitutes this node via the fallback datatype,
                 // skipped when always-true.
-                if (!org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator.isAlwaysTrue(predicate)) {
+                if (!StarPredicateTranslator.isAlwaysTrue(predicate)) {
                     query.addWhere(
-                        org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator
+                        StarPredicateTranslator
                             .toColumnPredicate(predicate, node, column.getDatatype()));
                 }
                 final String alias = query.addSelectNode(node, column.getInternalType());

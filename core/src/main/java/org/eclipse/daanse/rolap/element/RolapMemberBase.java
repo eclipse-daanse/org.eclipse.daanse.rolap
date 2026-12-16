@@ -28,32 +28,25 @@ package org.eclipse.daanse.rolap.element;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.connection.Connection;
-import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.DimensionType;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.MetaData;
 import org.eclipse.daanse.olap.api.element.OlapElement;
 import org.eclipse.daanse.olap.api.element.Property;
 import org.eclipse.daanse.olap.api.execution.ExecutionContext;
 import org.eclipse.daanse.olap.api.formatter.MemberPropertyFormatter;
 import org.eclipse.daanse.olap.api.query.NameSegment;
-import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
 import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.element.CalculableMemberBase;
-import org.eclipse.daanse.olap.element.MemberBase;
-import org.eclipse.daanse.olap.element.OlapMetaDataBase;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.execution.StatementImpl;
-import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapUtil;
@@ -354,7 +347,7 @@ public class RolapMemberBase
 
         if (mapPropertyNameToValue.isEmpty()) {
             // the empty map is shared and immutable; create our own
-            mapPropertyNameToValue = new HashMap<String, Object>();
+            mapPropertyNameToValue = new HashMap<>();
         }
         if (name.equals(StandardProperty.NAME.getName())) {
             if (value == null) {
@@ -654,10 +647,10 @@ public class RolapMemberBase
     @Override
     public Member createPseudoLeafMember(Member child, String name) {
         RolapMember m =
-                new RolapMemberBase(this, (((org.eclipse.daanse.rolap.element.RolapCubeMember)child).getRolapMember().getLevel()), this.getName(), name, MemberType.REGULAR);
+                new RolapMemberBase(this, (((RolapCubeMember)child).getRolapMember().getLevel()), this.getName(), name, MemberType.REGULAR);
         return new RolapPseudoLeafMember(
                 (RolapCubeMember) this, m,
-                ((org.eclipse.daanse.rolap.element.RolapCubeLevel)this.getLevel().getChildLevel()));
+                ((RolapCubeLevel)this.getLevel().getChildLevel()));
     }
 
 }

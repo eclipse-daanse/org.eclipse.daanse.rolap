@@ -20,23 +20,33 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.olap.api.SqlStatement;
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
+import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
+import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Verifies the SQL {@link MemberSqlMapper#aggChildMemberSql} produces for three member-children
@@ -60,13 +70,13 @@ class MemberSqlMapperAggTest {
 
     // ---- fixtures (AggJoinPlannerTest style) ----
 
-    private org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableSource(
+    private TableSource tableSource(
             String physicalName, String alias) {
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn(physicalName);
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.TableSource.class);
+        TableSource ts =
+                mock(TableSource.class);
         when(ts.getTable()).thenReturn(ncs);
         when(ts.getAlias()).thenReturn(alias);
         return ts;
@@ -81,10 +91,10 @@ class MemberSqlMapperAggTest {
 
     private void stubAggTable(AggStar.Table table, String name, AggStar.Table parent,
             AggStar.Table.JoinCondition joinCondition) {
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource relation =
+        TableSource relation =
                 tableSource(name, name);
         when(table.getName()).thenReturn(name);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
         when(table.hasParent()).thenReturn(parent != null);
         when(table.getParent()).thenReturn(parent);
         when(table.hasJoinCondition()).thenReturn(joinCondition != null);
@@ -113,8 +123,8 @@ class MemberSqlMapperAggTest {
         return column;
     }
 
-    private RolapCubeLevel level(org.eclipse.daanse.rolap.element.RolapCubeHierarchy hierarchy, String uniqueName,
-            org.eclipse.daanse.olap.api.sql.SqlExpression key, RolapColumn caption,
+    private RolapCubeLevel level(RolapCubeHierarchy hierarchy, String uniqueName,
+            SqlExpression key, RolapColumn caption,
             List<RolapColumn> ordinals, int bitPos) {
         RolapStar.Column starColumn = mock(RolapStar.Column.class);
         when(starColumn.getBitPosition()).thenReturn(bitPos);
@@ -125,7 +135,7 @@ class MemberSqlMapperAggTest {
         when(level.keyExp()).thenReturn(key);
         when(level.hasCaptionColumn()).thenReturn(caption != null);
         when(level.getCaptionExp()).thenReturn(caption);
-        when(level.captionExp()).thenReturn(java.util.Optional.ofNullable(caption));
+        when(level.captionExp()).thenReturn(Optional.ofNullable(caption));
         when(level.getOrdinalExps()).thenAnswer(inv -> ordinals);
         when(level.ordinalExps()).thenAnswer(inv -> ordinals);
         when(level.getProperties()).thenReturn(new RolapProperty[0]);
@@ -135,39 +145,39 @@ class MemberSqlMapperAggTest {
         return level;
     }
 
-    private org.eclipse.daanse.rolap.element.RolapCubeHierarchy hierarchy(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        org.eclipse.daanse.rolap.element.RolapCubeHierarchy h =
-                mock(org.eclipse.daanse.rolap.element.RolapCubeHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
+    private RolapCubeHierarchy hierarchy(
+            RelationalSource relation) {
+        RolapCubeHierarchy h =
+                mock(RolapCubeHierarchy.class);
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
         return h;
     }
 
-    private org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource left, String leftKey,
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource right, String rightKey) {
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column lk =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class);
+    private JoinSource join(
+            RelationalSource left, String leftKey,
+            RelationalSource right, String rightKey) {
+        Column lk =
+                mock(Column.class);
         when(lk.getName()).thenReturn(leftKey);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column rk =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class);
+        Column rk =
+                mock(Column.class);
         when(rk.getName()).thenReturn(rightKey);
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement le =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement.class);
+        JoinedQueryElement le =
+                mock(JoinedQueryElement.class);
         when(le.getSource()).thenReturn(left);
         when(le.getKey()).thenReturn(lk);
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement re =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement.class);
+        JoinedQueryElement re =
+                mock(JoinedQueryElement.class);
         when(re.getSource()).thenReturn(right);
         when(re.getKey()).thenReturn(rk);
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource.class);
+        JoinSource j =
+                mock(JoinSource.class);
         when(j.getLeft()).thenReturn(le);
         when(j.getRight()).thenReturn(re);
         return j;
     }
 
-    private String render(org.eclipse.daanse.sql.statement.api.model.SelectStatement stmt) {
+    private String render(SelectStatement stmt) {
         return new DialectSqlRenderer(new AnsiDialect()).render(stmt).sql();
     }
 
@@ -182,7 +192,7 @@ class MemberSqlMapperAggTest {
      */
     @Test
     void c1UnconstrainedFactJoinChildrenEmitNoWhere() {
-        org.eclipse.daanse.rolap.element.RolapCubeHierarchy h = hierarchy(tableSource("store", "store"));
+        RolapCubeHierarchy h = hierarchy(tableSource("store", "store"));
         RolapCubeLevel level = level(h, "[Store].[Store].[Store Country]",
                 new RolapColumn("store", "store_country"), null, List.of(), 1);
 
@@ -224,7 +234,7 @@ class MemberSqlMapperAggTest {
         var productCat = tableSource("product_cat", "product_cat");
         var cat = tableSource("cat", "cat");
         var relation = join(productCsv, "prod_cat", join(productCat, "cat", cat, "cat"), "prod_cat");
-        org.eclipse.daanse.rolap.element.RolapCubeHierarchy h = hierarchy(relation);
+        RolapCubeHierarchy h = hierarchy(relation);
 
         AggStar.Table aggFact = aggFactTable("test_lp_xxx_fact");
         // Helper mocks BEFORE the when() chains (Mockito unfinished-stubbing trap, see AggJoinPlannerTest).
@@ -290,14 +300,14 @@ class MemberSqlMapperAggTest {
      */
     @Test
     void c3ComputedKeyProjectsThroughTheRawVariantChannel() {
-        org.eclipse.daanse.rolap.element.RolapCubeHierarchy h = hierarchy(tableSource("promotion", "promotion"));
+        RolapCubeHierarchy h = hierarchy(tableSource("promotion", "promotion"));
 
-        org.eclipse.daanse.olap.api.SqlStatement computedSql =
-                mock(org.eclipse.daanse.olap.api.SqlStatement.class);
+        SqlStatement computedSql =
+                mock(SqlStatement.class);
         when(computedSql.getDialects()).thenAnswer(inv -> List.of("generic"));
         when(computedSql.getSql()).thenReturn("ERROR_TEST_FUNCTION_NAME(\"promotion_name\")");
-        org.eclipse.daanse.olap.api.sql.SqlExpression computedKey =
-                mock(org.eclipse.daanse.olap.api.sql.SqlExpression.class);
+        SqlExpression computedKey =
+                mock(SqlExpression.class);
         when(computedKey.getSqls()).thenAnswer(inv -> List.of(computedSql));
         when(computedKey.getSortingDirection()).thenReturn(SortingDirection.ASC);
 

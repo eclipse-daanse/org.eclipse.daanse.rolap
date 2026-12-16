@@ -43,7 +43,6 @@ import org.eclipse.daanse.rolap.aggmatch.impl.AggregationTableMatchRecord;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationFactCountMatch;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationForeignKeyMatch;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationLevelMap;
-import org.eclipse.daanse.rolap.api.aggmatch.AggregationMatchRegex;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationMatchRule;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationMeasureMap;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationTableMatch;

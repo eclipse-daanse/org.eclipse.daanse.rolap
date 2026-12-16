@@ -18,6 +18,7 @@ import java.util.Optional;
 import org.eclipse.daanse.jdbc.datasource.pools.api.ConnectionPool;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationMatchRulesSupplier;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 
@@ -30,7 +31,7 @@ public interface RolapContext extends RelationalContext<Connection> {
 	 * The description of the catalog when the context serves one without a mapping: written with the builders or
 	 * made by any connector. Empty when the context serves a mapping, which the catalog binding translates itself.
 	 */
-	default Optional<org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier> getCatalogDescriptionSupplier() {
+	default Optional<CatalogDescriptionSupplier> getCatalogDescriptionSupplier() {
 		return Optional.empty();
 	}
 

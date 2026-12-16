@@ -13,6 +13,8 @@
  */
 package org.eclipse.daanse.rolap.common.nativize;
 
+import java.util.function.BiConsumer;
+
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
@@ -78,7 +80,7 @@ public interface NativeSqlContext {
      * FROM misses the referenced table's snowflake subset.
      */
     static NativeSqlContext scratchCollecting(SqlQueryCapabilities capabilities,
-            java.util.function.BiConsumer<Hierarchy, SqlExpression> joinSink) {
+            BiConsumer<Hierarchy, SqlExpression> joinSink) {
         return new NativeSqlContext() {
             @Override
             public SqlQueryCapabilities capabilities() {

@@ -17,7 +17,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.testkit.assertions.Mdx;
 import org.eclipse.daanse.olap.api.connection.Connection;
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;

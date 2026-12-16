@@ -34,7 +34,7 @@ public class EnumConvertor {
     }
 
     private static Map<String, Entry<Datatype, Object>> convertMap(Map<String, Entry<DataTypeJdbc, Object>> map) {
-    	Map<String, Entry<Datatype, Object>> result = new LinkedHashMap<String, Entry<Datatype, Object>>();
+    	Map<String, Entry<Datatype, Object>> result = new LinkedHashMap<>();
     	for (Map.Entry<String, Entry<DataTypeJdbc, Object>> e :  map.entrySet()) {
     		result.put(e.getKey(), toEntry(e.getValue()));
     	}

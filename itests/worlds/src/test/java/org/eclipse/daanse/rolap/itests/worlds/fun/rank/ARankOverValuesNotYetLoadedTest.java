@@ -15,6 +15,8 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.rank;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.olap.api.result.Result;
+
+import java.util.List;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.ElementType;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target;
 import org.eclipse.daanse.olap.metadata.Olap;
@@ -118,7 +120,7 @@ class ARankOverValuesNotYetLoadedTest {
                 """;
         Result result = ask(art, Ask.of(shortQuestion, longQuestion, typedQuestion, mdx));
         assertThat(SmallWorld.names(result, 1)).containsExactly("Munich", "Los Angeles");
-        assertThat(java.util.List.of(SmallWorld.number(result, 0, 0), SmallWorld.number(result, 0, 1)))
+        assertThat(List.of(SmallWorld.number(result, 0, 0), SmallWorld.number(result, 0, 1)))
                 .containsExactly(2.0, 1.0);
     }
 }

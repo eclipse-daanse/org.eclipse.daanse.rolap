@@ -36,14 +36,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import java.net.URL;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 
-import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.olap.access.DelegatingRole;
 import org.eclipse.daanse.olap.access.RoleImpl;
 import org.eclipse.daanse.olap.api.Context;
@@ -58,6 +55,7 @@ import org.eclipse.daanse.olap.api.access.Role;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
+import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
@@ -76,7 +74,6 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSup
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.RollupPolicy;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.daanse.rolap.testkit.junit.api.Roles;
@@ -127,7 +124,7 @@ class AccessControlTest {
     @Test
     void testCatalogReader(Context<?> foodMartContext) {
         final Connection connection = foodMartContext.getConnectionWithDefaultRole();
-        org.eclipse.daanse.olap.api.element.Catalog schema = connection.getCatalog();
+        Catalog schema = connection.getCatalog();
         Cube cube = schema.lookupCube("Sales").orElseThrow();
         final CatalogReader schemaReader =
             cube.getCatalogReader(connection.getRole());
@@ -141,12 +138,12 @@ class AccessControlTest {
     void testGrantDimensionNone(Context<?> foodMartContext) {
         final Connection connection = foodMartContext.getConnectionWithDefaultRole();
         RoleImpl role = ((RoleImpl) connection.getRole()).makeMutableClone();
-        org.eclipse.daanse.olap.api.element.Catalog schema = connection.getCatalog();
+        Catalog schema = connection.getCatalog();
         Cube salesCube = schema.lookupCube("Sales").orElseThrow();
         // todo: add Schema.lookupDimension
         final CatalogReader schemaReader = salesCube.getCatalogReader(role);
-        org.eclipse.daanse.olap.api.element.Dimension genderDimension =
-            (org.eclipse.daanse.olap.api.element.Dimension) schemaReader.lookupCompound(
+        Dimension genderDimension =
+            (Dimension) schemaReader.lookupCompound(
                 salesCube, IdImpl.toList("Gender"), true,
                 DataType.DIMENSION);
         role.grant(genderDimension, AccessDimension.NONE);
@@ -314,12 +311,12 @@ class AccessControlTest {
         String memberName)
     {
         final Role role = connection.getRole(); // restricted
-        org.eclipse.daanse.olap.api.element.Catalog schema = connection.getCatalog();
+        Catalog schema = connection.getCatalog();
         final boolean fail = true;
-        org.eclipse.daanse.olap.api.element.Cube salesCube = schema.lookupCube("Sales").orElseThrow();
+        Cube salesCube = schema.lookupCube("Sales").orElseThrow();
         final CatalogReader schemaReader =
             salesCube.getCatalogReader(null).withLocus();
-        final org.eclipse.daanse.olap.api.element.Member member =
+        final Member member =
             schemaReader.getMemberByUniqueName(
                 Util.parseIdentifier(memberName), true);
         final AccessMember actualAccess = role.getAccess(member);
@@ -332,8 +329,8 @@ class AccessControlTest {
         String cubeName)
     {
         final Role role = connection.getRole();
-        org.eclipse.daanse.olap.api.element.Catalog schema = connection.getCatalog();
-        org.eclipse.daanse.olap.api.element.Cube cube = schema.lookupCube(cubeName).orElseThrow();
+        Catalog schema = connection.getCatalog();
+        Cube cube = schema.lookupCube(cubeName).orElseThrow();
         final AccessCube actualAccess = role.getAccess(cube);
         assertEquals(expectedAccess, actualAccess, cubeName);
     }
@@ -345,13 +342,13 @@ class AccessControlTest {
         String hierarchyName)
     {
         final Role role = connection.getRole();
-        org.eclipse.daanse.olap.api.element.Catalog schema = connection.getCatalog();
+        Catalog schema = connection.getCatalog();
         final boolean fail = true;
-        org.eclipse.daanse.olap.api.element.Cube cube = schema.lookupCube(cubeName).orElseThrow();
+        Cube cube = schema.lookupCube(cubeName).orElseThrow();
         final CatalogReader schemaReader =
             cube.getCatalogReader(null); // unrestricted
-        final org.eclipse.daanse.olap.api.element.Hierarchy hierarchy =
-            (org.eclipse.daanse.olap.api.element.Hierarchy) schemaReader.lookupCompound(
+        final Hierarchy hierarchy =
+            (Hierarchy) schemaReader.lookupCompound(
                 cube, Util.parseIdentifier(hierarchyName), fail,
                 DataType.HIERARCHY);
 
@@ -365,13 +362,13 @@ class AccessControlTest {
         String hierarchyName)
     {
         final Role role = connection.getRole();
-        org.eclipse.daanse.olap.api.element.Catalog schema = connection.getCatalog();
+        Catalog schema = connection.getCatalog();
         final boolean fail = true;
-        org.eclipse.daanse.olap.api.element.Cube cube = schema.lookupCube(cubeName).orElseThrow();
+        Cube cube = schema.lookupCube(cubeName).orElseThrow();
         final CatalogReader schemaReader =
             cube.getCatalogReader(null); // unrestricted
-        final org.eclipse.daanse.olap.api.element.Hierarchy hierarchy =
-            (org.eclipse.daanse.olap.api.element.Hierarchy) schemaReader.lookupCompound(
+        final Hierarchy hierarchy =
+            (Hierarchy) schemaReader.lookupCompound(
                 cube, Util.parseIdentifier(hierarchyName), fail,
                 DataType.HIERARCHY);
 
@@ -847,9 +844,9 @@ class AccessControlTest {
     public void _testSharedObjectsInGrantMappingsBug(Context<?> foodMartContext) {
         boolean mustGet = true;
         Connection connection = foodMartContext.getConnectionWithDefaultRole();
-        org.eclipse.daanse.olap.api.element.Catalog schema = connection.getCatalog();
-        org.eclipse.daanse.olap.api.element.Cube salesCube = schema.lookupCube("Sales").orElseThrow();
-        org.eclipse.daanse.olap.api.element.Cube warehouseCube = schema.lookupCube("Warehouse").orElseThrow();
+        Catalog schema = connection.getCatalog();
+        Cube salesCube = schema.lookupCube("Sales").orElseThrow();
+        Cube warehouseCube = schema.lookupCube("Warehouse").orElseThrow();
         Hierarchy measuresInSales = salesCube.lookupHierarchy(
             new IdImpl.NameSegmentImpl("Measures", Quoting.UNQUOTED), false);
         Hierarchy storeInWarehouse = warehouseCube.lookupHierarchy(
@@ -896,9 +893,9 @@ class AccessControlTest {
     private Connection getRestrictedConnection(Context<?> foodMartContext, boolean restrictCustomers) {
         Connection connection = foodMartContext.getConnectionWithDefaultRole();
         RoleImpl role = new RoleImpl();
-        org.eclipse.daanse.olap.api.element.Catalog schema = connection.getCatalog();
+        Catalog schema = connection.getCatalog();
         final boolean fail = true;
-        org.eclipse.daanse.olap.api.element.Cube salesCube = schema.lookupCube("Sales").orElseThrow();
+        Cube salesCube = schema.lookupCube("Sales").orElseThrow();
         final CatalogReader schemaReader =
             salesCube.getCatalogReader(null).withLocus();
         Hierarchy storeHierarchy = salesCube.lookupHierarchy(
@@ -1794,7 +1791,7 @@ class AccessControlTest {
     void testParentChildUserDefinedRole(Context<?> foodMartContext)
     {
         final Connection connection = foodMartContext.getConnectionWithDefaultRole();
-        final org.eclipse.daanse.olap.api.access.Role savedRole = connection.getRole();
+        final Role savedRole = connection.getRole();
         try {
             // Run queries as top-level employee.
             connection.setRole(
@@ -2423,13 +2420,13 @@ class AccessControlTest {
     public static class PeopleRole extends DelegatingRole {
         private final String repName;
 
-        public PeopleRole(Role role, org.eclipse.daanse.olap.api.element.Catalog schema, String repName) {
+        public PeopleRole(Role role, Catalog schema, String repName) {
             super(((RoleImpl)role).makeMutableClone());
             this.repName = repName;
             defineGrantsForUser(schema);
         }
 
-        private void defineGrantsForUser(org.eclipse.daanse.olap.api.element.Catalog schema) {
+        private void defineGrantsForUser(Catalog schema) {
             RoleImpl role = (RoleImpl)this.role;
             role.grant(schema, AccessCatalog.NONE);
 
@@ -2437,16 +2434,16 @@ class AccessControlTest {
             role.grant(cube, AccessCube.ALL);
 
             // the hierarchy of the shared dimension Employee keeps its name in the usage Employees
-            org.eclipse.daanse.olap.api.element.Hierarchy hierarchy = cube.lookupHierarchy(
+            Hierarchy hierarchy = cube.lookupHierarchy(
                 new IdImpl.NameSegmentImpl("Employee"), false);
 
             // the mapping's one level, by its name, holds every employee, as Mondrian names it; the hierarchy
             // lists a level per depth
             Level topLevel = (Level) schema.getCatalogReaderWithDefaultRole().withLocus().getElementChild(hierarchy,
-                new IdImpl.NameSegmentImpl("Employee Id", org.eclipse.daanse.olap.api.query.Quoting.QUOTED));
+                new IdImpl.NameSegmentImpl("Employee Id", Quoting.QUOTED));
 
             role.grant(hierarchy, AccessHierarchy.CUSTOM, null, null, org.eclipse.daanse.olap.api.access.RollupPolicy.FULL);
-            role.grant(hierarchy.getAllMember(), org.eclipse.daanse.olap.api.access.AccessMember.NONE);
+            role.grant(hierarchy.getAllMember(), AccessMember.NONE);
 
             boolean foundMember = false;
 

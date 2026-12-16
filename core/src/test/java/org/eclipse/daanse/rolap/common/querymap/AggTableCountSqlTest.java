@@ -18,10 +18,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+
+import java.util.List;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.rolap.common.sqlbuild.CountQueries;
-import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
@@ -57,7 +59,7 @@ class AggTableCountSqlTest {
      *  allowsFieldAlias dialect. */
     @Test
     void aggTableCountMatchesCorpusSql() {
-        SelectStatement stmt = CountQueries.aggTableCountSql(org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(
+        SelectStatement stmt = CountQueries.aggTableCountSql(DescribedForTests.of(
                 tableSource("agg_c_10_sales_fact_1997", null)), "agg_c_10_sales_fact_1997");
         assertThat(stmt).isNotNull();
         assertThat(render(stmt)).isEqualTo(
@@ -68,7 +70,7 @@ class AggTableCountSqlTest {
     /** A schema-qualified aggregate fact renders the schema prefix, alias unchanged. */
     @Test
     void aggTableCountWithSchema() {
-        SelectStatement stmt = CountQueries.aggTableCountSql(org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(
+        SelectStatement stmt = CountQueries.aggTableCountSql(DescribedForTests.of(
                 tableSource("agg_c_14_sales_fact_1997", "foodmart")), "agg_c_14_sales_fact_1997");
         assertThat(render(stmt)).isEqualTo(
                 "select count(*) as \"c0\" from \"foodmart\".\"agg_c_14_sales_fact_1997\""
@@ -78,7 +80,7 @@ class AggTableCountSqlTest {
     /** A non-table (view) aggregate fact is outside the trivial builder's scope: null → recorder. */
     @Test
     void viewAggFactDeclines() {
-        var view = new org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect("agg_view", java.util.List.of());
+        var view = new org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect("agg_view", List.of());
         assertThat(CountQueries.aggTableCountSql(view, "agg_view")).isNull();
     }
 }

@@ -19,22 +19,29 @@ import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.result.NotLoaded;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.connection.Connection;
+import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
+import org.eclipse.daanse.olap.api.query.Segment;
 import org.eclipse.daanse.olap.api.query.component.Formula;
+import org.eclipse.daanse.olap.api.query.component.MemberProperty;
 import org.eclipse.daanse.olap.api.query.component.Query;
 import org.eclipse.daanse.olap.api.result.AllocationPolicy;
 import org.eclipse.daanse.olap.api.result.Cell;
@@ -45,6 +52,8 @@ import org.eclipse.daanse.olap.api.type.ScalarType;
 import org.eclipse.daanse.olap.calc.base.nested.AbstractNestedUnknownCalc;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.key.BitKey;
+import org.eclipse.daanse.olap.query.component.FormulaImpl;
+import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -60,17 +69,17 @@ public class ScenarioImpl implements Scenario {
 
     // copy-on-write: setCellValue appends, evaluation iterates concurrently
     private final List<WritebackCell> writebackCells =
-        new java.util.concurrent.CopyOnWriteArrayList<>();
+        new CopyOnWriteArrayList<>();
 
     private String cubeName;
 
     private Member member;
 
     /** The member of this scenario in each scenario hierarchy it was published in: one per cube that takes writes. */
-    private final java.util.Map<Hierarchy, Member> memberByHierarchy = new java.util.HashMap<>();
+    private final Map<Hierarchy, Member> memberByHierarchy = new HashMap<>();
 
-    private static final java.util.concurrent.atomic.AtomicInteger NEXT_ID =
-        new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger NEXT_ID =
+        new AtomicInteger();
 
     /**
      * Pending rows, by the cube they were produced for.
@@ -80,7 +89,7 @@ public class ScenarioImpl implements Scenario {
      * commit would write it into the wrong writeback table.
      */
     private final Map<Cube, List<Map<String, Map.Entry<DataTypeJdbc, Object>>>> pending =
-        java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+        Collections.synchronizedMap(new LinkedHashMap<>());
 
     /**
      * Creates a ScenarioImpl.
@@ -393,7 +402,7 @@ public class ScenarioImpl implements Scenario {
 
     private List<Map<String, Map.Entry<DataTypeJdbc, Object>>> pendingFor(Cube cube) {
         return pending.computeIfAbsent(cube,
-            key -> java.util.Collections.synchronizedList(new ArrayList<>()));
+            key -> Collections.synchronizedList(new ArrayList<>()));
     }
 
     /**
@@ -430,22 +439,22 @@ public class ScenarioImpl implements Scenario {
      *
      * @param catalog the catalog, of either tree
  */
-    public void register(org.eclipse.daanse.olap.api.element.Catalog catalog) {
+    public void register(Catalog catalog) {
         // Add a value to the [Scenario] dimension of every cube that has writeback enabled: a calculated member
         // [Scenario].[{id}] that carries the scenario's compiled Calc, made through the api's
         // createCalculatedMember(Formula), which the cubes of both trees validate and keep the same way
-        for (org.eclipse.daanse.olap.api.element.Cube cube : catalog.getCubes()) {
+        for (Cube cube : catalog.getCubes()) {
             for (Hierarchy hierarchy : cube.getHierarchies()) {
                 if (isScenario(hierarchy)) {
-                    java.util.List<org.eclipse.daanse.olap.api.query.Segment> segments =
-                            new java.util.ArrayList<>(org.eclipse.daanse.olap.common.Util.parseIdentifier(
+                    List<Segment> segments =
+                            new ArrayList<>(Util.parseIdentifier(
                                     hierarchy.getUniqueName()));
-                    segments.add(new org.eclipse.daanse.olap.query.component.IdImpl.NameSegmentImpl(getId()));
-                    org.eclipse.daanse.olap.api.query.component.Formula formula =
-                            new org.eclipse.daanse.olap.query.component.FormulaImpl(
-                                    new org.eclipse.daanse.olap.query.component.IdImpl(segments),
+                    segments.add(new IdImpl.NameSegmentImpl(getId()));
+                    Formula formula =
+                            new FormulaImpl(
+                                    new IdImpl(segments),
                                     RolapCube.createDummyExp(new ScenarioImpl.ScenarioCalc(this)),
-                                    new org.eclipse.daanse.olap.api.query.component.MemberProperty[0]);
+                                    new MemberProperty[0]);
                     member = cube.createCalculatedMember(formula);
                     assert member != null;
                     memberByHierarchy.put(hierarchy, member);

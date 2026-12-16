@@ -14,6 +14,7 @@
 package org.eclipse.daanse.rolap.aggmatcher;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
@@ -43,6 +44,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
+
 /*
 return "<Cube name='Cheques'>\n"
        + "<Table name='cheques'>\n"
@@ -277,22 +279,22 @@ public class BUG_1541077Modifier implements CatalogMappingSupplier {
         // Create columns for cheques table using RolapMappingFactory
         // ColumnNames: prod_id,store_id,amount
         // ColumnTypes: INTEGER,INTEGER,DECIMAL(10,2)
-        Column store_id_cheques = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column store_id_cheques = RelationalFactory.eINSTANCE.createColumn();
         store_id_cheques.setName("store_id");
         store_id_cheques.setType(SQLSimpleTypes.Sql99.integerType());
 
-        Column prod_id_cheques = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column prod_id_cheques = RelationalFactory.eINSTANCE.createColumn();
         prod_id_cheques.setName("prod_id");
         prod_id_cheques.setType(SQLSimpleTypes.Sql99.integerType());
 
-        Column amount_cheques = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column amount_cheques = RelationalFactory.eINSTANCE.createColumn();
         amount_cheques.setName("amount");
         amount_cheques.setType(SQLSimpleTypes.decimalType(18, 4));
         // amount_cheques.setColumnSize(10);
         // amount_cheques.setDecimalDigits(2);
 
         // Create cheques table using RolapMappingFactory
-        Table cheques = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        Table cheques = RelationalFactory.eINSTANCE.createTable();
         cheques.setName("cheques");
         cheques.getFeature().add(store_id_cheques);
         cheques.getFeature().add(prod_id_cheques);
@@ -301,18 +303,18 @@ public class BUG_1541077Modifier implements CatalogMappingSupplier {
         // Create columns for store_x table using RolapMappingFactory
         // ColumnNames: store_id,value
         // ColumnTypes: INTEGER,DECIMAL(10,2)
-        Column store_id_store_x = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column store_id_store_x = RelationalFactory.eINSTANCE.createColumn();
         store_id_store_x.setName("store_id");
         store_id_store_x.setType(SQLSimpleTypes.Sql99.integerType());
 
-        Column value_store_x = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column value_store_x = RelationalFactory.eINSTANCE.createColumn();
         value_store_x.setName("value");
         value_store_x.setType(SQLSimpleTypes.decimalType(18, 4));
         // value_store_x.setColumnSize(10);
         // value_store_x.setDecimalDigits(2);
 
         // Create store_x table using RolapMappingFactory
-        Table store_x = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        Table store_x = RelationalFactory.eINSTANCE.createTable();
         store_x.setName("store_x");
         store_x.getFeature().add(store_id_store_x);
         store_x.getFeature().add(value_store_x);
@@ -320,17 +322,17 @@ public class BUG_1541077Modifier implements CatalogMappingSupplier {
         // Create columns for product_x table using RolapMappingFactory
         // ColumnNames: prod_id,name
         // ColumnTypes: INTEGER,VARCHAR(30)
-        Column prod_id_product_x = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column prod_id_product_x = RelationalFactory.eINSTANCE.createColumn();
         prod_id_product_x.setName("prod_id");
         prod_id_product_x.setType(SQLSimpleTypes.Sql99.integerType());
 
-        Column name_product_x = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column name_product_x = RelationalFactory.eINSTANCE.createColumn();
         name_product_x.setName("name");
         name_product_x.setType(SQLSimpleTypes.varcharType(255));
         // name_product_x.setCharOctetLength(30);
 
         // Create product_x table using RolapMappingFactory
-        Table product_x = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        Table product_x = RelationalFactory.eINSTANCE.createTable();
         product_x.setName("product_x");
         product_x.getFeature().add(prod_id_product_x);
         product_x.getFeature().add(name_product_x);
@@ -339,22 +341,22 @@ public class BUG_1541077Modifier implements CatalogMappingSupplier {
         // TableName: agg_lp_xxx_cheques
         // ColumnNames: store_id,amount_AVG,FACT_COUNT
         // ColumnTypes: INTEGER,DECIMAL(10,2),INTEGER
-        Column storeId = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column storeId = RelationalFactory.eINSTANCE.createColumn();
         storeId.setName("store_id");
         storeId.setType(SQLSimpleTypes.Sql99.integerType());
 
-        Column amountAvg = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column amountAvg = RelationalFactory.eINSTANCE.createColumn();
         amountAvg.setName("amount_AVG");
         amountAvg.setType(SQLSimpleTypes.decimalType(18, 4));
         // amountAvg.setColumnSize(10);
         // amountAvg.setDecimalDigits(2);
 
-        Column factCount = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        Column factCount = RelationalFactory.eINSTANCE.createColumn();
         factCount.setName("FACT_COUNT");
         factCount.setType(SQLSimpleTypes.Sql99.integerType());
 
         // Create agg_lp_xxx_cheques table using RolapMappingFactory
-        Table aggLpXxxCheques = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+        Table aggLpXxxCheques = RelationalFactory.eINSTANCE.createTable();
         aggLpXxxCheques.setName("agg_lp_xxx_cheques");
         aggLpXxxCheques.getFeature().add(storeId);
         aggLpXxxCheques.getFeature().add(amountAvg);

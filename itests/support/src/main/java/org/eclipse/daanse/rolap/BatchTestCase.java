@@ -33,8 +33,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.util.Collection;
-import java.util.List;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.cache.CacheControl;
@@ -49,11 +47,9 @@ import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.query.component.IdImpl;
-import  org.eclipse.daanse.olap.util.Pair;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
-import org.eclipse.daanse.rolap.common.catalog.RolapCatalogReader;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.member.MemberCacheImpl;
 import org.eclipse.daanse.rolap.common.member.CachingMemberReader;
 import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory.Listener;
@@ -61,9 +57,7 @@ import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory.NativeEvent;
 import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory.TupleEvent;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeRegistry;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.testkit.assertions.CellRequestFixture;
 import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlPattern;
@@ -421,7 +415,7 @@ public class BatchTestCase{
             }
         }
         // Flush the cache, to ensure that the query gets executed.
-        org.eclipse.daanse.rolap.common.binding.Star.of(cube).clearWorkingStores();
+        Star.of(cube).clearWorkingStores();
 
         CacheControl cacheControl = connection.getCacheControl(null);
         final CacheControl.CellRegion measuresRegion =
@@ -554,7 +548,7 @@ public class BatchTestCase{
 
     RolapNativeRegistry getRegistry(Connection connection) {
         // the catalog's native registry in either tree (StarCatalogBinding)
-        return org.eclipse.daanse.rolap.common.binding.Star.of(connection.getCatalog()).nativeRegistry();
+        return Star.of(connection.getCatalog()).nativeRegistry();
     }
 
     /**

@@ -27,13 +27,14 @@ package org.eclipse.daanse.rolap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
@@ -41,6 +42,7 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;
+
 /**
  * Unit test for {@link RolapStar}.
  *
@@ -51,7 +53,7 @@ class RolapStarTest {
 
     static class RolapStarForTests extends RolapStar {
         public RolapStarForTests(
-            final org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema,
+            final SqlCatalog schema,
             final Context<?> context,
             final RelationalSource fact)
         {
@@ -60,7 +62,7 @@ class RolapStarTest {
 
         /** Over the described fact, as the binder builds a star of the bound tree (no mapping key). */
         public RolapStarForTests(
-            final org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema,
+            final SqlCatalog schema,
             final Context<?> context,
             final org.eclipse.daanse.olap.metadata.relational.RelationalSource described)
         {
@@ -77,7 +79,7 @@ class RolapStarTest {
 
     /** The star of a cube of either tree, read through the SQL family's binding. */
     RolapStar getRolapStar(Connection con, String starName) {
-        return org.eclipse.daanse.rolap.common.binding.Star.of(
+        return Star.of(
             con.getCatalog().lookupCube(starName).orElseThrow()).star();
     }
 
@@ -98,9 +100,9 @@ class RolapStarTest {
     @Test
     void testCloneRelationWithFilteredTable(Context<?> context) {
       RolapStarForTests rs = getStar(context.getConnectionWithDefaultRole(), "sales");
-      Schema ds = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createSchema();
+      Schema ds = RelationalFactory.eINSTANCE.createSchema();
       ds.setName("Sechema");
-      Table pt = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+      Table pt = RelationalFactory.eINSTANCE.createTable();
       pt.setName("TestTable");
       ds.getOwnedElement().add(pt);
       SqlStatement ss = SourceFactory.eINSTANCE.createSqlStatement();

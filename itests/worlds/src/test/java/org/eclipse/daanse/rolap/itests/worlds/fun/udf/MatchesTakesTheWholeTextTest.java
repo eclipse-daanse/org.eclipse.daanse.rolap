@@ -14,6 +14,8 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.udf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.olap.api.result.Result;
+
+import java.util.List;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.ElementType;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target;
 import org.eclipse.daanse.olap.metadata.Olap;
@@ -110,7 +112,7 @@ class MatchesTakesTheWholeTextTest {
         }
     }
 
-    private static java.util.List<String> kept(Art art, String condition) throws Exception {
+    private static List<String> kept(Art art, String condition) throws Exception {
         return SmallWorld.names(ask(world(), art, "SELECT Filter([Geo].[Geo].[City].Members, " + condition
                 + ") ON 0 FROM [Sales]"), 0);
     }
