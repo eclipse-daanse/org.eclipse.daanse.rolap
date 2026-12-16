@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLDataType;
@@ -93,7 +94,7 @@ public class UntypedKeyColumnInstance implements CatalogTestInstance {
     }
 
     private static Schema schema(Catalog catalog) {
-        return org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages
+        return Packages
                 .available(catalog, Schema.class).get(0);
     }
 

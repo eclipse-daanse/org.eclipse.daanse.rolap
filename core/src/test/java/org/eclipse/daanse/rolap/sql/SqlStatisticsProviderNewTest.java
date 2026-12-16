@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
+import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 import org.eclipse.daanse.rolap.common.SqlRender;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +27,7 @@ import org.junit.jupiter.api.Test;
  */
 class SqlStatisticsProviderNewTest {
 
-    private static String render(org.eclipse.daanse.sql.statement.api.model.SelectStatement s, Dialect d) {
+    private static String render(SelectStatement s, Dialect d) {
         return SqlRender.render(s, d).sql();
     }
 

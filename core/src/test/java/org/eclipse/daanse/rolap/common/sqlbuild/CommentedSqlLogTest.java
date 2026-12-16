@@ -26,6 +26,8 @@ import org.eclipse.daanse.rolap.common.SqlRender;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
+import org.eclipse.daanse.sql.statement.api.render.RenderOptions;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -99,7 +101,7 @@ class CommentedSqlLogTest {
         // The authoritative build path renders the SAME statement instance twice in a row.
         SqlRender.render(statement, ansi);
         SqlRender.render(statement, ansi,
-                org.eclipse.daanse.sql.statement.api.render.RenderOptions.multiLine());
+                RenderOptions.multiLine());
         CommentedSqlLog.flushForTests();
         String log = Files.readString(
                 dir.resolve("commented-sql-" + System.getProperty("daanse.tc.id", "0") + ".sql"),

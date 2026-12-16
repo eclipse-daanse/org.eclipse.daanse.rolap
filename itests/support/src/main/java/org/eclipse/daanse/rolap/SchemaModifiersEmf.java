@@ -17,12 +17,13 @@ package org.eclipse.daanse.rolap;
 import static org.eclipse.daanse.rolap.mapping.model.provider.util.Expressions.mdx;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.CoreFactory;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot;
@@ -102,11 +103,14 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Hid
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelDefinition;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
+import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.emf.common.util.TreeIterator;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+
 public class SchemaModifiersEmf {
 
     public static class NonEmptyTestModifier6 implements CatalogMappingSupplier {
@@ -947,7 +951,7 @@ public class SchemaModifiersEmf {
 
             // Warehouse and Sales2 Virtual Cube
             warehouseAndSales2.setName("Warehouse and Sales2");
-            warehouseAndSales2.setDefaultMeasure( (org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike) copier.get(CatalogSupplier.MEASURE_STORE_SALES));
+            warehouseAndSales2.setDefaultMeasure( (MemberLike) copier.get(CatalogSupplier.MEASURE_STORE_SALES));
             warehouseAndSales2.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_GENDER));
             warehouseAndSales2.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_STORE));
             warehouseAndSales2.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_PRODUCT));
@@ -1385,7 +1389,7 @@ public class SchemaModifiersEmf {
 
             // Configure virtual cube
             warehouseAndSales2.setName("Warehouse and Sales2");
-            warehouseAndSales2.setDefaultMeasure((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike) copier.get(CatalogSupplier.MEASURE_STORE_SALES));
+            warehouseAndSales2.setDefaultMeasure((MemberLike) copier.get(CatalogSupplier.MEASURE_STORE_SALES));
             warehouseAndSales2.getCubeUsages().addAll(List.of(salesCubeUsage, warehouseCubeUsage));
             warehouseAndSales2.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_CUSTOMER));
             warehouseAndSales2.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_EDUCATION_LEVEL));
@@ -1555,7 +1559,7 @@ public class SchemaModifiersEmf {
 
             // Configure virtual cube
             warehouseAndSales3.setName("Warehouse and Sales 3");
-            warehouseAndSales3.setDefaultMeasure((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike) copier.get(CatalogSupplier.MEASURE_WAREHOUSE_STORE_INVOICE));
+            warehouseAndSales3.setDefaultMeasure((MemberLike) copier.get(CatalogSupplier.MEASURE_WAREHOUSE_STORE_INVOICE));
             warehouseAndSales3.getCubeUsages().addAll(List.of(sales3CubeUsage, warehouseCubeUsage));
             warehouseAndSales3.getDimensionConnectors().add(genderConnector);
             warehouseAndSales3.getDimensionConnectors().add(educationLevelConnector);
@@ -1646,7 +1650,7 @@ public class SchemaModifiersEmf {
                     .filter(c -> "HR".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
                 PhysicalCube cube = (PhysicalCube) oCube.get();
-                List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
                 dimensionConnectors.add(employeesClosureConnector);
             }
 
@@ -2633,11 +2637,11 @@ public class SchemaModifiersEmf {
 
         public ParentChildHierarchyTestModifier11(Catalog catalog2) {
             // Create inline table columns
-            Column storeIdColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column storeIdColumn = RelationalFactory.eINSTANCE.createColumn();
             storeIdColumn.setName("store_id");
             storeIdColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-            Column employeeIdColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column employeeIdColumn = RelationalFactory.eINSTANCE.createColumn();
             employeeIdColumn.setName("employee_id");
             employeeIdColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
@@ -3251,7 +3255,7 @@ public class SchemaModifiersEmf {
                 DimensionConnector storeConnector = DimensionFactory.eINSTANCE.createDimensionConnector();
                 storeConnector.setOverrideDimensionName("Store");
                 storeConnector.setDimension(storeDimension);
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 // replaces the usage it found (indexOf above); adding it beside the old one left two usages of one
                 // name (ROLAP read the first, the description refuses the pair)
                 if (o.isPresent()) {
@@ -3332,7 +3336,7 @@ public class SchemaModifiersEmf {
                     .filter(c -> "Sales".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
                 PhysicalCube cube = (PhysicalCube) oCube.get();
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 StandardDimension retailDimension = DimensionFactory.eINSTANCE.createStandardDimension();
                 DimensionConnector retailConnector = DimensionFactory.eINSTANCE.createDimensionConnector();
 
@@ -3442,7 +3446,7 @@ public class SchemaModifiersEmf {
                     .filter(c -> "Sales".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
                 PhysicalCube cube = (PhysicalCube) oCube.get();
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 StandardDimension productRaggedDimension = DimensionFactory.eINSTANCE.createStandardDimension();
                 DimensionConnector productRaggedConnector = DimensionFactory.eINSTANCE.createDimensionConnector();
 
@@ -3541,7 +3545,7 @@ public class SchemaModifiersEmf {
                 productRaggedConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
                 productRaggedConnector.setDimension(productRaggedDimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(productRaggedConnector);
 
             }
@@ -3607,7 +3611,7 @@ public class SchemaModifiersEmf {
                 productRaggedConnector.setOverrideDimensionName("Product Ragged");
                 productRaggedConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
                 productRaggedConnector.setDimension(productRaggedDimension);
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(productRaggedConnector);
             }
         }
@@ -3681,7 +3685,7 @@ public class SchemaModifiersEmf {
                 store2Connector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_STORE_ID_SALESFACT));
                 store2Connector.setDimension(store2Dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(store2Connector);
 
             }
@@ -3905,8 +3909,8 @@ public class SchemaModifiersEmf {
                     .filter(c -> "Sales".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
                 PhysicalCube cube = (PhysicalCube) oCube.get();
-                Column CUSTOMER_ID_COLUMN_IN_CUSTOMER = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-                Column GENDER_COLUMN_IN_CUSTOMER = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column CUSTOMER_ID_COLUMN_IN_CUSTOMER = RelationalFactory.eINSTANCE.createColumn();
+                Column GENDER_COLUMN_IN_CUSTOMER = RelationalFactory.eINSTANCE.createColumn();
                 SqlSelectSource sqlSelectQuery = SourceFactory.eINSTANCE.createSqlSelectSource();
                 StandardDimension gender2Dimension = DimensionFactory.eINSTANCE.createStandardDimension();
                 DimensionConnector gender2Connector = DimensionFactory.eINSTANCE.createDimensionConnector();
@@ -3964,7 +3968,7 @@ public class SchemaModifiersEmf {
                 gender2Connector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT));
                 gender2Connector.setDimension(gender2Dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(gender2Connector);
             }
 
@@ -4056,7 +4060,7 @@ public class SchemaModifiersEmf {
                 prodAmbiguousConnector.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
                 prodAmbiguousConnector.setDimension(prodAmbiguousDimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(prodAmbiguousConnector);
             }
         }
@@ -4146,25 +4150,25 @@ public class SchemaModifiersEmf {
                 // Column.owner): that would STEAL them from the shared
                 // FoodMart product/product_class tables and corrupt the
                 // supplier's model for every later test.
-                Column colProductId = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column colProductId = RelationalFactory.eINSTANCE.createColumn();
                 colProductId.setName("product_id");
                 colProductId.setType(SQLSimpleTypes.Sql99.integerType());
-                Column colProductFamily = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column colProductFamily = RelationalFactory.eINSTANCE.createColumn();
                 colProductFamily.setName("product_family");
                 colProductFamily.setType(SQLSimpleTypes.varcharType(255));
-                Column colProductDepartment = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column colProductDepartment = RelationalFactory.eINSTANCE.createColumn();
                 colProductDepartment.setName("product_department");
                 colProductDepartment.setType(SQLSimpleTypes.varcharType(255));
-                Column colProductCategory = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column colProductCategory = RelationalFactory.eINSTANCE.createColumn();
                 colProductCategory.setName("product_category");
                 colProductCategory.setType(SQLSimpleTypes.varcharType(255));
-                Column colProductSubcategory = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column colProductSubcategory = RelationalFactory.eINSTANCE.createColumn();
                 colProductSubcategory.setName("product_subcategory");
                 colProductSubcategory.setType(SQLSimpleTypes.varcharType(255));
-                Column colBrandName = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column colBrandName = RelationalFactory.eINSTANCE.createColumn();
                 colBrandName.setName("brand_name");
                 colBrandName.setType(SQLSimpleTypes.varcharType(255));
-                Column colProductName = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column colProductName = RelationalFactory.eINSTANCE.createColumn();
                 colProductName.setName("product_name");
                 colProductName.setType(SQLSimpleTypes.varcharType(255));
 
@@ -4279,7 +4283,7 @@ public class SchemaModifiersEmf {
                 productViewConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
                 productViewConnector.setDimension(productViewDimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(productViewConnector);
 
             }
@@ -4319,7 +4323,7 @@ public class SchemaModifiersEmf {
                 otherStoreConnector
                         .setDimension((Dimension) copier.get(CatalogSupplier.DIMENSION_STORE_TYPE_WITH_SOURCE_STORE));
                 otherStoreConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT));
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(otherStoreConnector);
             }
 
@@ -4380,7 +4384,7 @@ public class SchemaModifiersEmf {
                 gender3Connector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT));
                 gender3Connector.setDimension(gender3Dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(gender3Connector);
             }
         }
@@ -4450,7 +4454,7 @@ public class SchemaModifiersEmf {
                 position2608Connector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_EMPLOYEE_ID_SALARY));
                 position2608Connector.setDimension(position2608Dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(position2608Connector);
 
             }
@@ -4481,7 +4485,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 MeasureGroup mg = CubeFactory.eINSTANCE.createMeasureGroup();
-                mg.setPhysicalCube((PhysicalCube) cube);
+                mg.setPhysicalCube(cube);
 
                 SumMeasure zeroMeasure = MeasureFactory.eINSTANCE.createSumMeasure();
                 zeroMeasure.setName("zero");
@@ -4619,7 +4623,7 @@ public class SchemaModifiersEmf {
                 gender4Connector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT));
                 gender4Connector.setDimension(gender4Dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(gender4Connector);
             }
         }
@@ -4685,7 +4689,7 @@ public class SchemaModifiersEmf {
                 customer2Connector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT));
                 customer2Connector.setDimension(customer2Dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(customer2Connector);
 
             }
@@ -4715,7 +4719,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 MeasureGroup mg = CubeFactory.eINSTANCE.createMeasureGroup();
-                mg.setPhysicalCube((PhysicalCube) cube);
+                mg.setPhysicalCube(cube);
 
                 SumMeasure zeroMeasure = MeasureFactory.eINSTANCE.createSumMeasure();
                 zeroMeasure.setName("zero");
@@ -7236,7 +7240,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 // Find and remove existing Promotions dimension connector if present
-                java.util.Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
+                Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
                         .filter(d -> "Promotions".equals(d.getOverrideDimensionName())).findFirst();
                 int i = 0;
                 if (o.isPresent()) {
@@ -7283,7 +7287,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 // replaces the Promotions usage, as the comment above and the Mondrian original say; adding it beside
                 // the old one left two usages of one name (ROLAP read the first, the description refuses the pair)
                 if (o.isPresent()) {
@@ -7324,7 +7328,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 // Find and remove existing Promotions dimension connector if present
-                java.util.Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
+                Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
                         .filter(d -> "Promotions".equals(d.getOverrideDimensionName())).findFirst();
                 int i = 0;
                 if (o.isPresent()) {
@@ -7335,7 +7339,7 @@ public class SchemaModifiersEmf {
                 TableSource promotionTable = SourceFactory.eINSTANCE.createTableSource();
                 promotionTable.setTable(CatalogSupplier.TABLE_PROMOTION);
 
-                Column promotionIdInSalesFact = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column promotionIdInSalesFact = RelationalFactory.eINSTANCE.createColumn();
                 promotionIdInSalesFact.setName("promotion_id");
 
                 // Create SQL expression for ordinal
@@ -7377,7 +7381,7 @@ public class SchemaModifiersEmf {
                 connector.setOverrideDimensionName("Promotions");
                 connector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 connector.setDimension(dimension);
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 // replaces the usage it found (indexOf above); adding it beside the old one left two usages of one
                 // name (ROLAP read the first, the description refuses the pair)
                 if (o.isPresent()) {
@@ -7418,7 +7422,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 // Find and remove existing Promotions dimension connector if present
-                java.util.Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
+                Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
                         .filter(d -> "Promotions".equals(d.getOverrideDimensionName())).findFirst();
                 int i = 0;
                 if (o.isPresent()) {
@@ -7455,7 +7459,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 // replaces the usage it found (indexOf above); adding it beside the old one left two usages of one
                 // name (ROLAP read the first, the description refuses the pair)
                 if (o.isPresent()) {
@@ -7496,7 +7500,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 // Find and remove existing Promotions dimension connector if present
-                java.util.Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
+                Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
                         .filter(d -> "Promotions".equals(d.getOverrideDimensionName())).findFirst();
                 int i = 0;
                 if (o.isPresent()) {
@@ -7544,7 +7548,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 // replaces the usage it found (indexOf above); adding it beside the old one left two usages of one
                 // name (ROLAP read the first, the description refuses the pair)
                 if (o.isPresent()) {
@@ -7585,7 +7589,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 // the existing Promotions usage
-                java.util.Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
+                Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
                         .filter(d -> "Promotions".equals(d.getOverrideDimensionName())).findFirst();
 
                 // Create SQL expression for name
@@ -7602,7 +7606,7 @@ public class SchemaModifiersEmf {
                 // substituted cube of Mondrian's original has it; a second Promotions usage beside the first left
                 // the virtual cube Warehouse and Sales pointing at a dimension no cube used
                 if (o.isPresent()) {
-                    for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy h
+                    for (Hierarchy h
                             : o.get().getDimension().getHierarchies()) {
                         if (!(h instanceof ExplicitHierarchy explicit)) {
                             continue;
@@ -7658,7 +7662,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 // Find and remove existing Employees dimension connector if present
-                java.util.Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
+                Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
                         .filter(d -> "Employees".equals(d.getOverrideDimensionName())).findFirst();
                 int i = 0;
                 if (o.isPresent()) {
@@ -7745,7 +7749,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_EMPLOYEE_ID_SALARY);
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(i, connector);
 
             }
@@ -7781,7 +7785,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 // Find and remove existing Promotions dimension connector if present
-                java.util.Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
+                Optional<? extends DimensionConnector> o = cube.getDimensionConnectors().stream()
                         .filter(d -> "Promotions".equals(d.getOverrideDimensionName())).findFirst();
                 int i = 0;
                 if (o.isPresent()) {
@@ -7833,7 +7837,7 @@ public class SchemaModifiersEmf {
                 connector.setOverrideDimensionName("Promotions");
                 connector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 connector.setDimension(dimension);
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(i, connector);
 
             }
@@ -8286,7 +8290,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(connector);
             }
 
@@ -8359,7 +8363,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT));
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.remove(copier.get(CatalogSupplier.CONNECTOR_PROMOTIONS));
                 connectors.add(connector);
 
@@ -8433,7 +8437,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(connector);
 
             }
@@ -8506,7 +8510,7 @@ public class SchemaModifiersEmf {
                 connector2.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
                 connector2.setDimension(dimension2);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(connector2);
 
                 // Store3 dimension
@@ -8608,7 +8612,7 @@ public class SchemaModifiersEmf {
                 connector.setOverrideDimensionName("Store2");
                 connector.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
                 connector.setDimension(dimension);
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(i, connector);
 
             }
@@ -8665,7 +8669,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT);
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(connector);
 
             }
@@ -9082,7 +9086,7 @@ public class SchemaModifiersEmf {
 
             // Add database schemas
             for (Schema dbSchema : Packages.available(catalog2, Schema.class)) {
-                catalog.getImportedElement().add((Schema) dbSchema);
+                catalog.getImportedElement().add(dbSchema);
             }
 
         }
@@ -9111,7 +9115,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 MeasureGroup mg = CubeFactory.eINSTANCE.createMeasureGroup();
-                mg.setPhysicalCube((PhysicalCube) cube);
+                mg.setPhysicalCube(cube);
 
                 AvgMeasure avgMeasure = MeasureFactory.eINSTANCE.createAvgMeasure();
                 avgMeasure.setName("Avg Sales");
@@ -9150,7 +9154,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 MeasureGroup mg = CubeFactory.eINSTANCE.createMeasureGroup();
-                mg.setPhysicalCube((PhysicalCube) cube);
+                mg.setPhysicalCube(cube);
 
                 SumMeasure sumMeasure = MeasureFactory.eINSTANCE.createSumMeasure();
                 sumMeasure.setName("Unit Sales Foo Bar");
@@ -9188,7 +9192,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
                 MeasureGroup mg = CubeFactory.eINSTANCE.createMeasureGroup();
-                mg.setPhysicalCube((PhysicalCube) cube);
+                mg.setPhysicalCube(cube);
 
                 AvgMeasure avgMeasure = MeasureFactory.eINSTANCE.createAvgMeasure();
                 avgMeasure.setName("Avg Unit Sales");
@@ -9241,7 +9245,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 VirtualCubeImpl cube = (VirtualCubeImpl) oCube.get();
                 cube.getReferencedMeasures().add((BaseMeasure) copier.get(CatalogSupplier.MEASURE_CUSTOMER_COUNT));
-                cube.setDefaultMeasure((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike) copier
+                cube.setDefaultMeasure((MemberLike) copier
                         .get(CatalogSupplier.MEASURE_WAREHOUSE_SALES));
                 CalculatedMember calculatedMember = LevelFactory.eINSTANCE.createCalculatedMember();
                 calculatedMember.setName("Unit Sales by Customer");
@@ -9316,14 +9320,14 @@ public class SchemaModifiersEmf {
                     .filter(c -> "Sales".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
-                Column nuStoreId = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column nuStoreId = RelationalFactory.eINSTANCE.createColumn();
                 nuStoreId.setName("NuStore_id");
                 nuStoreId.setType(SQLSimpleTypes.Sql99.integerType());
                 // Add the extra column to the COPIED store table, never to the
                 // shared CatalogSupplier.TABLE_STORE (Classifier.feature is a
                 // containment list; mutating the shared table leaks into every
                 // later test).
-                ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) copier
+                ((Table) copier
                         .get(CatalogSupplier.TABLE_STORE)).getFeature().add(nuStoreId);
 
                 StandardDimension dimension = DimensionFactory.eINSTANCE.createStandardDimension();
@@ -9481,14 +9485,14 @@ public class SchemaModifiersEmf {
                     .filter(c -> "Sales".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
-                Column nuStoreId = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column nuStoreId = RelationalFactory.eINSTANCE.createColumn();
                 nuStoreId.setName("NuStore_id");
                 nuStoreId.setType(SQLSimpleTypes.Sql99.integerType());
                 // Add the extra column to the COPIED store table, never to the
                 // shared CatalogSupplier.TABLE_STORE (Classifier.feature is a
                 // containment list; mutating the shared table leaks into every
                 // later test).
-                ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) copier
+                ((Table) copier
                         .get(CatalogSupplier.TABLE_STORE)).getFeature().add(nuStoreId);
 
                 StandardDimension dimension = DimensionFactory.eINSTANCE.createStandardDimension();
@@ -9769,11 +9773,11 @@ public class SchemaModifiersEmf {
 
         public Ssas2005CompatibilityTestModifier2(Catalog catalogMapping) {
 
-            id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            id = RelationalFactory.eINSTANCE.createColumn();
             id.setName("id");
             id.setType(SQLSimpleTypes.Sql99.doublePrecisionType());
 
-            desc = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            desc = RelationalFactory.eINSTANCE.createColumn();
             desc.setName("desc");
             desc.setType(SQLSimpleTypes.varcharType(255));
 
@@ -9884,7 +9888,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT);
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(connector);
 
             }
@@ -9929,11 +9933,11 @@ public class SchemaModifiersEmf {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalogMapping);
             this.catalog = (CatalogImpl) copier.get(catalogMapping);
 
-            Column promoId = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column promoId = RelationalFactory.eINSTANCE.createColumn();
             promoId.setName("promo_id");
             promoId.setType(SQLSimpleTypes.numericType(18, 4));
 
-            Column promoName = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column promoName = RelationalFactory.eINSTANCE.createColumn();
             promoName.setName("promo_name");
             promoName.setType(SQLSimpleTypes.varcharType(255));
 
@@ -10054,7 +10058,7 @@ public class SchemaModifiersEmf {
                     .filter(c -> "Sales".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 for (int i = 0; i < 1000; i++) {
                     StandardDimension dimension = DimensionFactory.eINSTANCE.createStandardDimension();
                     dimension.setName(new StringBuilder("Gender").append(i).toString());
@@ -10274,7 +10278,7 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
                 connector.setDimension((Dimension) copier
                         .get(CatalogSupplier.DIMENSION_TIME));
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(connector);
 
             }
@@ -10311,7 +10315,7 @@ public class SchemaModifiersEmf {
             if (oCube.isPresent()) {
                 PhysicalCubeImpl cube = (PhysicalCubeImpl) oCube.get();
 
-                Column foo = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column foo = RelationalFactory.eINSTANCE.createColumn();
                 foo.setName("foo");
                 foo.setType(SQLSimpleTypes.numericType(18, 4));
 
@@ -10344,11 +10348,11 @@ public class SchemaModifiersEmf {
                 connector.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
                 connector.setDimension(dimension);
 
-                List<DimensionConnector> connectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> connectors = cube.getDimensionConnectors();
                 connectors.add(connector);
 
                 MeasureGroup mg = CubeFactory.eINSTANCE.createMeasureGroup();
-                mg.setPhysicalCube((PhysicalCube) cube);
+                mg.setPhysicalCube(cube);
 
                 CountMeasure countMeasure = MeasureFactory.eINSTANCE.createCountMeasure();
                 countMeasure.setName("Atomic Cell Count");
@@ -12179,8 +12183,8 @@ public class SchemaModifiersEmf {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog2);
             Catalog catalog2Copy = (Catalog) copier.get(catalog2);
 
-            Column foo = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-            Column bar = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column foo = RelationalFactory.eINSTANCE.createColumn();
+            Column bar = RelationalFactory.eINSTANCE.createColumn();
 
             TableSource t;
             StandardDimension storeDimension;
@@ -12874,7 +12878,7 @@ public class SchemaModifiersEmf {
         private Catalog catalog;
 
         public CurrentDateMemberUdfTestModifier1(Catalog catalog) {
-            this.catalog = (Catalog) catalog;
+            this.catalog = catalog;
         }
 
         /*
@@ -13175,8 +13179,8 @@ public class SchemaModifiersEmf {
          */
         private Catalog catalog;
 
-        private static final Column promoId = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-        private static final Column promoName = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+        private static final Column promoId = RelationalFactory.eINSTANCE.createColumn();
+        private static final Column promoName = RelationalFactory.eINSTANCE.createColumn();
         private static final InlineTable inlineTablePromotion = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createInlineTable();
         static { inlineTablePromotion.setExtent(RelationalFactory.eINSTANCE.createRowSet()); }
         private static final Row row1 = RelationalFactory.eINSTANCE.createRow();
@@ -13276,7 +13280,7 @@ public class SchemaModifiersEmf {
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(salesInlineCube);
         }
 
@@ -13410,7 +13414,7 @@ public class SchemaModifiersEmf {
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(storeNullsCube);
 
         }
@@ -13475,7 +13479,7 @@ public class SchemaModifiersEmf {
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(role1);
 
         }
@@ -13644,7 +13648,7 @@ public class SchemaModifiersEmf {
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(role1);
             catalog.getImportedElement().add(role2);
         }
@@ -13720,7 +13724,7 @@ public class SchemaModifiersEmf {
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(roleUSAmanager);
             catalog.getImportedElement().add(roleParentUSAmanager);
             catalog.getImportedElement().add(roleGrandparentUSAmanager);
@@ -13789,7 +13793,7 @@ public class SchemaModifiersEmf {
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(role1);
             catalog.getImportedElement().add(role2);
         }
@@ -13860,7 +13864,7 @@ public class SchemaModifiersEmf {
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(role1);
             catalog.getImportedElement().add(role2);
         }
@@ -13916,7 +13920,7 @@ public class SchemaModifiersEmf {
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(role1);
         }
 
@@ -14232,13 +14236,13 @@ public class SchemaModifiersEmf {
 
             hierarchyGrantGender.setHierarchy(CatalogSupplier.HIERARCHY_GENDER);
 
-            cubeGrantWarehouseAndSales.setCube((Cube) Packages.available(catalog2, Cube.class).stream()
+            cubeGrantWarehouseAndSales.setCube(Packages.available(catalog2, Cube.class).stream()
                     .filter(c -> "Warehouse and Sales".equals(c.getName())).findFirst().orElse(null));
 
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(vcRole);
 
         }
@@ -14300,7 +14304,7 @@ public class SchemaModifiersEmf {
             catalog = CatalogFactory.eINSTANCE.createCatalog();
             catalog.setName(catalog2.getName());
             catalog.getImportedElement().addAll(Packages.available(catalog2, Schema.class));
-            catalog.getImportedElement().addAll((Collection<? extends Cube>) Packages.available(catalog2, Cube.class));
+            catalog.getImportedElement().addAll(Packages.available(catalog2, Cube.class));
             catalog.getImportedElement().add(role2);
         }
 
@@ -15689,8 +15693,8 @@ public class SchemaModifiersEmf {
             result.addAll(Packages.available(catalog, AccessRole.class).stream()
                     .filter(r -> !"California manager".equals(r.getName())).toList());
             result.add(role);
-            this.catalog.getOwnedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole.class::isInstance);
-        this.catalog.getImportedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole.class::isInstance);
+            this.catalog.getOwnedElement().removeIf(AccessRole.class::isInstance);
+        this.catalog.getImportedElement().removeIf(AccessRole.class::isInstance);
             this.catalog.getImportedElement().addAll(result);
 
         }
@@ -18820,7 +18824,7 @@ public class SchemaModifiersEmf {
         public SteelWheelsSchemaTestModifier2(Catalog catalog) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog);
             this.catalog = (CatalogImpl) copier.get(catalog);
-            Packages.available(this.catalog, Cube.class).forEach(c -> {if (c instanceof PhysicalCube pc) {pc.getDimensionConnectors().forEach(dc -> dc.getDimension().getHierarchies().forEach(h -> ((Hierarchy)h).setHasAll(false)));}});
+            Packages.available(this.catalog, Cube.class).forEach(c -> {if (c instanceof PhysicalCube pc) {pc.getDimensionConnectors().forEach(dc -> dc.getDimension().getHierarchies().forEach(h -> h.setHasAll(false)));}});
         }
 
         @Override
@@ -18838,7 +18842,7 @@ public class SchemaModifiersEmf {
             this.catalog = (CatalogImpl) copier.get(catalog);
             Packages.available(this.catalog, Cube.class).forEach(c -> {if (c instanceof PhysicalCube pc) {pc.getDimensionConnectors().forEach(dc -> dc.getDimension().getHierarchies().forEach(h -> {
                 if ("All Markets".equals(h.getAllMemberName()) || "All Status Types".equals(h.getAllMemberName())) {
-                    ((Hierarchy)h).setHasAll(false);
+                    h.setHasAll(false);
                 }
            }));}});
         }
@@ -19368,15 +19372,15 @@ public class SchemaModifiersEmf {
 
         public SteelWheelsSchemaTestModifier5(Catalog catalog2) {
             // Create physical columns for orders table
-            Column ordernumber = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column ordernumber = RelationalFactory.eINSTANCE.createColumn();
             ordernumber.setName("ORDERNUMBER");
             ordernumber.setType(SQLSimpleTypes.Sql99.integerType());
 
-            Column orderdate = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column orderdate = RelationalFactory.eINSTANCE.createColumn();
             orderdate.setName("ORDERDATE");
             orderdate.setType(SQLSimpleTypes.Sql99.timestampType());
 
-            Table orders = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            Table orders = RelationalFactory.eINSTANCE.createTable();
             orders.setName("orders");
             orders.getFeature().add(ordernumber);
             orders.getFeature().add(orderdate);
@@ -19815,7 +19819,7 @@ public class SchemaModifiersEmf {
             // SteelWheelsSchemaTestModifier1 for why.
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog2);
             Catalog catalog2Copy = (Catalog) copier.get(catalog2);
-            catalog.getImportedElement().addAll( (Collection<? extends Schema>) Packages.available(catalog2Copy, Schema.class));
+            catalog.getImportedElement().addAll( Packages.available(catalog2Copy, Schema.class));
             catalog.getImportedElement().add(cube);
 
         }
@@ -20751,16 +20755,16 @@ public class SchemaModifiersEmf {
      * Attaches a 'documentation' Description to the element, adopting its
      * root into the catalog if needed.
      */
-    private static void describe(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog,
-            org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement element, String text) {
+    private static void describe(Catalog catalog,
+            ModelElement element, String text) {
         try {
-            org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions.describe(element,
-                    org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_DOCUMENTATION, null, text);
+            Descriptions.describe(element,
+                    CwmHelper.TYPE_DOCUMENTATION, null, text);
         } catch (IllegalStateException detached) {
-            catalog.getOwnedElement().add((org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement)
-                    org.eclipse.emf.ecore.util.EcoreUtil.getRootContainer(element));
-            org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions.describe(element,
-                    org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_DOCUMENTATION, null, text);
+            catalog.getOwnedElement().add((ModelElement)
+                    EcoreUtil.getRootContainer(element));
+            Descriptions.describe(element,
+                    CwmHelper.TYPE_DOCUMENTATION, null, text);
         }
     }
 

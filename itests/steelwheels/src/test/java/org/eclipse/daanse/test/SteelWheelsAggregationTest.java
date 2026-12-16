@@ -32,6 +32,8 @@ import java.net.URL;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.olap.api.Context;
@@ -74,7 +76,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelDefinition;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
+import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.emf.ecore.util.EcoreUtil;
@@ -82,6 +84,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+
 /**
  * @author Andrey Khayrutdinov
  */
@@ -222,7 +225,7 @@ class SteelWheelsAggregationTest {
         // Copy, don't steal: CatalogSupplier.DATABASE_SCHEMA_STEELWHEELS is contained by the
         // shared static CatalogSupplier singleton catalog; adding it directly here would move
         // it out from under every other user of that singleton for the life of the JVM.
-        catalog.getImportedElement().add((Schema) EcoreUtil.copy(CatalogSupplier.DATABASE_SCHEMA_STEELWHEELS));
+        catalog.getImportedElement().add(EcoreUtil.copy(CatalogSupplier.DATABASE_SCHEMA_STEELWHEELS));
     	return catalog;
     }
 
@@ -465,15 +468,15 @@ class SteelWheelsAggregationTest {
      * root into the catalog if needed.
      */
     private static void describe(Catalog catalog,
-            org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement element, String text) {
+            ModelElement element, String text) {
         try {
-            org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions.describe(element,
-                    org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_DOCUMENTATION, null, text);
+            Descriptions.describe(element,
+                    CwmHelper.TYPE_DOCUMENTATION, null, text);
         } catch (IllegalStateException detached) {
-            catalog.getOwnedElement().add((org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement)
+            catalog.getOwnedElement().add((ModelElement)
                     EcoreUtil.getRootContainer(element));
-            org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions.describe(element,
-                    org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_DOCUMENTATION, null, text);
+            Descriptions.describe(element,
+                    CwmHelper.TYPE_DOCUMENTATION, null, text);
         }
     }
 }

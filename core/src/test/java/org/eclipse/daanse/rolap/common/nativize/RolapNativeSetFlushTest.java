@@ -17,7 +17,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
+import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
+import org.eclipse.daanse.olap.api.function.FunctionDefinition;
+import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.calc.base.type.tuplebase.TupleCollections;
+import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeSet.TupleCacheKey;
 import org.junit.jupiter.api.Test;
 
@@ -41,10 +45,10 @@ class RolapNativeSetFlushTest {
         }
 
         @Override
-        protected org.eclipse.daanse.olap.api.evaluator.NativeEvaluator createEvaluator(
-                org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator evaluator,
-                org.eclipse.daanse.olap.api.function.FunctionDefinition fun,
-                org.eclipse.daanse.olap.api.query.component.Expression[] args,
+        protected NativeEvaluator createEvaluator(
+                RolapEvaluator evaluator,
+                FunctionDefinition fun,
+                Expression[] args,
                 boolean enableNativeFilter) {
             return null;
         }

@@ -16,13 +16,15 @@ package org.eclipse.daanse.rolap.testkit.core;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.Command;
-import org.eclipse.daanse.olap.api.Context;
+import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.query.component.QueryComponent;
@@ -57,7 +59,7 @@ class WritebackStatementFlowTest {
         DatabaseLayer.apply(db.dataSource(), db.dialect(), database.schema());
 
         TestContext context = new TestContext(db.dataSource(), db.dialect(), new CatalogSupplier());
-        connection = ((Context<?>) context).getConnectionWithDefaultRole();
+        connection = context.getConnectionWithDefaultRole();
         cube = connection.getCatalog().lookupCube("C").orElseThrow();
     }
 
@@ -137,19 +139,19 @@ class WritebackStatementFlowTest {
     @Test
     void sessionLiteralRowsRaiseTheNativeCacheVetoForTheBracket() {
         var rolapCube = Star.of(cube);
-        var row = new java.util.LinkedHashMap<String,
-                java.util.Map.Entry<org.eclipse.daanse.olap.api.DataTypeJdbc, Object>>();
+        var row = new LinkedHashMap<String,
+                Map.Entry<DataTypeJdbc, Object>>();
         for (var writebackColumn : rolapCube.writebackTable().orElseThrow().getColumns()) {
             var column = writebackColumn.getColumn();
             Object value = switch (column.getType()) {
                 case VARCHAR -> "x";
                 default -> 1;
             };
-            row.put(column.getName(), java.util.Map.entry(column.getType(), value));
+            row.put(column.getName(), Map.entry(column.getType(), value));
         }
         boolean[] activeDuring = new boolean[1];
 
-        cube.withPendingRows(java.util.List.of(row), () -> {
+        cube.withPendingRows(List.of(row), () -> {
             activeDuring[0] = rolapCube.sessionRowsActive();
             return null;
         });
@@ -157,7 +159,7 @@ class WritebackStatementFlowTest {
         assertThat(activeDuring[0]).as("veto flag inside the bracket").isTrue();
         assertThat(rolapCube.sessionRowsActive()).as("dropped at bracket exit").isFalse();
 
-        cube.withPendingRows(java.util.List.of(), () -> {
+        cube.withPendingRows(List.of(), () -> {
             activeDuring[0] = rolapCube.sessionRowsActive();
             return null;
         });

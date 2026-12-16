@@ -36,18 +36,12 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.eclipse.daanse.rolap.testkit.assertions.FlushSchemaCacheModifier.flushSchemaCache;
 
-import java.net.URL;
-import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
-import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
@@ -70,7 +64,6 @@ import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
-import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.testkit.assertions.CellRequestFixture;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
@@ -78,6 +71,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 
@@ -124,7 +118,7 @@ class TestAggregationManager extends BatchTestCase {
 
     private void prepareContext(Context<?> context) {
         final Statement statement =
-            ((Connection) context.getConnectionWithDefaultRole())
+            context.getConnectionWithDefaultRole()
                 .getInternalStatement();
         execution = new ExecutionImpl(statement, Optional.empty());
         aggMgr =
@@ -3287,7 +3281,7 @@ class TestAggregationManager extends BatchTestCase {
     @RolapConfig(key = ConfigConstants.USE_AGGREGATES, value = "true", type = Boolean.class)
     @RolapContextTest(catalog = { CatalogSupplier.class, SchemaModifiersEmf.TestAggregationManagerModifier7.class },
         database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
-    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+    @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
         disabledReason = "reads the ROLAP catalog's aggregate stars (a cast to RolapCatalog), which the bound tree has not")
     void testAggStarWithIgnoredColumnsRequiresRollup(Context<?> context) {
         prepareContext(context);
@@ -3468,7 +3462,7 @@ class TestAggregationManager extends BatchTestCase {
     @RolapConfig(key = ConfigConstants.GENERATE_FORMATTED_SQL, value = "true", type = Boolean.class)
     @RolapContextTest(catalog = { CatalogSupplier.class, SchemaModifiersEmf.TestAggregationManagerModifier4.class },
         database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
-    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+    @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
         disabledReason = "reads the ROLAP catalog's aggregate stars (a cast to RolapCatalog), which the bound tree has not")
     void testAggStarWithIgnoredColumnsAndCountDistinct(Context<?> context) {
         prepareContext(context);

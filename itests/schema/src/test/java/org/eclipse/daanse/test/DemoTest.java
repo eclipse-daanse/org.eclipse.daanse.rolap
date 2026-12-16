@@ -17,7 +17,6 @@ import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatQu
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.expressivenames.ExpressiveNamesTestInstance;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;
 

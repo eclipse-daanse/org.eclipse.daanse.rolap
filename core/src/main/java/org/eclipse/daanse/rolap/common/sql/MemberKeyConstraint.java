@@ -25,15 +25,22 @@ package org.eclipse.daanse.rolap.common.sql;
 
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Cube;
+
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
+import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.util.Pair;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
+import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 
 /**
  * Restricts the SQL result set to members where particular columns have
@@ -95,27 +102,27 @@ public class MemberKeyConstraint
      */
     @Override
     public ContributionResult toContribution(Cube baseCube, AggStar aggStar) {
-        java.util.List<org.eclipse.daanse.sql.statement.api.expression.Predicate> predicates =
-            new java.util.ArrayList<>();
+        List<Predicate> predicates =
+            new ArrayList<>();
         for (int i = 0; i < columnList.size(); i++) {
             org.eclipse.daanse.sql.statement.api.expression.SqlExpression col =
-                org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(columnList.get(i));
+                JoinPlanner.expressionFor(columnList.get(i));
             Comparable value = valueList.get(i);
-            if (value == org.eclipse.daanse.olap.common.Util.sqlNullValue) {
-                predicates.add(org.eclipse.daanse.sql.statement.api.Predicates.isNull(col));
+            if (value == Util.sqlNullValue) {
+                predicates.add(Predicates.isNull(col));
             } else {
-                predicates.add(org.eclipse.daanse.sql.statement.api.Predicates.comparison(col,
-                    org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.EQ,
-                    org.eclipse.daanse.sql.statement.api.Expressions.literal(value, datatypeList.get(i))));
+                predicates.add(Predicates.comparison(col,
+                    ComparisonOperator.EQ,
+                    Expressions.literal(value, datatypeList.get(i))));
             }
         }
         if (predicates.isEmpty()) {
             // No key columns to constrain — fall back rather than build unconstrained authoritatively.
             return ContributionResult.unsupported("member-key constraint without key columns");
         }
-        org.eclipse.daanse.sql.statement.api.expression.Predicate where = (predicates.size() == 1)
+        Predicate where = (predicates.size() == 1)
             ? predicates.get(0)
-            : org.eclipse.daanse.sql.statement.api.Predicates.and(predicates);
-        return ContributionResult.of(new ConstraintContribution(java.util.Optional.of(where), java.util.List.of()));
+            : Predicates.and(predicates);
+        return ContributionResult.of(new ConstraintContribution(Optional.of(where), List.of()));
     }
 }

@@ -29,6 +29,7 @@
 package org.eclipse.daanse.rolap.common.constraint;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +43,6 @@ import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.query.component.MemberExpression;
 import org.eclipse.daanse.olap.calc.base.type.tuplebase.TupleCollections;
-import org.eclipse.daanse.rolap.common.constraint.TupleConstraintStruct;
 import org.eclipse.daanse.olap.function.def.aggregate.AggregateFunDef;
 import org.eclipse.daanse.olap.function.def.parentheses.ParenthesesFunDef;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
@@ -212,7 +212,7 @@ public class CalculatedMemberExpander {
   protected static List<Member> getUniqueOrdinalMembers( List<Member> members ) {
     // one member per hierarchy of the cube; the hierarchy's unique name tells them apart in either tree (the
     // ROLAP ordinal, RolapMemberBase.getHierarchyOrdinal, is the hierarchy's place in the cube)
-    java.util.Set<String> currentHierarchies = new java.util.HashSet<>();
+    Set<String> currentHierarchies = new HashSet<>();
     ArrayList<Member> uniqueMembers = new ArrayList<>();
 
     for ( Member member : members ) {

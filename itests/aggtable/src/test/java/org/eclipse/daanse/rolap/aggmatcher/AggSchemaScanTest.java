@@ -32,13 +32,14 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.List;
 
 import javax.sql.DataSource;
 
 import org.eclipse.daanse.olap.api.Context;
+import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.aggmatcher.JdbcSchema;
+import org.eclipse.daanse.rolap.connector.mapping.MappingConnector;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
+
 /**
   * Test if AggSchemaScan and AggCatalogScan properties are used in JdbcSchema loadTablesOfType
   *
@@ -56,7 +58,7 @@ class AggSchemaScanTest {
 
   @Test
   void testAggScanPropertiesEmptySchema(Context<?> context) throws Exception {
-    final org.eclipse.daanse.olap.api.connection.Connection rolapConn = (org.eclipse.daanse.olap.api.connection.Connection) context.getConnectionWithDefaultRole();
+    final org.eclipse.daanse.olap.api.connection.Connection rolapConn = context.getConnectionWithDefaultRole();
     final DataSource dataSource = RelationalContext.of(rolapConn.getContext()).getDataSource();
     Connection sqlConnection = null;
     try {
@@ -64,8 +66,8 @@ class AggSchemaScanTest {
 
       Catalog catalogMapping = ((RolapContext) context).getCatalogMapping();
       // the database schema as the catalog describes it
-      org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef databaseSchema =
-          new org.eclipse.daanse.rolap.connector.mapping.MappingConnector(catalogMapping).catalog().schemas().getFirst();
+      DatabaseSchemaDef databaseSchema =
+          new MappingConnector(catalogMapping).catalog().schemas().getFirst();
 
       //RolapConnectionPropsR rc = new ConnectionProps(List.of(), false, Locale.getDefault(), 0l, TimeUnit.SECONDS, Optional.of("bogus"),Optional.of("bogus"));
       JdbcSchema jdbcSchema = new JdbcSchema(databaseSchema);
@@ -89,7 +91,7 @@ class AggSchemaScanTest {
   @Disabled("run-order dependent: the shared Foodmart mapping accumulates table elements from other fixtures (37 grows to 40/51); a private database does not help because the count reads the mapping, not the database. Needs the mapping suppliers to stop sharing mutable EMF instances.")
   @Test
   void testAggScanPropertiesPopulatedSchema(Context<?> context) throws Exception {
-    final org.eclipse.daanse.olap.api.connection.Connection rolapConn = (org.eclipse.daanse.olap.api.connection.Connection) context.getConnectionWithDefaultRole();
+    final org.eclipse.daanse.olap.api.connection.Connection rolapConn = context.getConnectionWithDefaultRole();
     final DataSource dataSource = RelationalContext.of(rolapConn.getContext()).getDataSource();
     Connection sqlConnection = null;
     try {
@@ -154,8 +156,8 @@ class AggSchemaScanTest {
       }
       Catalog catalogMapping = ((RolapContext) context).getCatalogMapping();
       // the database schema as the catalog describes it
-      org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef databaseSchema =
-          new org.eclipse.daanse.rolap.connector.mapping.MappingConnector(catalogMapping).catalog().schemas().getFirst();
+      DatabaseSchemaDef databaseSchema =
+          new MappingConnector(catalogMapping).catalog().schemas().getFirst();
       JdbcSchema jdbcSchema = new JdbcSchema(databaseSchema);
       //The foodmart schema has 37 tables.
       assertEquals( 37, jdbcSchema.getTablesMap().size() );

@@ -26,7 +26,9 @@ import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.dialect.api.DialectFactory;
 import org.eclipse.daanse.sql.dialect.api.DialectInitData;
 import org.eclipse.daanse.olap.api.Context;
+import org.eclipse.daanse.olap.check.model.check.AxisCheckResult;
 import org.eclipse.daanse.olap.check.model.check.CatalogCheckResult;
+import org.eclipse.daanse.olap.check.model.check.CellCheckResult;
 import org.eclipse.daanse.olap.check.model.check.CheckExecutionResult;
 import org.eclipse.daanse.olap.check.model.check.CheckFailure;
 import org.eclipse.daanse.olap.check.model.check.CheckResult;
@@ -331,10 +333,10 @@ public final class CatalogTestHarness {
                 if (qr.getCheckDescription() != null && !qr.getCheckDescription().isBlank()) {
                     msg += " — " + qr.getCheckDescription();
                 }
-            } else if (r instanceof org.eclipse.daanse.olap.check.model.check.CellCheckResult cr) {
+            } else if (r instanceof CellCheckResult cr) {
                 msg = "check failed: " + safe(r.getCheckName()) + " (expected=" + safe(cr.getExpectedValue())
                         + ", actual=" + safe(cr.getActualValue()) + ")";
-            } else if (r instanceof org.eclipse.daanse.olap.check.model.check.AxisCheckResult ar) {
+            } else if (r instanceof AxisCheckResult ar) {
                 msg = "check failed: " + safe(r.getCheckName()) + " axis=" + ar.getAxisIndex() + " (expectedPositions="
                         + ar.getExpectedPositionCount() + ", actualPositions=" + ar.getActualPositionCount()
                         + ", expectedFirstUN=" + safe(ar.getExpectedFirstMemberUniqueName()) + ", actualFirstUN="

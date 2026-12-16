@@ -23,6 +23,7 @@ import java.util.Map;
 
 import org.eclipse.daanse.olap.api.element.db.DatabaseColumn;
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.rolap.common.writeback.WritebackFactView;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.rolap.common.writeback.RolapWritebackColumn;
 import org.eclipse.daanse.rolap.common.writeback.RolapWritebackTable;
@@ -55,7 +56,7 @@ class WritebackViewSqlTest {
         Map<String, Map.Entry<Datatype, Object>> row = new LinkedHashMap<>();
         row.put("units", Map.entry(Datatype.NUMERIC, (Object) 42));
         row.put("store_id", Map.entry(Datatype.VARCHAR, (Object) "s1"));
-        String sql = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.unionTail(new AnsiDialect(), writebackTable(), List.of(row));
+        String sql = WritebackFactView.unionTail(new AnsiDialect(), writebackTable(), List.of(row));
         assertThat(sql)
             .startsWith(" union all ")
             // every column keeps its name: the cube reads the view by them (renderer aliases c0, c1 broke the read,
@@ -69,13 +70,13 @@ class WritebackViewSqlTest {
     void writebackArmQualifiesSchema() {
         RolapWritebackTable table = writebackTable();
         when(table.getSchema()).thenReturn("theschema");
-        String sql = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.unionTail(new AnsiDialect(), table, List.of());
+        String sql = WritebackFactView.unionTail(new AnsiDialect(), table, List.of());
         assertThat(sql).contains("from \"theschema\".\"wb_fact\" as \"wb_fact\"");
     }
 
     @Test
     void emptySessionValuesKeepOnlyTheWritebackArm() {
-        String sql = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.unionTail(new AnsiDialect(), writebackTable(), List.of());
+        String sql = WritebackFactView.unionTail(new AnsiDialect(), writebackTable(), List.of());
         assertThat(sql)
             .startsWith(" union all select")
             .contains("from \"wb_fact\"")

@@ -17,8 +17,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLDataType;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
@@ -89,7 +91,7 @@ public class OverrideDimensionNameOptionalInstance implements CatalogTestInstanc
     }
 
     private static Schema schema(Catalog catalog) {
-        return org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages
+        return Packages
                 .available(catalog, Schema.class).get(0);
     }
 
@@ -144,7 +146,7 @@ public class OverrideDimensionNameOptionalInstance implements CatalogTestInstanc
         return Naming.complete(catalog);
     }
 
-    private static Column column(String name, org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLDataType type) {
+    private static Column column(String name, SQLDataType type) {
         Column column = RelationalFactory.eINSTANCE.createColumn();
         column.setName(name);
         column.setType(type);

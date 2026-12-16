@@ -15,6 +15,7 @@ package org.eclipse.daanse.rolap.aggmatcher;
 
 import static org.eclipse.daanse.rolap.mapping.model.provider.util.Expressions.mdx;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
@@ -314,32 +315,32 @@ public class SpeciesNonCollapsedAggTestModifier implements CatalogMappingSupplie
 
         // Create database schema
         Schema dbSchema =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createSchema();
+            RelationalFactory.eINSTANCE.createSchema();
 
         // Create tables and columns - DIM_SPECIES
         Column familyIdDimSpecies =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         familyIdDimSpecies.setName("FAMILY_ID");
         familyIdDimSpecies.setType(SQLSimpleTypes.Sql99.integerType());
 
         Column genusIdDimSpecies =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         genusIdDimSpecies.setName("GENUS_ID");
         genusIdDimSpecies.setType(SQLSimpleTypes.Sql99.integerType());
 
         Column speciesIdDimSpecies =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         speciesIdDimSpecies.setName("SPECIES_ID");
         speciesIdDimSpecies.setType(SQLSimpleTypes.Sql99.integerType());
 
         Column speciesNameDimSpecies =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         speciesNameDimSpecies.setName("SPECIES_NAME");
         speciesNameDimSpecies.setType(SQLSimpleTypes.varcharType(255));
         // speciesNameDimSpecies.setCharOctetLength(30);
 
         Table dimSpecies =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            RelationalFactory.eINSTANCE.createTable();
         dimSpecies.setName("DIM_SPECIES");
         dimSpecies.getFeature().add(familyIdDimSpecies);
         dimSpecies.getFeature().add(genusIdDimSpecies);
@@ -348,41 +349,41 @@ public class SpeciesNonCollapsedAggTestModifier implements CatalogMappingSupplie
 
         // DIM_FAMILY table
         Column familyIdDimFamily =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         familyIdDimFamily.setName("FAMILY_ID");
         familyIdDimFamily.setType(SQLSimpleTypes.Sql99.integerType());
 
         Column familyNameDimFamily =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         familyNameDimFamily.setName("FAMILY_NAME");
         familyNameDimFamily.setType(SQLSimpleTypes.varcharType(255));
         // familyNameDimFamily.setCharOctetLength(30);
 
         Table dimFamily =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            RelationalFactory.eINSTANCE.createTable();
         dimFamily.setName("DIM_FAMILY");
         dimFamily.getFeature().add(familyIdDimFamily);
         dimFamily.getFeature().add(familyNameDimFamily);
 
         // DIM_GENUS table
         Column familyIdDimGenus =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         familyIdDimGenus.setName("FAMILY_ID");
         familyIdDimGenus.setType(SQLSimpleTypes.Sql99.integerType());
 
         Column genusIdDimGenus =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         genusIdDimGenus.setName("GENUS_ID");
         genusIdDimGenus.setType(SQLSimpleTypes.Sql99.integerType());
 
         Column genusNameDimGenus =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         genusNameDimGenus.setName("GENUS_NAME");
         genusNameDimGenus.setType(SQLSimpleTypes.varcharType(255));
         // genusNameDimGenus.setCharOctetLength(30);
 
         Table dimGenus =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            RelationalFactory.eINSTANCE.createTable();
         dimGenus.setName("DIM_GENUS");
         dimGenus.getFeature().add(familyIdDimGenus);
         dimGenus.getFeature().add(genusIdDimGenus);
@@ -390,39 +391,39 @@ public class SpeciesNonCollapsedAggTestModifier implements CatalogMappingSupplie
 
         // species_mart fact table
         Column speciesIdSpeciesMart =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         speciesIdSpeciesMart.setName("SPECIES_ID");
         speciesIdSpeciesMart.setType(SQLSimpleTypes.Sql99.integerType());
 
         Column populationSpeciesMart =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         populationSpeciesMart.setName("POPULATION");
         populationSpeciesMart.setType(SQLSimpleTypes.Sql99.integerType());
 
         Table speciesMart =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            RelationalFactory.eINSTANCE.createTable();
         speciesMart.setName("species_mart");
         speciesMart.getFeature().add(speciesIdSpeciesMart);
         speciesMart.getFeature().add(populationSpeciesMart);
 
         // AGG_SPECIES_MART aggregation table
         Column genIdAggSpeciesMart =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         genIdAggSpeciesMart.setName("GEN_ID");
         genIdAggSpeciesMart.setType(SQLSimpleTypes.Sql99.integerType());
 
         Column populationAggSpeciesMart =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         populationAggSpeciesMart.setName("POPULATION");
         populationAggSpeciesMart.setType(SQLSimpleTypes.Sql99.integerType());
 
         Column factCountAggSpeciesMart =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            RelationalFactory.eINSTANCE.createColumn();
         factCountAggSpeciesMart.setName("FACT_COUNT");
         factCountAggSpeciesMart.setType(SQLSimpleTypes.Sql99.integerType());
 
         Table aggSpeciesMart =
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            RelationalFactory.eINSTANCE.createTable();
         aggSpeciesMart.setName("AGG_SPECIES_MART");
         aggSpeciesMart.getFeature().add(genIdAggSpeciesMart);
         aggSpeciesMart.getFeature().add(populationAggSpeciesMart);

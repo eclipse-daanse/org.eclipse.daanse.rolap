@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -46,14 +47,29 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.UnaryOperator;
 
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
+import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.From;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.sql.statement.api.model.NullOrder;
+import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
+import org.eclipse.daanse.sql.statement.api.model.SetOperation;
+import org.eclipse.daanse.sql.statement.api.model.SortDirection;
+import org.eclipse.daanse.sql.statement.api.model.SortSpec;
+import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
+import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.StoredMeasure;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.execution.Execution;
 import org.eclipse.daanse.olap.api.execution.Execution.Purpose;
@@ -68,8 +84,14 @@ import org.eclipse.daanse.olap.calc.base.type.tuplebase.ArrayTupleList;
 import org.eclipse.daanse.olap.calc.base.type.tuplebase.ListTupleList;
 import org.eclipse.daanse.olap.calc.base.type.tuplebase.TupleCollections;
 import org.eclipse.daanse.olap.calc.base.type.tuplebase.UnaryTupleList;
+import org.eclipse.daanse.rolap.common.nativize.RolapNativeSet;
+import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.sql.BuiltSql;
+import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext;
+import org.eclipse.daanse.rolap.common.sqlbuild.AggJoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries;
 import org.eclipse.daanse.rolap.common.sqlbuild.TupleSqlMapper;
 import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
@@ -84,7 +106,6 @@ import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
-import org.eclipse.daanse.rolap.common.catalog.RolapCubeComparator;
 import org.eclipse.daanse.rolap.common.constraint.DescendantsConstraint;
 import org.eclipse.daanse.rolap.common.constraint.CalculatedMemberExpander;
 import org.eclipse.daanse.rolap.common.constraint.MeasureConflictDetector;
@@ -103,14 +124,9 @@ import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.element.RolapLevel;
-import org.eclipse.daanse.rolap.element.RolapMemberBase;
 import org.eclipse.daanse.rolap.element.RolapParentChildMember;
-import org.eclipse.daanse.rolap.element.RolapPhysicalCube;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1134,28 +1150,28 @@ public TupleList readTuples(
         // (requiresUnionOrderByOrdinal); the SortSpec.nullable passed
         // here is ignored for Ordinal keys.
         boolean nullable = false;
-        org.eclipse.daanse.sql.statement.api.SelectStatementBuilder wrapper =
-          org.eclipse.daanse.sql.statement.api.SelectStatementBuilder.create();
+        SelectStatementBuilder wrapper =
+          SelectStatementBuilder.create();
         // Diagnostic provenance on the WRAPPER select (rendered only when comments are on). The
         // union ARMS render compact per the renderer's set-input contract, so their own
         // header/projection comments are not emitted — the wrapper names the composition instead.
         wrapper.header( "virtual cube union (" + fullyJoiningBaseCubes.size() + " base cubes)" );
         wrapper.footerComment( "tuples via " + constraint.getClass().getSimpleName()
           + " (union of " + fullyJoiningBaseCubes.size() + " base cubes)" );
-        wrapper.project( org.eclipse.daanse.sql.statement.api.Expressions.star(), null );
-        wrapper.from( org.eclipse.daanse.sql.statement.api.From.set(
-          new org.eclipse.daanse.sql.statement.api.model.SetOperation(
-            org.eclipse.daanse.sql.statement.api.model.SetOperation.SetOp.UNION,
+        wrapper.project( Expressions.star(), null );
+        wrapper.from( From.set(
+          new SetOperation(
+            SetOperation.SetOp.UNION,
             unionInputs, List.of(), Optional.empty() ),
-          org.eclipse.daanse.sql.statement.api.model.TableAlias.of( "unionQuery" ) ) );
+          TableAlias.of( "unionQuery" ) ) );
         for ( int i = 0; i < types.size(); i++ ) {
           wrapper.orderOn(
-            org.eclipse.daanse.sql.statement.api.Expressions.ordinal( i + 1 ),
-            new org.eclipse.daanse.sql.statement.api.model.SortSpec(
-              org.eclipse.daanse.sql.statement.api.model.SortDirection.ASC, nullable,
-              org.eclipse.daanse.sql.statement.api.model.NullOrder.FIRST, false ) );
+            Expressions.ordinal( i + 1 ),
+            new SortSpec(
+              SortDirection.ASC, nullable,
+              NullOrder.FIRST, false ) );
         }
-        org.eclipse.daanse.sql.statement.api.model.SelectStatement wrapperStatement = wrapper.build();
+        SelectStatement wrapperStatement = wrapper.build();
         String sql = SqlRender.render( wrapperStatement, RelationalContext.of(context).getDialect() ).sql();
         return new BuiltSql( wrapperStatement, RenderedSql.of( sql, types ) );
       }
@@ -1229,11 +1245,11 @@ public TupleList readTuples(
     if ( !Star.isVirtual( query.getCube() ) ) {
       return Collections.singletonList( query.getCube() );
     }
-    Set<Cube> cubes = new TreeSet<>( java.util.Comparator.comparing( Cube::getName ) );
+    Set<Cube> cubes = new TreeSet<>( Comparator.comparing( Cube::getName ) );
     for ( Member member : getMeasures( query ) ) {
       // a calculated measure of the bound tree is a StoredMeasure that names no cube: it adds none, the cubes
       // of the stored measures stand
-      if ( member instanceof org.eclipse.daanse.olap.api.element.StoredMeasure storedMeasure
+      if ( member instanceof StoredMeasure storedMeasure
           && storedMeasure.getCube() != null ) {
         cubes.add( storedMeasure.getCube() );
       } else if ( member instanceof RolapHierarchy.RolapCalculatedMeasure rolapCalculatedMeasure ) {
@@ -1254,11 +1270,11 @@ public TupleList readTuples(
     final Context context,
     final Collection<Cube> baseCubes ) {
     // "select 0 from <fact> where 1 = 0" — a never-matching query used when no base cube fully joins.
-    var b = org.eclipse.daanse.sql.statement.api.SelectStatementBuilder.create();
-    b.project( org.eclipse.daanse.sql.statement.api.Expressions.literal( 0, org.eclipse.daanse.sql.model.type.Datatype.INTEGER ), null );
-    b.from( org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.from(Star.of( baseCubes.iterator().next() ).star().getFactTable().getDescribedRelation() ) );
-    b.where( org.eclipse.daanse.sql.statement.api.Predicates.alwaysFalse() );
-    org.eclipse.daanse.sql.statement.api.model.SelectStatement statement = b.build();
+    var b = SelectStatementBuilder.create();
+    b.project( Expressions.literal( 0, Datatype.INTEGER ), null );
+    b.from( DescribedRelations.from(Star.of( baseCubes.iterator().next() ).star().getFactTable().getDescribedRelation() ) );
+    b.where( Predicates.alwaysFalse() );
+    SelectStatement statement = b.build();
     return new BuiltSql( statement, SqlRender.render( statement, RelationalContext.of(context).getDialect() ) );
   }
 
@@ -1302,7 +1318,7 @@ public TupleList readTuples(
     // are the ONLY SqlTupleReader touch points of the sub-census (classifier lives in
     // TupleSqlMapper).
     List<Level> t4CensusLevels = null;
-    org.eclipse.daanse.rolap.common.sql.ConstraintContribution t4CensusContribution = null;
+    ConstraintContribution t4CensusContribution = null;
     boolean t4CensusUnionArm = false;
     // The multi-target and single-target "recorder path" census lines are
     // DEFERRED into this Runnable and emitted only AFTER the builder routes below have had
@@ -1418,12 +1434,12 @@ public TupleList readTuples(
   private TupleRouteOutcome multiTargetRoute( Context<?> context, Cube baseCube,
     AggStar aggStar, WhichSelect whichSelect, List<TargetBase> sqlTargetGroup ) {
     List<Level> t4CensusLevels = null;
-    org.eclipse.daanse.rolap.common.sql.ConstraintContribution t4CensusContribution = null;
+    ConstraintContribution t4CensusContribution = null;
     boolean t4CensusUnionArm = false;
       final boolean unionArm = whichSelect != WhichSelect.ONLY;
       final List<Level> targetLevels = sqlTargetGroup.stream()
         .map( TargetBase::getLevel ).toList();
-      final org.eclipse.daanse.rolap.common.sql.ContributionResult
+      final ContributionResult
         contribution = constraint.toContribution( baseCube, aggStar );
       // The decline reason is PRODUCER-OWNED: an Unsupported result carries the constraint's own
       // grep-stable bail reason for the census line below.
@@ -1440,7 +1456,7 @@ public TupleList readTuples(
         // its grep-stable "product-tuple decline reason=" census line for the residue
         // (single-target arm, level-unsupported, projection/join/predicate outside the targets'
         // relations), which keeps the recorder via the reason below.
-        final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
+        final ConstraintContribution c = contribution.contribution();
         if ( c.nativeOrder().isEmpty()
             && TupleSqlMapper.supportsProductTupleRead( targetLevels, c.joinTables(),
                 c.orderedPredicates() ) ) {
@@ -1491,9 +1507,9 @@ public TupleList readTuples(
         // testVirtualCube)
         if ( mapped != null && !sameObjects( mapped, targetLevels )
             && TupleSqlMapper.supportsTupleReadQuiet( mapped, baseCube ) ) {
-          final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
+          final ConstraintContribution c = contribution.contribution();
           final boolean setFamily =
-            constraint instanceof org.eclipse.daanse.rolap.common.nativize.RolapNativeSet.SetConstraint;
+            constraint instanceof RolapNativeSet.SetConstraint;
           RolapUtil.SQL_GEN_LOGGER.debug(
             "level members: projection-scope base-mapped {} (whichSelect={} targets={}) -> builder authoritative",
             unionArm ? "union arm" : "tuple read", whichSelect, sqlTargetGroup.size() );
@@ -1509,7 +1525,7 @@ public TupleList readTuples(
         t4CensusUnionArm = unionArm;
       }
       if ( reason == null ) {
-        final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
+        final ConstraintContribution c = contribution.contribution();
         // Routing parity: EVERY SetConstraint-family read through this
         // branch executes the CHAIN-CONTIGUOUS variant (tupleLevelMembersSqlRecorderJoinOrder —
         // the exact addToFrom replay reproducing the recorder's join sequence, including a
@@ -1522,7 +1538,7 @@ public TupleList readTuples(
         // replays (the recorder's order for computed-tuple and calc-set reads). Pinned
         // both ways on a matching shape in TupleSqlMapperTupleReadTest.
         final boolean setFamily =
-          constraint instanceof org.eclipse.daanse.rolap.common.nativize.RolapNativeSet.SetConstraint;
+          constraint instanceof RolapNativeSet.SetConstraint;
         RolapUtil.SQL_GEN_LOGGER.debug(
           "level members: {} (whichSelect={} targets={}) -> builder authoritative",
           unionArm ? "union arm" : "tuple read", whichSelect, sqlTargetGroup.size() );
@@ -1563,7 +1579,7 @@ public TupleList readTuples(
     TargetBase only = sqlTargetGroup.get( 0 );
         // Compute the contribution once; it steers every branch below. Same baseCube the recorded
         // ops would receive — the contribution must translate against the same star.
-        org.eclipse.daanse.rolap.common.sql.ContributionResult contribution =
+        ContributionResult contribution =
           constraint.toContribution( baseCube, aggStar );
         // An unrestricted constraint (plain level members) on a shape the dialect overload renders:
         // supportsAllowingExpressions covers plain tables/joins, view/inline relations (incl. a view
@@ -1605,7 +1621,7 @@ public TupleList readTuples(
           if ( TupleSqlMapper.supportsAllowingExpressions( only.getLevel() )
               && contribution.isSupported() && !contribution.contribution().producesPlainLevelMembers()
               && computedLevelContributionReproducesRecorder( constraint ) ) {
-            final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
+            final ConstraintContribution c = contribution.contribution();
             final QueryBuildContext buildCtx = QueryBuildContext.of( context );
             RolapUtil.SQL_GEN_LOGGER.debug(
               "level-members {}: computed-expression constrained -> builder authoritative",
@@ -1625,7 +1641,7 @@ public TupleList readTuples(
           // A constraint that translates to a contribution is built authoritatively: unrestricted
           // (plain level members) compact or formatted per config; restricted through the constrained
           // SELECT (the 7-arg overload).
-          final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
+          final ConstraintContribution c = contribution.contribution();
           final QueryBuildContext buildCtx = QueryBuildContext.of( context );
           if ( c.producesPlainLevelMembers() ) {
             return TupleRouteOutcome.built( buildCtx.build(
@@ -1650,7 +1666,7 @@ public TupleList readTuples(
    */
   private record TupleRouteOutcome( BuiltSql built, Runnable recorderPathCensus,
     List<Level> t4Levels,
-    org.eclipse.daanse.rolap.common.sql.ConstraintContribution t4Contribution,
+    ConstraintContribution t4Contribution,
     boolean t4UnionArm ) {
     static TupleRouteOutcome built( BuiltSql b ) {
       return new TupleRouteOutcome( b, null, null, null, false );
@@ -1727,7 +1743,7 @@ public TupleList readTuples(
    */
   private Optional<BuiltSql> firstTargetNoStarKeySql(
     Context<?> context, Cube baseCube, List<Level> targetLevels,
-    org.eclipse.daanse.rolap.common.sql.ContributionResult contribution,
+    ContributionResult contribution,
     boolean unionArm ) {
     if ( !contribution.isSupported()
         || targetLevels.stream().anyMatch( l -> !TupleSqlMapper.supports( l ) ) ) {
@@ -1749,7 +1765,7 @@ public TupleList readTuples(
         "level members: recorder path (first-target-no-star-key survivor set not buildable)" );
       return Optional.empty();
     }
-    final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
+    final ConstraintContribution c = contribution.contribution();
     final QueryBuildContext buildCtx = QueryBuildContext.of( context );
     RolapUtil.SQL_GEN_LOGGER.debug(
       "level members: first-target-no-star-key (all-dropped, targets={}) -> builder authoritative",
@@ -1769,11 +1785,11 @@ public TupleList readTuples(
    */
   private record AggReadPlan( String label, List<Level> targetLevels,
     List<List<Level>> collapsedTargets,
-    org.eclipse.daanse.rolap.common.sql.ConstraintContribution contribution,
-    org.eclipse.daanse.rolap.common.sql.AggPlan aggPlan,
-    Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> having,
-    List<org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries.HavingJoin> havingJoins,
-    Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> order ) {
+    ConstraintContribution contribution,
+    AggPlan aggPlan,
+    Optional<Predicate> having,
+    List<AggTupleQueries.HavingJoin> havingJoins,
+    Optional<ConstraintContribution.NativeOrder> order ) {
     static AggReadPlan harvest( String label ) {
       return new AggReadPlan( label, null, null, null, null, null, null, null );
     }
@@ -1820,7 +1836,7 @@ public TupleList readTuples(
     if ( targetLevels.isEmpty() ) {
       return AggReadPlan.harvest( "agg-unclassified" );
     }
-    final org.eclipse.daanse.rolap.common.sql.ContributionResult contribution =
+    final ContributionResult contribution =
       constraint.toContribution( baseCube, aggStar );
     if ( !contribution.isSupported() ) {
       return AggReadPlan.harvest( "agg-unavailable:no-contribution" );
@@ -1834,11 +1850,11 @@ public TupleList readTuples(
    * caller.
    */
   private AggReadPlan planAggReadFrom( Cube baseCube, AggStar aggStar,
-    List<Level> targetLevels, org.eclipse.daanse.rolap.common.sql.ConstraintContribution c ) {
+    List<Level> targetLevels, ConstraintContribution c ) {
     if ( c.aggPlan().isEmpty() ) {
       return AggReadPlan.harvest( "agg-unavailable:no-plan" );
     }
-    final org.eclipse.daanse.rolap.common.sql.AggPlan plan = c.aggPlan().get();
+    final AggPlan plan = c.aggPlan().get();
     // Per-level shape scan — branch parity with the recorder/mapper predicates. Any structural
     // surprise (a non-cube level, an unresolvable star key/agg column) makes the read
     // unclassifiable, never a crash.
@@ -1879,8 +1895,8 @@ public TupleList readTuples(
             allCollapsedSingle = false;
           }
           if ( isCollapsed && multipleCols
-              && org.eclipse.daanse.rolap.common.sqlbuild.AggJoinPlanner.requiresJoinToDim(
-                  org.eclipse.daanse.rolap.common.sqlbuild.AggJoinPlanner
+              && AggJoinPlanner.requiresJoinToDim(
+                  AggJoinPlanner
                       .levelTargetExpMap( lvl, aggStar ) ) ) {
             anyDimJoin = true;
           }
@@ -1910,9 +1926,9 @@ public TupleList readTuples(
       label = "agg-mixed";
     }
     // ONE HAVING/ORDER channel (see the method javadoc): the SCC agg twins, else the contribution.
-    final Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> having;
-    final List<org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries.HavingJoin> havingJoins;
-    final Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> order;
+    final Optional<Predicate> having;
+    final List<AggTupleQueries.HavingJoin> havingJoins;
+    final Optional<ConstraintContribution.NativeOrder> order;
     if ( constraint instanceof SqlContextConstraint scc ) {
       final SqlContextConstraint.AggHaving aggHaving = scc.levelMembersAggHavingWithJoins( aggStar );
       having = aggHaving.having();
@@ -1960,7 +1976,7 @@ public TupleList readTuples(
     if ( !plan.classified() ) {
       return Optional.empty();
     }
-    final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = plan.contribution();
+    final ConstraintContribution c = plan.contribution();
     final QueryBuildContext buildCtx = QueryBuildContext.of( context );
     RolapUtil.SQL_GEN_LOGGER.debug(
       "level members: {} (targets={}) -> builder authoritative", plan.label(), targetLevels.size() );
@@ -2062,8 +2078,8 @@ public TupleList readTuples(
     if ( !isComputedExpressionTupleFamily( targetLevels ) ) {
       return Optional.empty();
     }
-    final org.eclipse.daanse.rolap.common.sql.ContributionResult contribution =
-      ( constraint instanceof org.eclipse.daanse.rolap.common.constraint.DescendantsConstraint dc )
+    final ContributionResult contribution =
+      ( constraint instanceof DescendantsConstraint dc )
         ? dc.toContributionFactoredMemberForm( baseCube, aggStar )
         : constraint.toContribution( baseCube, aggStar );
     if ( !contribution.isSupported() ) {
@@ -2072,7 +2088,7 @@ public TupleList readTuples(
         constraint.getClass().getSimpleName() );
       return Optional.empty();
     }
-    final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
+    final ConstraintContribution c = contribution.contribution();
     final QueryBuildContext buildCtx = QueryBuildContext.of( context );
     RolapUtil.SQL_GEN_LOGGER.debug(
       "level members: computed-expression tuple read (whichSelect={} targets={}) -> builder authoritative",
@@ -2137,7 +2153,7 @@ public TupleList readTuples(
     if ( TupleSqlMapper.supportsTupleRead( targetLevels, baseCube ) ) {
       return Optional.empty(); // authoritative branch took it (or would have)
     }
-    final org.eclipse.daanse.rolap.common.sql.ContributionResult contribution =
+    final ContributionResult contribution =
       constraint.toContribution( baseCube, aggStar );
     if ( !contribution.isSupported() ) {
       RolapUtil.SQL_GEN_LOGGER.debug(
@@ -2145,7 +2161,7 @@ public TupleList readTuples(
         constraint.getClass().getSimpleName() );
       return Optional.empty();
     }
-    final org.eclipse.daanse.rolap.common.sql.ConstraintContribution c = contribution.contribution();
+    final ConstraintContribution c = contribution.contribution();
     final QueryBuildContext buildCtx = QueryBuildContext.of( context );
     final List<Level> nonAll = targetLevels.stream().filter( l -> !l.isAll() ).toList();
     if ( nonAll.size() == 1 ) {
@@ -2273,7 +2289,7 @@ public TupleList readTuples(
     // the recorder. An EMPTY live WHERE is decided by the candidate twin (below).
     final SqlContextConstraint.AggWhereResult aggWhereState =
       scc.levelMembersAggWhereState( aggStar );
-    final Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> aggWhere =
+    final Optional<Predicate> aggWhere =
       aggWhereState.where();
     if ( aggWhere.isEmpty() ) {
       // When the LIVE tri-state carries no WHERE,
@@ -2295,11 +2311,11 @@ public TupleList readTuples(
           targetLevel.getUniqueName() );
         return Optional.empty();
       }
-      final Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> candidateWhere =
+      final Optional<Predicate> candidateWhere =
         candidateState.where();
-      final Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> candidateHaving =
+      final Optional<Predicate> candidateHaving =
         scc.levelMembersAggHaving( aggStar );
-      final Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> candidateOrder =
+      final Optional<ConstraintContribution.NativeOrder> candidateOrder =
         scc.levelMembersAggOrder( aggStar );
       final QueryBuildContext buildCtx = QueryBuildContext.of( context );
       RolapUtil.SQL_GEN_LOGGER.debug(
@@ -2313,9 +2329,9 @@ public TupleList readTuples(
     // nativised filter/topcount recorder read (which emits a native HAVING / measure ORDER on top of the
     // context WHERE). Both come from the constraint's agg-substituted helpers (the aggStar
     // toContribution bails, so it cannot resolve them). A plain context constraint returns both empty.
-    final Optional<org.eclipse.daanse.sql.statement.api.expression.Predicate> aggHaving =
+    final Optional<Predicate> aggHaving =
       scc.levelMembersAggHaving( aggStar );
-    final Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder> aggOrder =
+    final Optional<ConstraintContribution.NativeOrder> aggOrder =
       scc.levelMembersAggOrder( aggStar );
     // Authoritative render: AggTupleQueries.collapsedSingleColumnSql rebuilds the pure agg-column
     // projection body; QueryBuildContext.build wraps it into the executed BuiltSql (compact/formatted per
@@ -2402,12 +2418,12 @@ public TupleList readTuples(
    * SubstitutingMemberReader (makeMember and allMember substitute), so a native read under a role yields the role's
    * stand-ins; the bound tree's catalog reader substitutes the same way (RuntimeCatalogReader.substitute).
    */
-  private java.util.function.UnaryOperator<Member> roleSubstitute() {
+  private UnaryOperator<Member> roleSubstitute() {
     Evaluator evaluator = getEvaluator( constraint );
     if ( evaluator == null ) {
-      return java.util.function.UnaryOperator.identity();
+      return UnaryOperator.identity();
     }
-    org.eclipse.daanse.olap.api.catalog.CatalogReader reader = evaluator.getCatalogReader();
+    CatalogReader reader = evaluator.getCatalogReader();
     return reader::substitute;
   }
 

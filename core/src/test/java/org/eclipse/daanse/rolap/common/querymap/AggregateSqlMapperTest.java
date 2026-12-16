@@ -36,6 +36,7 @@ import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 /**
  * Verifies {@link AggregateSqlMapper} reproduces the real captured segment SQL (H2 School
@@ -80,7 +81,7 @@ class AggregateSqlMapperTest {
         when(idCol.getInternalType()).thenReturn(BestFitColumnType.INT);
 
         SqlNodeAggregator sum = mock(SqlNodeAggregator.class);
-        when(sum.getExpression(org.mockito.ArgumentMatchers.any()))
+        when(sum.getExpression(ArgumentMatchers.any()))
                 .thenAnswer(inv -> new StringBuilder("sum(" + inv.getArgument(0) + ")"));
         RolapStar.Measure measure = mock(RolapStar.Measure.class);
         when(measure.getTable()).thenReturn(fact);

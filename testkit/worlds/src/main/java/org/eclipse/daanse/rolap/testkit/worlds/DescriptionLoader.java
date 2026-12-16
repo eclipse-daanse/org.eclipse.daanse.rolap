@@ -14,9 +14,11 @@ package org.eclipse.daanse.rolap.testkit.worlds;
 
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.eclipse.daanse.olap.metadata.model.AggregatorDef;
 import org.eclipse.daanse.olap.metadata.model.CatalogDef;
@@ -107,7 +109,7 @@ final class DescriptionLoader {
                     // a usage may join the facts to a level above the leaves; the fact then ends there
                     int joinedAt = joinedLevel(usage, hierarchy);
                     if (joinedAt >= 0 && hierarchy instanceof ExplicitHierarchyDef) {
-                        path = java.util.Arrays.copyOf(path, Math.min(path.length, joinedAt + 1));
+                        path = Arrays.copyOf(path, Math.min(path.length, joinedAt + 1));
                     }
                     Object[] keys = new Object[path.length];
                     for (int k = 0; k < path.length; k++) {
@@ -301,7 +303,7 @@ final class DescriptionLoader {
             // it in the one table the query reads, so does this
             String suffix = "." + physical.name();
             return row.entrySet().stream().filter(e -> e.getKey().endsWith(suffix)).map(Map.Entry::getValue)
-                    .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                    .filter(Objects::nonNull).findFirst().orElse(null);
         }
         return row.get(physical.table().name() + "." + physical.name());
     }

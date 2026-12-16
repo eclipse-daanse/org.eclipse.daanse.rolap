@@ -24,7 +24,6 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
-import org.eclipse.emf.ecore.util.EcoreUtil;
 /**
  * EMF version of TestDefaultMeasureInVCForIncorrectMeasureNameModifier from
  * VirtualCubeTest. Creates a virtual cube "Sales vs Warehouse" without setting

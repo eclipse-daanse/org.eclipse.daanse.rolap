@@ -19,6 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
+import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
 import org.eclipse.daanse.rolap.testkit.junit.api.ContextModifier;
@@ -74,7 +75,7 @@ public final class ManagedContext implements ExtensionContext.Store.CloseableRes
         return managed;
     }
 
-    public org.eclipse.daanse.olap.api.Context<?> context() {
+    public Context<?> context() {
         return context;
     }
 

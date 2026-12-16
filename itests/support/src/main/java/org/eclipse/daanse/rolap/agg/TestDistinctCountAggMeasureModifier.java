@@ -20,6 +20,7 @@ import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
+import org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationColumnName;
@@ -31,6 +32,7 @@ import org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggre
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeFactory;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
@@ -47,6 +49,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+
 /**
  * EMF version of TestDistinctCountAggMeasureModifier from AggregationOnDistinctCountMeasuresTest.
  * Creates a complete new catalog with Sales cube, Time dimension, and aggregation table agg_c_10_sales_fact_1997.
@@ -311,10 +314,10 @@ public class TestDistinctCountAggMeasureModifier implements CatalogMappingSuppli
         CUBE_SALES.getMeasureGroups().add(MEASURE_GROUP);
 
         // Replace all cubes with just the Sales cube
-        this.catalog.getOwnedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class::isInstance);
-        this.catalog.getImportedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class::isInstance);
-        this.catalog.getOwnedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole.class::isInstance);
-        this.catalog.getImportedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole.class::isInstance);
+        this.catalog.getOwnedElement().removeIf(Cube.class::isInstance);
+        this.catalog.getImportedElement().removeIf(Cube.class::isInstance);
+        this.catalog.getOwnedElement().removeIf(AccessRole.class::isInstance);
+        this.catalog.getImportedElement().removeIf(AccessRole.class::isInstance);
         this.catalog.getImportedElement().add(CUBE_SALES);
     }
 

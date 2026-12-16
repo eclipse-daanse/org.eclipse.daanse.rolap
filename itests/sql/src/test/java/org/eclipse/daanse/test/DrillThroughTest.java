@@ -46,7 +46,9 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.MessageFormat;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -54,6 +56,7 @@ import javax.sql.DataSource;
 
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.olap.api.Context;
+import org.eclipse.daanse.olap.api.SqlStatement;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
@@ -67,10 +70,10 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.AfterEach;
@@ -81,7 +84,6 @@ import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 import org.eclipse.daanse.rolap.SchemaModifiersEmf;
 import org.eclipse.daanse.rolap.testkit.assertions.Cells;
-import org.eclipse.daanse.test.FoodmartData;
 
 /**
  * Test generation of SQL to access the fact table data underlying an MDX
@@ -464,13 +466,13 @@ class DrillThroughTest {
                 // the per-dialect variant else "generic" for a computed expression, or the quoted column —
                 // matching the engine's RawVariant rendering.
                 String nameExpStr;
-                if (exp instanceof org.eclipse.daanse.rolap.element.RolapColumn rc) {
+                if (exp instanceof RolapColumn rc) {
                     nameExpStr = star.getDialect().quoteIdentifier(rc.getTable(), rc.getName());
                 } else {
                     // Variants straight from the olap model (the rolap resolver is bundle-private
                     // since the common.util un-export): dialect-name -> sql, last write wins.
-                    java.util.Map<String, String> variants = new java.util.HashMap<>();
-                    for (org.eclipse.daanse.olap.api.SqlStatement sqlStmt : exp.getSqls()) {
+                    Map<String, String> variants = new HashMap<>();
+                    for (SqlStatement sqlStmt : exp.getSqls()) {
                         for (String d : sqlStmt.getDialects()) {
                             variants.put(d, sqlStmt.getSql());
                         }

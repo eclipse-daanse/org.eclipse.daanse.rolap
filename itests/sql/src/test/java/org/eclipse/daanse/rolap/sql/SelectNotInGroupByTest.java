@@ -26,17 +26,13 @@ package org.eclipse.daanse.rolap.sql;
 
 
 import static org.eclipse.daanse.rolap.testkit.assertions.Dialect.getDialect;
-import java.net.URL;
-import java.util.Map;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 
-import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.daanse.sql.dialect.api.Dialect;

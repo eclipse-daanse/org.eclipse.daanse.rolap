@@ -14,6 +14,7 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.rank;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.result.Result;
@@ -112,7 +113,7 @@ class RankOverInfinitiesTest {
                 + " SELECT {[Measures].[R]} ON 0, [Geo].[Geo].[City].Members ON 1 FROM [Sales]");
         List<String> cities = SmallWorld.names(result, 1);
         assertThat(cities).containsExactly("Paris", "Munich", "Erfurt", "Jena", "Weimar", "Los Angeles");
-        List<Double> ranks = new java.util.ArrayList<>();
+        List<Double> ranks = new ArrayList<>();
         for (int i = 0; i < cities.size(); i++) {
             ranks.add(SmallWorld.number(result, 0, i));
         }

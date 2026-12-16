@@ -21,7 +21,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
+import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
@@ -33,8 +39,11 @@ import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
+import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Verifies the SQL the agg tuple mapper produces — {@link TupleSqlMapper#aggTupleLevelMembersSql}
@@ -56,19 +65,19 @@ class AggTupleSqlMapperTest {
 
     private final Dialect ansi = new AnsiDialect();
 
-    private String render(org.eclipse.daanse.sql.statement.api.model.SelectStatement statement) {
+    private String render(SelectStatement statement) {
         return new DialectSqlRenderer(ansi).render(statement).sql();
     }
 
     // ---- fixtures ----------------------------------------------------------------------------
 
-    private static org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableSource(
+    private static TableSource tableSource(
             String physicalName, String alias) {
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn(physicalName);
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.TableSource.class);
+        TableSource ts =
+                mock(TableSource.class);
         when(ts.getTable()).thenReturn(ncs);
         when(ts.getAlias()).thenReturn(alias);
         return ts;
@@ -76,25 +85,25 @@ class AggTupleSqlMapperTest {
 
     /** An aggregate FACT table (its columns make a level COLLAPSED — isLevelCollapsed's rule). */
     private static AggStar.FactTable aggFactTable(String name) {
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource relation =
+        TableSource relation =
                 tableSource(name, name);
         AggStar.FactTable fact = mock(AggStar.FactTable.class);
         when(fact.getName()).thenReturn(name);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
         return fact;
     }
 
     /** An aggregate DIM table (plain Table — NOT FactTable, so its levels are NOT collapsed). */
     private static AggStar.Table aggDimTable(String name, AggStar.Table parent,
             RolapColumn joinLeft, RolapColumn joinRight) {
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource relation =
+        TableSource relation =
                 tableSource(name, name);
         AggStar.Table.JoinCondition jc = mock(AggStar.Table.JoinCondition.class);
         when(jc.getLeft()).thenReturn(joinLeft);
         when(jc.getRight()).thenReturn(joinRight);
         AggStar.Table table = mock(AggStar.Table.class);
         when(table.getName()).thenReturn(name);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
         when(table.hasParent()).thenReturn(true);
         when(table.getParent()).thenReturn(parent);
         when(table.hasJoinCondition()).thenReturn(true);
@@ -104,7 +113,7 @@ class AggTupleSqlMapperTest {
 
     private static AggStar.Table.Column aggColumn(AggStar.Table table, RolapColumn expression) {
         // Compute the node BEFORE the when() chains (Mockito unfinished-stubbing rule).
-        org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+        SqlExpression node =
                 JoinPlanner.expressionFor(expression);
         AggStar.Table.Column column = mock(AggStar.Table.Column.class);
         when(column.getExpression()).thenReturn(expression);
@@ -125,7 +134,7 @@ class AggTupleSqlMapperTest {
         when(l.getOrdinalExps()).thenAnswer(inv -> ordinals);
         when(l.ordinalExps()).thenAnswer(inv -> ordinals);
         when(l.getCaptionExp()).thenReturn(caption);
-        when(l.captionExp()).thenReturn(java.util.Optional.ofNullable(caption));
+        when(l.captionExp()).thenReturn(Optional.ofNullable(caption));
         when(l.getProperties()).thenReturn(new RolapProperty[0]);
         when(l.starProperties()).thenReturn(new RolapProperty[0]);
         when(l.getInternalType()).thenReturn(BestFitColumnType.STRING);
@@ -134,16 +143,16 @@ class AggTupleSqlMapperTest {
         when(l.getStarKeyColumn()).thenReturn(starColumn);
         when(l.starKeyColumn()).thenReturn(starColumn);
         when(l.getBaseStarKeyColumn(null)).thenReturn(starColumn);
-        when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starColumn);
+        when(l.starKeyColumn(null)).thenReturn(starColumn);
         return l;
     }
 
     private static RolapCubeHierarchy hierarchy(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation,
+            RelationalSource relation,
             RolapCubeLevel... levels) {
         RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
-        org.mockito.Mockito.doReturn(List.of(levels)).when(h).getLevels();
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+        Mockito.doReturn(List.of(levels)).when(h).getLevels();
         for (RolapCubeLevel level : levels) {
             when(level.getHierarchy()).thenReturn(h);
         }
@@ -301,25 +310,25 @@ class AggTupleSqlMapperTest {
     // ---- leaf-ward subtree: the having-join replays the WHOLE snowflake subset --------------
 
     /** A snowflake JoinSource (the mapping-model join mock). */
-    private static org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource left, String leftKey,
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource right, String rightKey) {
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column lk =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class);
+    private static JoinSource join(
+            RelationalSource left, String leftKey,
+            RelationalSource right, String rightKey) {
+        Column lk =
+                mock(Column.class);
         when(lk.getName()).thenReturn(leftKey);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column rk =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class);
+        Column rk =
+                mock(Column.class);
         when(rk.getName()).thenReturn(rightKey);
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement le =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement.class);
+        JoinedQueryElement le =
+                mock(JoinedQueryElement.class);
         when(le.getSource()).thenReturn(left);
         when(le.getKey()).thenReturn(lk);
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement re =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement.class);
+        JoinedQueryElement re =
+                mock(JoinedQueryElement.class);
         when(re.getSource()).thenReturn(right);
         when(re.getKey()).thenReturn(rk);
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource.class);
+        JoinSource j =
+                mock(JoinSource.class);
         when(j.getLeft()).thenReturn(le);
         when(j.getRight()).thenReturn(re);
         return j;

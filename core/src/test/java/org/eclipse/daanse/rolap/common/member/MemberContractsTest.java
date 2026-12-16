@@ -20,7 +20,10 @@ import java.util.List;
 
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.element.RolapLevel;
+
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * The small contracts other code relies on blindly: the no-op cache's
@@ -41,7 +44,7 @@ class MemberContractsTest {
         // itself since the K5 fix (it IS its own cache; removeMember
         // additionally bumps the fence registry but still returns null)
         MemberReader source = mock(MemberReader.class);
-        org.mockito.Mockito.when(source.setCache(org.mockito.Mockito.any())).thenReturn(true);
+        Mockito.when(source.setCache(Mockito.any())).thenReturn(true);
         NoCacheMemberReader cache = new NoCacheMemberReader(source);
         RolapMember offered = mock(RolapMember.class);
         Object key = cache.makeKey(null, "k");
@@ -107,7 +110,7 @@ class MemberContractsTest {
         registry.complete(stale, List.of());
 
         MemberLoadRegistry.Claim successor = registry.claim("key");
-        org.junit.jupiter.api.Assertions.assertThrows(
+        Assertions.assertThrows(
             IllegalArgumentException.class,
             () -> registry.complete(stale, List.of()));
         // the successor's claim still owns the key - a waiter joining now

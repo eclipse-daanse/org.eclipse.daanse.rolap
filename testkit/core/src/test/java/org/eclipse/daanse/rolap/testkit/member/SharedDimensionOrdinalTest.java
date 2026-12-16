@@ -23,10 +23,8 @@ import javax.sql.DataSource;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.result.Position;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
 import org.junit.jupiter.api.Test;
@@ -84,7 +82,7 @@ class SharedDimensionOrdinalTest {
                 """.formatted(cube);
         Result result = connection.execute(connection.parseQuery(mdx));
         return result.getAxes()[1].getPositions().stream()
-                .map(p -> (Member) p.get(p.size() - 1))
+                .map(p -> p.get(p.size() - 1))
                 .toList();
     }
 
@@ -105,7 +103,7 @@ class SharedDimensionOrdinalTest {
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
         insertRows(db.dataSource());
         TestContext ctx = new TestContext(db.dataSource(), db.dialect(), supplier);
-        return ((Context<?>) ctx).getConnectionWithDefaultRole();
+        return ctx.getConnectionWithDefaultRole();
     }
 
     private static void insertRows(DataSource dataSource) throws Exception {

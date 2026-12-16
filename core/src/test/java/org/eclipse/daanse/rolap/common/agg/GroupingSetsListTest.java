@@ -41,6 +41,8 @@ import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
 import org.eclipse.daanse.rolap.element.RolapCatalog;
+import org.eclipse.daanse.sql.dialect.api.Dialect;
+
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -149,7 +151,7 @@ class GroupingSetsListTest {
     when(tableMock.getAlias()).thenReturn("Table Mock");
     // SegmentBuilder.toHeader now renders compound predicates via DialectSqlRenderer(star.getDialect()),
     // so the star mock must supply a dialect (else the renderer ctor NPEs on null).
-    when(mock.getDialect()).thenReturn(mock(org.eclipse.daanse.sql.dialect.api.Dialect.class));
+    when(mock.getDialect()).thenReturn(mock(Dialect.class));
     return mock;
   }
 

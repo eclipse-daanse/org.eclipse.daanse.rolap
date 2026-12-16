@@ -48,15 +48,16 @@ import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.query.Quoting;
 import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.result.Result;
+import org.eclipse.daanse.olap.query.component.IdImpl;
 import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.assertions.MdxAssert;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -3476,8 +3477,8 @@ expected);
                     // the mapping's one level, by its name, holds every employee, as Mondrian names it; the
                     // hierarchy itself lists a level per depth
                     final Level level = (Level) schemaReader.getElementChild(hierarchy,
-                        new org.eclipse.daanse.olap.query.component.IdImpl.NameSegmentImpl("Employee Id",
-                            org.eclipse.daanse.olap.api.query.Quoting.QUOTED));
+                        new IdImpl.NameSegmentImpl("Employee Id",
+                            Quoting.QUOTED));
                     assertEquals("Employee Id Level 02", hierarchy.getLevels().get(1).getName());
                     final List<Member> memberList =
                         schemaReader.getLevelMembers(level, true);

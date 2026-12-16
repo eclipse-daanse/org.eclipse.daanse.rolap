@@ -15,6 +15,9 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.logic;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.olap.api.result.Result;
+
+import java.util.ArrayList;
+import java.util.List;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.ElementType;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target;
 import org.eclipse.daanse.olap.metadata.Olap;
@@ -109,7 +112,7 @@ class IsComparesTheSameElementTest {
                 + " SELECT {[Measures].[NoParent], [Measures].[IsJena], [Measures].[IsCity]} ON 0,"
                 + " {[Geo].[Geo].[All Geo], [Geo].[Geo].[Germany].[Thuringia].[Jena],"
                 + " [Geo].[Geo].[Germany].[Thuringia].[Erfurt]} ON 1 FROM [Sales]");
-        java.util.List<Double> values = new java.util.ArrayList<>();
+        List<Double> values = new ArrayList<>();
         for (int row = 0; row < 3; row++) {
             for (int c = 0; c < 3; c++) {
                 values.add(SmallWorld.number(result, c, row));

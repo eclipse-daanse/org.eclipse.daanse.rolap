@@ -61,7 +61,6 @@ import org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.daanse.rolap.testkit.junit.api.Roles;
 import org.eclipse.emf.ecore.util.EcoreUtil;

@@ -14,7 +14,6 @@
 package org.eclipse.daanse.rolap.aggmatcher;
 
 
-import java.util.Collection;
 import java.util.List;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
@@ -32,6 +31,7 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeFactory;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
@@ -48,11 +48,12 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelDefinition;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Member;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
+
 public class ExplicitRecognizerTestModifierEmf implements CatalogMappingSupplier {
 
     protected final Catalog catalog;
@@ -155,8 +156,8 @@ public class ExplicitRecognizerTestModifierEmf implements CatalogMappingSupplier
 
         // Clear existing cubes and add the new one
         catalog.setName("FoodMart");
-        catalog.getOwnedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class::isInstance);
-        catalog.getImportedElement().removeIf(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class::isInstance);
+        catalog.getOwnedElement().removeIf(Cube.class::isInstance);
+        catalog.getImportedElement().removeIf(Cube.class::isInstance);
         catalog.getImportedElement().add(extraColCube);
     }
 
@@ -279,7 +280,7 @@ public class ExplicitRecognizerTestModifierEmf implements CatalogMappingSupplier
         // Set default measure if provided
         String defaultMeasureName = getDefaultMeasure();
         if (defaultMeasureName != null) {
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike defaultMeasure = resolveMeasure(defaultMeasureName);
+            MemberLike defaultMeasure = resolveMeasure(defaultMeasureName);
             if (defaultMeasure != null) {
                 cube.setDefaultMeasure(defaultMeasure);
             }
@@ -376,7 +377,7 @@ public class ExplicitRecognizerTestModifierEmf implements CatalogMappingSupplier
         // Year level
         Level yearLevel = LevelFactory.eINSTANCE.createLevel();
         yearLevel.setName("Year");
-        Column yearCol = (Column) getYearCol();
+        Column yearCol = getYearCol();
         if (yearCol != null) {
             yearLevel.setColumn(yearCol);
         }
@@ -387,7 +388,7 @@ public class ExplicitRecognizerTestModifierEmf implements CatalogMappingSupplier
         // Quarter level
         Level quarterLevel = LevelFactory.eINSTANCE.createLevel();
         quarterLevel.setName("Quarter");
-        Column quarterCol = (Column) getQuarterCol();
+        Column quarterCol = getQuarterCol();
         if (quarterCol != null) {
             quarterLevel.setColumn(quarterCol);
         }
@@ -397,21 +398,21 @@ public class ExplicitRecognizerTestModifierEmf implements CatalogMappingSupplier
         // Month level
         Level monthLevel = LevelFactory.eINSTANCE.createLevel();
         monthLevel.setName("Month");
-        Column monthCol = (Column) getMonthCol();
+        Column monthCol = getMonthCol();
         if (monthCol != null) {
             monthLevel.setColumn(monthCol);
         }
-        Column monthCaptionCol = (Column) getMonthCaptionCol();
+        Column monthCaptionCol = getMonthCaptionCol();
         if (monthCaptionCol != null) {
             monthLevel.setCaptionColumn(monthCaptionCol);
         }
-        Column monthOrdinalCol = (Column) getMonthOrdinalCol();
+        Column monthOrdinalCol = getMonthOrdinalCol();
         if (monthOrdinalCol != null) {
             OrderedColumn oc1 = RelationalFactory.eINSTANCE.createOrderedColumn();
             oc1.setColumn(monthOrdinalCol);
             monthLevel.getOrdinalColumns().add(oc1);
         }
-        Column monthNameCol = (Column) getMonthNameCol();
+        Column monthNameCol = getMonthNameCol();
         if (monthNameCol != null) {
             monthLevel.setNameColumn(monthNameCol);
         }
@@ -460,7 +461,7 @@ public class ExplicitRecognizerTestModifierEmf implements CatalogMappingSupplier
         return connector;
     }
 
-    protected org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike resolveMeasure(String defaultMeasure) {
+    protected MemberLike resolveMeasure(String defaultMeasure) {
         switch (defaultMeasure) {
             case "Unit Sales":
                 return unitSales;

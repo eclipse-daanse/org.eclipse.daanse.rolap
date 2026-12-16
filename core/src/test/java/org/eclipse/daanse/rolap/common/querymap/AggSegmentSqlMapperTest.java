@@ -16,6 +16,7 @@ package org.eclipse.daanse.rolap.common.querymap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -376,7 +377,7 @@ class AggSegmentSqlMapperTest {
     @Test
     void computedColumnProjectsItsRawVariantNode() {
         AggFromTable fact = table("agg_c_10_sales_fact_1997", null, null);
-        SqlExpression computed = Expressions.rawVariant(java.util.Map.of(
+        SqlExpression computed = Expressions.rawVariant(Map.of(
                 "generic", "\"agg_c_10_sales_fact_1997\".\"the_year\" + 1"));
         List<AggSegmentColumn> columns = List.of(
                 new AggSegmentColumn(fact, computed, BestFitColumnType.INT, null, "the_year_next"));

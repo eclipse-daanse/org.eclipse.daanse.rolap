@@ -30,7 +30,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
-
+import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.type.NullType;
@@ -60,7 +60,7 @@ class NumberSqlCompilerTest {
 
         RolapNativeSql sql = new RolapNativeSql(
             NativeSqlContext.scratch(
-                org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of(dialect)),
+                SqlQueryCapabilities.of(dialect)),
             null, null, null);
         compiler = sql.new NumberSqlCompiler();
     }

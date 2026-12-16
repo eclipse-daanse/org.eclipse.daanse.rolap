@@ -31,6 +31,7 @@ package org.eclipse.daanse.rolap.element;
 import java.util.List;
 import java.util.Objects;
 
+import org.eclipse.daanse.olap.api.SqlStatement;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.rolap.common.RolapSqlStatement;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
@@ -61,7 +62,7 @@ public class RolapColumn extends RolapSqlExpression {
     }
 
     @Override
-	public List<org.eclipse.daanse.olap.api.SqlStatement> getSqls() {
+	public List<SqlStatement> getSqls() {
 		return List.of(RolapSqlStatement.builder()
 				.withSql( table == null ? name : new StringBuilder(table).append(".").append(name).toString())
 				.withDialects(List.of("generic"))

@@ -31,6 +31,7 @@ import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Level;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 
 /**
@@ -77,10 +78,10 @@ public class DescendantsCrossJoinArg implements CrossJoinArg {
         if (!(obj instanceof DescendantsCrossJoinArg that)) {
             return false;
         }
-        if (!java.util.Objects.equals(this.level, that.level)) {
+        if (!Objects.equals(this.level, that.level)) {
             return false;
         }
-        return java.util.Objects.equals(this.member, that.member);
+        return Objects.equals(this.member, that.member);
     }
 
     @Override

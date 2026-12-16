@@ -32,14 +32,17 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.rolap.common.star.RolapStarRegistry;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
-import org.eclipse.daanse.rolap.mapping.model.RolapMappingFactory;
+import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.junit.jupiter.api.Test;
 
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
+
 class RolapUtilTest {
 
   private static final String FILTER_QUERY =
@@ -53,7 +56,7 @@ class RolapUtilTest {
   @Test
   void makeRolapStarKeyUnmodifiable() throws Exception {
       assertThatThrownBy(() -> {
-          org.eclipse.daanse.cwm.model.cwm.resource.relational.Table t = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+          Table t = RelationalFactory.eINSTANCE.createTable();
           t.setName("getFactTable())");
           SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
           sqlStatement.getDialects().add("mysql");
@@ -71,7 +74,7 @@ class RolapUtilTest {
   @Test
   void makeRolapStarKeyByFactTableName() throws Exception {
     //fact = SchemaUtil.parse(getFactTableWithSQLFilter(), TableQueryMappingImpl.class);
-      org.eclipse.daanse.cwm.model.cwm.resource.relational.Table t = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+      Table t = RelationalFactory.eINSTANCE.createTable();
       t.setName("getFactTable())");
       SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
       sqlStatement.getDialects().add("mysql");
@@ -91,7 +94,7 @@ class RolapUtilTest {
   @Test
   void makeRolapStarKeyFactTableWithSQLFilter() throws Exception {
     //fact = SchemaUtil.parse(getFactTableWithSQLFilter(), TableQueryMappingImpl.class);
-      org.eclipse.daanse.cwm.model.cwm.resource.relational.Table t = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+      Table t = RelationalFactory.eINSTANCE.createTable();
       t.setName("getFactTable())");
       SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
       sqlStatement.getDialects().add("mysql");
@@ -114,7 +117,7 @@ class RolapUtilTest {
   void makeRolapStarKeyFactTableWithEmptyFilter()
       throws Exception {
     //fact = SchemaUtil.parse(getFactTableWithEmptySQLFilter(), TableQueryMappingImpl.class);
-      org.eclipse.daanse.cwm.model.cwm.resource.relational.Table t = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+      Table t = RelationalFactory.eINSTANCE.createTable();
       t.setName("getFactTable())");
       SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
       sqlStatement.getDialects().add("mysql");
@@ -135,7 +138,7 @@ class RolapUtilTest {
   void makeRolapStarKeyFactTableWithoutSQLFilter()
       throws Exception {
     //fact = SchemaUtil.parse(getFactTableWithoutSQLFilter(), TableQueryMappingImpl.class);
-      org.eclipse.daanse.cwm.model.cwm.resource.relational.Table t = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+      Table t = RelationalFactory.eINSTANCE.createTable();
       t.setName("getFactTable())");
       
       fact = SourceFactory.eINSTANCE.createTableSource();
@@ -157,8 +160,8 @@ class RolapUtilTest {
       assertThat(polapStarKey.getFirst()).isEqualTo(RELATION_ALIAS);
   }
 
-  private static org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource getFactRelationMock() throws Exception {
-	  org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource factMock = mock(org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource.class);
+  private static RelationalSource getFactRelationMock() throws Exception {
+	  RelationalSource factMock = mock(InlineTableSource.class);
     when(factMock.getAlias()).thenReturn(RELATION_ALIAS);
     return factMock;
   }

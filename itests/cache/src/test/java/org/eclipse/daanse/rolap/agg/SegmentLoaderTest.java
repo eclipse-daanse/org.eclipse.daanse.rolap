@@ -105,7 +105,7 @@ class SegmentLoaderTest extends BatchTestCase {
         cacheMgr =
             (SegmentCacheManager) ((AbstractBasicContext) connection
                 .getContext()).getAggregationManager().getSegmentCacheManager();
-        statement = ((Connection) connection).getInternalStatement();
+        statement = connection.getInternalStatement();
         execution = new ExecutionImpl(statement, Optional.of(Duration.ofMillis(1000)));
         executionContext = execution.asContext();
         cacheMgr = (SegmentCacheManager) ((AbstractBasicContext)execution.getDaanseStatement().getDaanseConnection()
@@ -756,8 +756,8 @@ class SegmentLoaderTest extends BatchTestCase {
      * order (last axis fastest) - the order the removed dataset iterator
      * used to walk.
      */
-    private static java.util.List<CellKey> allPositions(SegmentWithData segment) {
-        org.eclipse.daanse.rolap.common.agg.SegmentAxis[] axes = segment.getAxes();
+    private static List<CellKey> allPositions(SegmentWithData segment) {
+        SegmentAxis[] axes = segment.getAxes();
         int arity = axes.length;
         int[] lengths = new int[arity];
         int total = 1;
@@ -765,7 +765,7 @@ class SegmentLoaderTest extends BatchTestCase {
             lengths[i] = axes[i].getKeys().length;
             total *= lengths[i];
         }
-        java.util.List<CellKey> keys = new java.util.ArrayList<>(total);
+        List<CellKey> keys = new ArrayList<>(total);
         int[] pos = new int[arity];
         for (int c = 0; c < total; c++) {
             keys.add(CellKey.Generator.newCellKey(pos.clone()));

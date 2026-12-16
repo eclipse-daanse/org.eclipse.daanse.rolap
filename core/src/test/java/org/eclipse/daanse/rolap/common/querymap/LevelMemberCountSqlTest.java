@@ -21,12 +21,14 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.HideMemberCondition;
 import org.eclipse.daanse.olap.api.element.LevelType;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.element.OlapMetaDataBase;
 import org.eclipse.daanse.rolap.common.sqlbuild.CountQueries;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.rolap.common.sqlbuild.TupleSqlMapper;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
@@ -37,9 +39,11 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
+import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.eclipse.emf.common.util.BasicEList;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Verifies the level-cardinality count query {@link TupleSqlMapper#levelMemberCountSql} builds — a
@@ -65,13 +69,13 @@ class LevelMemberCountSqlTest {
     private static List<RolapLevel> customerLevels() {
         TableSource customerSource = mock(TableSource.class);
         when(customerSource.getAlias()).thenReturn("customer");
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn("customer");
         when(customerSource.getTable()).thenReturn(ncs);
 
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(customerSource); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getUniqueName()).thenReturn("[Customer]");
         when(hierarchy.getDimension()).thenReturn(mock(Dimension.class));
         when(hierarchy.tableExists("customer")).thenReturn(true);
@@ -98,7 +102,7 @@ class LevelMemberCountSqlTest {
                 OlapMetaDataBase.empty());
     }
 
-    private static String render(org.eclipse.daanse.sql.statement.api.model.SelectStatement stmt) {
+    private static String render(SelectStatement stmt) {
         return new DialectSqlRenderer(new AnsiDialect()).render(stmt).sql();
     }
 
@@ -207,7 +211,7 @@ class LevelMemberCountSqlTest {
         when(view.getSql()).thenReturn(dsv);
 
         RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(view); org.mockito.Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        { var described = DescribedForTests.of(view); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getUniqueName()).thenReturn("[Promo]");
         when(hierarchy.getDimension()).thenReturn(mock(Dimension.class));
         when(hierarchy.tableExists("v")).thenReturn(true);

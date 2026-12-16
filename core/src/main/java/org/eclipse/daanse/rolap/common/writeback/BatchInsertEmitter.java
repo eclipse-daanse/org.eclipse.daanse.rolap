@@ -14,6 +14,8 @@
 package org.eclipse.daanse.rolap.common.writeback;
 
 import org.eclipse.daanse.olap.api.element.Cube;
+
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -42,7 +44,7 @@ public class BatchInsertEmitter {
                 .map(c -> c.getColumn().getName()).toList();
         final String sql = buildInsertSql(dialect, writebackTable.getSchema(), writebackTable.getName(), dataColumns,
                 withUser);
-        try (final java.sql.Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (final Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
         	boolean prev = conn.getAutoCommit();
             conn.setAutoCommit(false);
             int n = 0;

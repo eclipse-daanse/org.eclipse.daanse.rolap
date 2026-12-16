@@ -40,6 +40,7 @@ import org.eclipse.daanse.olap.spi.SegmentHeader;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheStats;
 import org.eclipse.daanse.rolap.core.api.Constants;
+import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.CatalogFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
@@ -99,7 +100,7 @@ class SegmentCacheWhiteboardServiceTest {
     @Mock
     SqlGuardFactory sqlGuardFactory;
 
-    org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping = CatalogFactory.eINSTANCE.createCatalog();
+    Catalog catalogMapping = CatalogFactory.eINSTANCE.createCatalog();
 
     @Test
     void cacheServiceAttachesAndDetachesAtRuntime(

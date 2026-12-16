@@ -30,6 +30,8 @@ import java.util.List;
 import org.eclipse.daanse.olap.spi.SegmentBody;
 import org.eclipse.daanse.olap.spi.SegmentCache;
 import org.eclipse.daanse.olap.spi.SegmentHeader;
+import org.eclipse.daanse.olap.util.ByteString;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -180,7 +182,7 @@ public final class SegmentCacheWorker {
 
     /** One star's headers; degrades to empty like the full listing. */
     public List<SegmentHeader> getSegmentHeaders(
-            org.eclipse.daanse.olap.util.ByteString schemaChecksum,
+            ByteString schemaChecksum,
             String rolapStarFactTableName) {
         checkThread();
         if (closing) {

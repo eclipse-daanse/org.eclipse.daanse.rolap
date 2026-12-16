@@ -17,11 +17,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.util.Optional;
-
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint.CalcLift;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
+
 import org.junit.jupiter.api.Test;
 
 /**
@@ -75,8 +75,8 @@ class CalcLiftLabelTest {
                 mock(RolapNativeTopCount.TopCountConstraint.class);
         when(tc.toContribution(null, null)).thenCallRealMethod();
         when(tc.executedCalcLift()).thenCallRealMethod(); // LIFTED
-        org.eclipse.daanse.rolap.common.sql.ContributionResult sentinel =
-                org.eclipse.daanse.rolap.common.sql.ContributionResult.of(ConstraintContribution.EMPTY);
+        ContributionResult sentinel =
+                ContributionResult.of(ConstraintContribution.EMPTY);
         when(tc.toContribution(null, null, CalcLift.LIFTED)).thenReturn(sentinel);
 
         assertThat(tc.toContribution(null, null)).isSameAs(sentinel);

@@ -17,9 +17,14 @@ import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
+
+import java.util.List;
 import java.util.Optional;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.rolap.element.RolapProperty;
+import org.eclipse.daanse.sql.model.type.BestFitColumnType;
+import org.eclipse.daanse.sql.model.type.Datatype;
 
 /**
  * The level in the SQL family: its column in the star. Read through {@link Star#of(org.eclipse.daanse.olap.api.element.Level)}.
@@ -51,13 +56,13 @@ public interface StarLevelBinding {
     SqlExpression keyExp();
 
     /** The SQL type of the key column. */
-    org.eclipse.daanse.sql.model.type.Datatype keyDatatype();
+    Datatype keyDatatype();
 
     /** The SQL type the key column is declared with in the database description; {@code null} when unknown. */
-    org.eclipse.daanse.sql.model.type.Datatype physicalKeyDatatype();
+    Datatype physicalKeyDatatype();
 
     /** The expressions the members are ordered by; empty when they are ordered by key. */
-    java.util.List<? extends SqlExpression> ordinalExps();
+    List<? extends SqlExpression> ordinalExps();
 
     /** The expression of a member's parent key (parent-child level). */
     Optional<SqlExpression> parentExp();
@@ -66,10 +71,10 @@ public interface StarLevelBinding {
     String nullParentValue();
 
     /** The Java type the key values are read as. */
-    org.eclipse.daanse.sql.model.type.BestFitColumnType internalType();
+    BestFitColumnType internalType();
 
     /** The member properties with their expressions. */
-    org.eclipse.daanse.rolap.element.RolapProperty[] starProperties();
+    RolapProperty[] starProperties();
 
     /** Whether the members are ordered by ordinal expressions of their own (not by key). */
     boolean hasOrdinalExp();

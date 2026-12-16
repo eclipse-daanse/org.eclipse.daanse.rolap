@@ -14,7 +14,12 @@ package org.eclipse.daanse.rolap.common.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.api.Assertions;
+
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ContentIdentityTest {
 
@@ -63,34 +68,34 @@ class ContentIdentityTest {
         assertThat(vm1).isNotEqualTo(vm2);
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void aMissingFieldIsNotTheTextNull() {
         byte[] mapping = new byte[32];
-        org.junit.jupiter.api.Assertions.assertFalse(java.util.Arrays.equals(
+        Assertions.assertFalse(Arrays.equals(
                 ContentIdentity.sha256(mapping, "jdbc:x://h/db", null, "c", "s", ""),
                 ContentIdentity.sha256(mapping, "jdbc:x://h/db", "null", "c", "s", "")));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = { "jdbc:h2:file:///data/db", "jdbc:sqlite:///x", "jdbc:h2:mem:test",
+    @ParameterizedTest
+    @ValueSource(strings = { "jdbc:h2:file:///data/db", "jdbc:sqlite:///x", "jdbc:h2:mem:test",
             "jdbc:duckdb:/tmp/a.db" })
     void aFileOrMemoryDatabaseIsNodeLocal(String url) {
-        org.junit.jupiter.api.Assertions.assertTrue(ContentIdentity.isNodeLocal(url), url);
+        Assertions.assertTrue(ContentIdentity.isNodeLocal(url), url);
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void aServerDatabaseIsShared() {
-        org.junit.jupiter.api.Assertions.assertFalse(ContentIdentity.isNodeLocal("jdbc:postgresql://db.example:5432/shop"));
+        Assertions.assertFalse(ContentIdentity.isNodeLocal("jdbc:postgresql://db.example:5432/shop"));
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void theFingerprintIsTheLowerCaseHexOfTheThirtyTwoBytes() {
         byte[] digest = new byte[32];
         digest[0] = (byte) 0xAB;
         CatalogContentKey key = CatalogContentKey.of("Shop", digest);
-        org.junit.jupiter.api.Assertions.assertEquals(64, key.contentFingerprint().length());
-        org.junit.jupiter.api.Assertions.assertTrue(key.contentFingerprint().startsWith("ab00"), key.contentFingerprint());
-        org.junit.jupiter.api.Assertions.assertEquals(key, CatalogContentKey.of("Shop", digest.clone()));
-        org.junit.jupiter.api.Assertions.assertNotEquals(key, CatalogContentKey.of("Other", digest));
+        Assertions.assertEquals(64, key.contentFingerprint().length());
+        Assertions.assertTrue(key.contentFingerprint().startsWith("ab00"), key.contentFingerprint());
+        Assertions.assertEquals(key, CatalogContentKey.of("Shop", digest.clone()));
+        Assertions.assertNotEquals(key, CatalogContentKey.of("Other", digest));
     }
 }

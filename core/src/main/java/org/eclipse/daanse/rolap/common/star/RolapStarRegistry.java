@@ -39,17 +39,18 @@ import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 
 /**
  * A registry for {@link RolapStar}s of this Schema.
  */
 public class RolapStarRegistry {
 	private final Map<List<String>, RolapStar> stars = new HashMap<>();
-	private org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema;
+	private SqlCatalog schema;
 	private Context<?> context;
 
-	public RolapStarRegistry(org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema, Context context) {
+	public RolapStarRegistry(SqlCatalog schema, Context context) {
 		this.schema = schema;
 		this.context = context;
 	}
@@ -59,7 +60,7 @@ public class RolapStarRegistry {
 	 *
 	 * {@link RolapStar.Table#addJoin} works in a similar way.
 	 */
-	public RolapStar getOrCreateStar(final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource fact) {
+	public RolapStar getOrCreateStar(final RelationalSource fact) {
 		final List<String> rolapStarKey = RolapUtil.makeRolapStarKey(fact);
 		RolapStar star;
 		boolean created = false;
@@ -94,7 +95,7 @@ public class RolapStarRegistry {
 	 * serves only a fact whose alias collides with a registered star (a
 	 * writeback session view).
 	 */
-	public RolapStar makeRolapStar(final org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource fact) {
+	public RolapStar makeRolapStar(final RelationalSource fact) {
 		return new RolapStar(schema, context, fact);
 	}
 

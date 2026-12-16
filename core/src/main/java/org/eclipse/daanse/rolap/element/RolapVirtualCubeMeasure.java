@@ -25,6 +25,8 @@
 
 package org.eclipse.daanse.rolap.element;
 
+import java.util.Optional;
+
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.element.MetaData;
 import org.eclipse.daanse.olap.api.element.VirtualCubeMeasure;
@@ -80,7 +82,7 @@ public class RolapVirtualCubeMeasure
 
     /** The group of the measure of the cube this one is taken from. */
     @Override
-    public java.util.Optional<String> measureGroup() {
+    public Optional<String> measureGroup() {
         return cubeMeasure.measureGroup();
     }
 

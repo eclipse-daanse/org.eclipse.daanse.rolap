@@ -13,11 +13,11 @@
  */
 package org.eclipse.daanse.rolap.common.util;
 
-
+import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
 
 
 public class ViewUtil {
-    public static ViewCodeSet getCodeSet(org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource view) {
+    public static ViewCodeSet getCodeSet(SqlSelectSource view) {
         return ViewCodeSet.fromMappingSqlStatement(view.getSql().getDialectStatements());
     }
 

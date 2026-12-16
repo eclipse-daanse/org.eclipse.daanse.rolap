@@ -17,10 +17,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import org.eclipse.daanse.olap.api.sql.SqlExpression;
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
+
+import java.util.List;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 /**
  * Unit tests for {@link QueryRecorder}.
@@ -35,7 +40,7 @@ class SqlQueryTest {
         dialect = mock(Dialect.class);
         when(dialect.allowsFromAlias()).thenReturn(true);
         when(dialect.allowsFieldAlias()).thenReturn(true);
-        when(dialect.quoteIdentifier(org.mockito.ArgumentMatchers.anyString()))
+        when(dialect.quoteIdentifier(ArgumentMatchers.anyString()))
             .thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
         sqlQuery = new QueryRecorder(false);
     }
@@ -122,7 +127,7 @@ class SqlQueryTest {
 
     // ---- addJoinCondition no-op semantics ----
 
-    private java.util.List<QueryTape.JoinEdge> joinEdges() {
+    private List<QueryTape.JoinEdge> joinEdges() {
         return sqlQuery.ops().ops().stream()
             .filter(QueryTape.JoinEdge.class::isInstance)
             .map(QueryTape.JoinEdge.class::cast)
@@ -134,8 +139,8 @@ class SqlQueryTest {
         sqlQuery.addFromTable(null, "sales_fact", "sales_fact", null, null, false);
         sqlQuery.addFromTable(null, "agg_time", "agg_time", null, null, false);
         sqlQuery.addJoinCondition(
-            new org.eclipse.daanse.rolap.element.RolapColumn("sales_fact", "time_id"),
-            new org.eclipse.daanse.rolap.element.RolapColumn("agg_time", "time_id"));
+            new RolapColumn("sales_fact", "time_id"),
+            new RolapColumn("agg_time", "time_id"));
         assertThat(joinEdges()).hasSize(1);
         assertThat(joinEdges().get(0).leftAlias()).isEqualTo("sales_fact");
         assertThat(joinEdges().get(0).rightAlias()).isEqualTo("agg_time");
@@ -147,8 +152,8 @@ class SqlQueryTest {
         // parent-walk guard; silent no-op, no edge.
         sqlQuery.addFromTable(null, "sales_fact", "sales_fact", null, null, false);
         sqlQuery.addJoinCondition(
-            new org.eclipse.daanse.rolap.element.RolapColumn("sales_fact", "time_id"),
-            new org.eclipse.daanse.rolap.element.RolapColumn("not_in_from", "time_id"));
+            new RolapColumn("sales_fact", "time_id"),
+            new RolapColumn("not_in_from", "time_id"));
         assertThat(joinEdges()).isEmpty();
     }
 
@@ -160,10 +165,10 @@ class SqlQueryTest {
         // emitted this condition unconditionally as a WHERE string.
         sqlQuery.addFromTable(null, "sales_fact", "sales_fact", null, null, false);
         sqlQuery.addFromTable(null, "agg_time", "agg_time", null, null, false);
-        org.eclipse.daanse.olap.api.sql.SqlExpression computed =
-            mock(org.eclipse.daanse.olap.api.sql.SqlExpression.class);
+        SqlExpression computed =
+            mock(SqlExpression.class);
         sqlQuery.addJoinCondition(computed,
-            new org.eclipse.daanse.rolap.element.RolapColumn("agg_time", "time_id"));
+            new RolapColumn("agg_time", "time_id"));
         assertThat(joinEdges()).isEmpty();
     }
 }

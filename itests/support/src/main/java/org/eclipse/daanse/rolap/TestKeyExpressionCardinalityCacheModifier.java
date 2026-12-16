@@ -21,6 +21,7 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSup
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
@@ -37,6 +38,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
+
 /**
  * EMF version of TestKeyExpressionCardinalityCacheModifier from TestAggregationManager.
  * Creates two cubes "Sales1" and "Sales2" with dimensions that use SQL expressions for key columns.
@@ -141,7 +143,7 @@ public class TestKeyExpressionCardinalityCacheModifier implements CatalogMapping
         SQL_STMT_STORE1_GENERIC.setBody("store_country");
 
         // Create SQL expression column for Store1
-        SQL_EXPR_COLUMN_STORE1 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
+        SQL_EXPR_COLUMN_STORE1 = RelationalFactory.eINSTANCE.createExpressionColumn();
         SQL_EXPR_COLUMN_STORE1.getSqls().addAll(List.of(
             SQL_STMT_STORE1_ORACLE,
             SQL_STMT_STORE1_HSQLDB,
@@ -176,7 +178,7 @@ public class TestKeyExpressionCardinalityCacheModifier implements CatalogMapping
         SQL_STMT_STORE2_GENERIC.setBody("store_country");
 
         // Create SQL expression column for Store2
-        SQL_EXPR_COLUMN_STORE2 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
+        SQL_EXPR_COLUMN_STORE2 = RelationalFactory.eINSTANCE.createExpressionColumn();
         SQL_EXPR_COLUMN_STORE2.getSqls().addAll(List.of(
             SQL_STMT_STORE2_ORACLE,
             SQL_STMT_STORE2_DERBY,

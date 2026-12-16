@@ -14,27 +14,49 @@ package org.eclipse.daanse.rolap.common.binding;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import org.eclipse.daanse.olap.api.DataTypeJdbc;
+import org.eclipse.daanse.olap.api.access.Role;
+import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Measure;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.result.AllocationPolicy;
 import org.eclipse.daanse.olap.cache.CachePolicy;
 import org.eclipse.daanse.olap.key.BitKey;
+import org.eclipse.daanse.olap.metadata.model.PhysicalCubeDef;
+import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.olap.metadata.relational.SqlStatement;
+import org.eclipse.daanse.olap.runtime.RuntimeCube;
+import org.eclipse.daanse.rolap.common.EnumConvertor;
 import org.eclipse.daanse.rolap.common.aggmatcher.ExplicitRules;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.rolap.common.writeback.PendingFact;
 import org.eclipse.daanse.rolap.common.writeback.RolapWritebackTable;
+import org.eclipse.daanse.rolap.common.writeback.WritebackFactView;
+import org.eclipse.daanse.rolap.common.writeback.WritebackUtil;
+import org.eclipse.daanse.sql.dialect.api.Dialect;
+import org.eclipse.daanse.sql.model.type.Datatype;
+
+import org.slf4j.LoggerFactory;
 
 /**
  * A cube's binding in the SQL family for the tree the binder builds: its star, the usages its
  * hierarchies join the star by, the columns of its closures, its aggregation rules. What {@code RolapCube} carries
  * for the ROLAP tree beside its elements.
  */
-public final class SqlCubeBinding implements StarCubeBinding, org.eclipse.daanse.olap.runtime.RuntimeCube.CountsAtomicCells,
-        org.eclipse.daanse.olap.runtime.RuntimeCube.WritesThrough {
+public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.CountsAtomicCells,
+        RuntimeCube.WritesThrough {
 
     private final Cube cube;
     private final RolapStar star;
@@ -70,11 +92,11 @@ public final class SqlCubeBinding implements StarCubeBinding, org.eclipse.daanse
      * {@code Fact Count} the description carries), as RolapCube.getAtomicCellCountMeasure answers.
      */
     @Override
-    public Optional<org.eclipse.daanse.olap.api.element.Member> atomicCellCountMeasure() {
+    public Optional<Member> atomicCellCountMeasure() {
         if (factCount == null) {
             return Optional.empty();
         }
-        for (org.eclipse.daanse.olap.api.element.Member measure : cube.getMeasures()) {
+        for (Member measure : cube.getMeasures()) {
             if (Star.isStored(measure) && Star.of(measure).starMeasure() == factCount) {
                 return Optional.of(measure);
             }
@@ -179,7 +201,7 @@ public final class SqlCubeBinding implements StarCubeBinding, org.eclipse.daanse
 
     @Override
     public CachePolicy cachePolicy() {
-        return ((org.eclipse.daanse.olap.runtime.RuntimeCube) cube).cachePolicy();
+        return ((RuntimeCube) cube).cachePolicy();
     }
 
     @Override
@@ -188,8 +210,8 @@ public final class SqlCubeBinding implements StarCubeBinding, org.eclipse.daanse
     }
 
     private volatile boolean sessionRowsActive;
-    private final org.eclipse.daanse.rolap.common.writeback.PendingFact pendingFact =
-            new org.eclipse.daanse.rolap.common.writeback.PendingFact();
+    private final PendingFact pendingFact =
+            new PendingFact();
     private WritebackSupport writeback;
 
     /** What the catalog gives this binding to keep written values; set by the star binder. */
@@ -207,7 +229,7 @@ public final class SqlCubeBinding implements StarCubeBinding, org.eclipse.daanse
     @Override
     public boolean takesWrites() {
         if (virtual) {
-            return cube.getMeasures().stream().anyMatch(m -> m instanceof org.eclipse.daanse.olap.api.element.Measure
+            return cube.getMeasures().stream().anyMatch(m -> m instanceof Measure
                     measure && !m.isCalculated() && measure.takesWrites());
         }
         return cube.getHierarchies().stream().anyMatch(Hierarchy::isScenario) || writebackTable.isPresent();
@@ -228,13 +250,13 @@ public final class SqlCubeBinding implements StarCubeBinding, org.eclipse.daanse
      * native tuple lists are dropped at its end; a committed-only bracket is shared state and not vetoed.
      */
     @Override
-    public <T> T withPendingRows(List<java.util.Map<String, java.util.Map.Entry<org.eclipse.daanse.olap.api.DataTypeJdbc,
+    public <T> T withPendingRows(List<Map<String, Map.Entry<DataTypeJdbc,
             Object>>> sessionValues, Supplier<T> work) {
         if (!isWriteEnabled() || writeback == null) {
             return work.get();
         }
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource view = writebackView(
-                org.eclipse.daanse.rolap.common.EnumConvertor.convertSessionValues(sessionValues));
+        RelationalSource view = writebackView(
+                EnumConvertor.convertSessionValues(sessionValues));
         if (view == null) {
             return work.get();
         }
@@ -261,29 +283,29 @@ public final class SqlCubeBinding implements StarCubeBinding, org.eclipse.daanse
     }
 
     /** The fact source the bracket reads: the writeback view over the cube's fact table, or null for none. */
-    private org.eclipse.daanse.olap.metadata.relational.RelationalSource writebackView(
-            List<java.util.Map<String, java.util.Map.Entry<org.eclipse.daanse.sql.model.type.Datatype, Object>>> rows) {
-        if (!(((org.eclipse.daanse.olap.runtime.RuntimeCube) cube).binding()
-                instanceof org.eclipse.daanse.olap.metadata.model.PhysicalCubeDef def) || def.facts().isEmpty()) {
+    private RelationalSource writebackView(
+            List<Map<String, Map.Entry<Datatype, Object>>> rows) {
+        if (!(((RuntimeCube) cube).binding()
+                instanceof PhysicalCubeDef def) || def.facts().isEmpty()) {
             return null;
         }
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource fact = def.facts().get().source();
-        org.eclipse.daanse.sql.dialect.api.Dialect dialect = writeback.dialect();
+        RelationalSource fact = def.facts().get().source();
+        Dialect dialect = writeback.dialect();
         RolapWritebackTable table = writebackTable.get();
-        String alias = org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(fact);
-        if (fact instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table factTable) {
-            String sql = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.over(table,
-                    factTable.table().schema().map(org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef::name)
+        String alias = DescribedRelations.alias(fact);
+        if (fact instanceof RelationalSource.Table factTable) {
+            String sql = WritebackFactView.over(table,
+                    factTable.table().schema().map(DatabaseSchemaDef::name)
                             .orElse(null),
                     factTable.table().name(), rows, dialect);
-            return new org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect(alias, List.of(
-                    new org.eclipse.daanse.olap.metadata.relational.SqlStatement(List.of(dialect.name()), sql)));
+            return new RelationalSource.SqlSelect(alias, List.of(
+                    new SqlStatement(List.of(dialect.name()), sql)));
         }
-        if (fact instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect select) {
+        if (fact instanceof RelationalSource.SqlSelect select) {
             // a view fact keeps its bodies, each with the union tail appended (RolapCube.changeFact)
-            String tail = org.eclipse.daanse.rolap.common.writeback.WritebackFactView.unionTail(dialect, table, rows);
-            return new org.eclipse.daanse.olap.metadata.relational.RelationalSource.SqlSelect(select.givenAlias(),
-                    select.sql().stream().map(statement -> new org.eclipse.daanse.olap.metadata.relational.SqlStatement(
+            String tail = WritebackFactView.unionTail(dialect, table, rows);
+            return new RelationalSource.SqlSelect(select.givenAlias(),
+                    select.sql().stream().map(statement -> new SqlStatement(
                             statement.dialects(), statement.sql() + tail)).toList());
         }
         // an inline fact table: ROLAP turns it into a view first (convertInlineTableToRelation) -- not bound yet
@@ -297,26 +319,26 @@ public final class SqlCubeBinding implements StarCubeBinding, org.eclipse.daanse
      * read reloads; a failing flush only warns -- the rows are permanent, a retry would insert them twice.
      */
     @Override
-    public void commit(List<java.util.Map<String, java.util.Map.Entry<org.eclipse.daanse.olap.api.DataTypeJdbc,
+    public void commit(List<Map<String, Map.Entry<DataTypeJdbc,
             Object>>> rows, String userId) {
-        org.eclipse.daanse.olap.api.connection.Connection connection = writeback.internalConnection();
-        org.eclipse.daanse.rolap.common.writeback.WritebackUtil.commit(cube, connection,
-                org.eclipse.daanse.rolap.common.EnumConvertor.convertSessionValues(rows), userId);
+        Connection connection = writeback.internalConnection();
+        WritebackUtil.commit(cube, connection,
+                EnumConvertor.convertSessionValues(rows), userId);
         try {
-            org.eclipse.daanse.olap.api.cache.CacheControl cacheControl = connection.getCacheControl(null);
+            CacheControl cacheControl = connection.getCacheControl(null);
             cacheControl.flush(cacheControl.createMeasuresRegion(cube));
         } catch (RuntimeException | Error e) {
-            org.slf4j.LoggerFactory.getLogger(SqlCubeBinding.class).warn("post-commit cache flush failed; caches"
+            LoggerFactory.getLogger(SqlCubeBinding.class).warn("post-commit cache flush failed; caches"
                     + " serve pre-writeback values until the next flush", e);
         }
     }
 
     @Override
-    public List<java.util.Map<String, java.util.Map.Entry<org.eclipse.daanse.olap.api.DataTypeJdbc, Object>>>
+    public List<Map<String, Map.Entry<DataTypeJdbc, Object>>>
             getAllocationValues(String measureName, Object newValue,
-                    org.eclipse.daanse.olap.api.result.AllocationPolicy policy,
-                    org.eclipse.daanse.olap.api.access.Role role) {
-        return org.eclipse.daanse.rolap.common.writeback.WritebackUtil.getAllocationValues(cube, measureName, newValue,
+                    AllocationPolicy policy,
+                    Role role) {
+        return WritebackUtil.getAllocationValues(cube, measureName, newValue,
                 policy, role);
     }
 

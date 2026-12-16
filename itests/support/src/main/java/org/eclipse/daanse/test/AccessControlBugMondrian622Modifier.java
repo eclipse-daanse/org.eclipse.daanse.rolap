@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
+import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant;
 import org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole;
 import org.eclipse.daanse.rolap.mapping.model.access.common.CatalogAccess;
@@ -263,7 +264,7 @@ public class AccessControlBugMondrian622Modifier implements CatalogMappingSuppli
 
     /** Distinct (country, state_province, city) triples from the FoodMart {@code customer.csv} fixture. */
     private static List<String[]> distinctCountryStateCityTriples() {
-        URL csv = org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance.class
+        URL csv = FoodmartTestInstance.class
                 .getResource("data/customer.csv");
         Set<String> seen = new LinkedHashSet<>();
         List<String[]> triples = new ArrayList<>();

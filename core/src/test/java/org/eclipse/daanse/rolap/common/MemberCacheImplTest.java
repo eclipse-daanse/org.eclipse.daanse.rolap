@@ -25,6 +25,8 @@
 package org.eclipse.daanse.rolap.common;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.common.member.MemberLoadRegistry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -36,14 +38,18 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.daanse.rolap.api.element.RolapMember;
+import org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint;
 import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.member.MemberCacheImpl;
 import org.eclipse.daanse.rolap.common.member.MemberKeyR;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.element.RolapLevel;
+
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
@@ -417,32 +423,32 @@ class MemberCacheImplTest {
 
     @Test
     void duplicateNamedSiblingsDoNotMaskAMissingName() {
-        RolapMember firstA = org.mockito.Mockito.mock(RolapMember.class);
-        org.mockito.Mockito.when(firstA.getName()).thenReturn("A");
-        org.mockito.Mockito.when(firstA.getUniqueName()).thenReturn("[P].[A].&k1");
-        RolapMember secondA = org.mockito.Mockito.mock(RolapMember.class);
-        org.mockito.Mockito.when(secondA.getName()).thenReturn("A");
-        org.mockito.Mockito.when(secondA.getUniqueName()).thenReturn("[P].[A].&k2");
+        RolapMember firstA = Mockito.mock(RolapMember.class);
+        Mockito.when(firstA.getName()).thenReturn("A");
+        Mockito.when(firstA.getUniqueName()).thenReturn("[P].[A].&k1");
+        RolapMember secondA = Mockito.mock(RolapMember.class);
+        Mockito.when(secondA.getName()).thenReturn("A");
+        Mockito.when(secondA.getUniqueName()).thenReturn("[P].[A].&k2");
         memberCache.putChildren(parentMember,
-            new org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint(
-                new org.eclipse.daanse.olap.query.component.IdImpl.NameSegmentImpl("A")),
+            new ChildByNameConstraint(
+                new IdImpl.NameSegmentImpl("A")),
             List.of(firstA, secondA));
 
         // two cached hits share the name "A": the COUNT matches a two-name
         // request, but "B" is not covered - this must be a miss, not a hit
         // that silently drops "B"
-        org.assertj.core.api.Assertions.assertThat(
+        Assertions.assertThat(
             memberCache.getChildrenFromCache(parentMember,
-                new org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint(List.of(
-                    new org.eclipse.daanse.olap.query.component.IdImpl.NameSegmentImpl("A"),
-                    new org.eclipse.daanse.olap.query.component.IdImpl.NameSegmentImpl("B")))))
+                new ChildByNameConstraint(List.of(
+                    new IdImpl.NameSegmentImpl("A"),
+                    new IdImpl.NameSegmentImpl("B")))))
             .isNull();
         // and the settled round-5 semantics stay: a one-name lookup over
         // two same-named siblings is a MISS too (count mismatch)
-        org.assertj.core.api.Assertions.assertThat(
+        Assertions.assertThat(
             memberCache.getChildrenFromCache(parentMember,
-                new org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint(
-                    new org.eclipse.daanse.olap.query.component.IdImpl.NameSegmentImpl("A"))))
+                new ChildByNameConstraint(
+                    new IdImpl.NameSegmentImpl("A"))))
             .isNull();
     }
 }

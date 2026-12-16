@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import org.eclipse.daanse.olap.api.ContextConfig;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
@@ -39,6 +40,8 @@ import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory;
+
+import com.github.benmanes.caffeine.cache.stats.CacheStats;
 
 /**
  * Composite of {@link NativeEvaluatorFactory}s. Uses chain of responsibility
@@ -107,8 +110,8 @@ public class RolapNativeRegistry extends NativeEvaluatorFactory {
      * Tuple-cache stats per registered evaluator; an instance registered
      * under several names is reported once.
      */
-    public Map<String, com.github.benmanes.caffeine.cache.stats.CacheStats> nativeCacheStats() {
-        Map<String, com.github.benmanes.caffeine.cache.stats.CacheStats> stats = new LinkedHashMap<>();
+    public Map<String, CacheStats> nativeCacheStats() {
+        Map<String, CacheStats> stats = new LinkedHashMap<>();
         Set<NativeEvaluatorFactory> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Map.Entry<String, NativeEvaluatorFactory> entry : nativeEvaluatorMap.entrySet()) {
             if (entry.getValue() instanceof RolapNativeSet set && seen.add(set)) {
@@ -135,7 +138,7 @@ public class RolapNativeRegistry extends NativeEvaluatorFactory {
     }
 
     /** One visit per instance - registration under several names is normal. */
-    private void forEachDistinctSet(java.util.function.Consumer<RolapNativeSet> action) {
+    private void forEachDistinctSet(Consumer<RolapNativeSet> action) {
         Set<NativeEvaluatorFactory> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (NativeEvaluatorFactory rolapNative : nativeEvaluatorMap.values()) {
             if (rolapNative instanceof RolapNativeSet set && seen.add(set)) {

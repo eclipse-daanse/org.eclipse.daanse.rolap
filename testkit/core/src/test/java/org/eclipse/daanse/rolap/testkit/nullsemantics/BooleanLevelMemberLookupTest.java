@@ -28,7 +28,6 @@ import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
@@ -70,7 +69,7 @@ class BooleanLevelMemberLookupTest {
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
         insertRows(db.dataSource());
         TestContext ctx = new TestContext(db.dataSource(), db.dialect(), supplier);
-        connection = ((Context<?>) ctx).getConnectionWithDefaultRole();
+        connection = ctx.getConnectionWithDefaultRole();
     }
 
     private static void insertRows(DataSource dataSource) throws Exception {

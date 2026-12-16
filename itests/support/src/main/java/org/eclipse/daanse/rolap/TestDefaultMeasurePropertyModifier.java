@@ -22,10 +22,10 @@ import org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Member;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
-import org.eclipse.emf.ecore.util.EcoreUtil;
+
 /**
  * EMF version of TestDefaultMeasurePropertyModifier from VirtualCubeTest.
  * Creates a virtual cube "Sales vs Warehouse" with Unit Sales as the default
@@ -54,7 +54,7 @@ public class TestDefaultMeasurePropertyModifier implements CatalogMappingSupplie
         // Create virtual cube
         VIRTUAL_CUBE_SALES_VS_WAREHOUSE = CubeFactory.eINSTANCE.createVirtualCube();
         VIRTUAL_CUBE_SALES_VS_WAREHOUSE.setName("Sales vs Warehouse");
-        VIRTUAL_CUBE_SALES_VS_WAREHOUSE.setDefaultMeasure((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike) copier.get(CatalogSupplier.MEASURE_UNIT_SALES));
+        VIRTUAL_CUBE_SALES_VS_WAREHOUSE.setDefaultMeasure((MemberLike) copier.get(CatalogSupplier.MEASURE_UNIT_SALES));
 
         // Add dimension connector
         VIRTUAL_CUBE_SALES_VS_WAREHOUSE.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_PRODUCT));

@@ -31,14 +31,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.net.URL;
-import java.util.Map;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
-import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.result.Result;
@@ -79,7 +76,6 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Lev
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.rolap.testkit.assertions.NativeVerify;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.daanse.rolap.testkit.junit.api.Roles;
@@ -461,23 +457,23 @@ class NativeFilterMatchingTest extends BatchTestCase {
                 Level storeCountryLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 storeCountryLevel.setName("Store Country");
-                storeCountryLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_COUNTRY_STORE));
+                storeCountryLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_COUNTRY_STORE));
                 storeCountryLevel.setUniqueMembers(true);
 
                 Level storeStateLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 storeStateLevel.setName("Store State");
-                storeStateLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_STATE_STORE));
+                storeStateLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_STATE_STORE));
                 storeStateLevel.setUniqueMembers(true);
 
                 // Create hierarchy using RolapMappingFactory
                 hierarchy = HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 hierarchy.setHasAll(true);
-                hierarchy.setPrimaryKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE));
+                hierarchy.setPrimaryKey((Column) copier.get(CatalogSupplier.COLUMN_STORE_ID_STORE));
 
                 TableSource storeTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                storeTableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE));
+                storeTableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_STORE));
                 hierarchy.setSource(storeTableQuery);
                 hierarchy.getLevels().add(storeCountryLevel);
                 hierarchy.getLevels().add(storeStateLevel);
@@ -509,21 +505,21 @@ class NativeFilterMatchingTest extends BatchTestCase {
 
                 TableSource salesTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                salesTableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT));
+                salesTableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_SALES_FACT));
                 tinySalesCube.setSource(salesTableQuery);
 
                 // Create dimension connector for Product
                 DimensionConnector productDimConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 productDimConnector.setOverrideDimensionName("Product");
-                productDimConnector.setForeignKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
+                productDimConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
                 productDimConnector.setDimension(productDimension);
 
                 // Create dimension connector for Store2
                 DimensionConnector store2DimConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 store2DimConnector.setOverrideDimensionName("Store2");
-                store2DimConnector.setForeignKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_SALESFACT));
+                store2DimConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_STORE_ID_SALESFACT));
                 store2DimConnector.setDimension(store2Dimension);
 
                 tinySalesCube.getDimensionConnectors().add(productDimConnector);
@@ -533,7 +529,7 @@ class NativeFilterMatchingTest extends BatchTestCase {
                 SumMeasure unitSalesMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitSalesMeasure.setName("Unit Sales");
-                unitSalesMeasure.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT));
+                unitSalesMeasure.setColumn((Column) copier.get(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT));
                 unitSalesMeasure.setFormatString("Standard");
 
                 MeasureGroup measureGroup =

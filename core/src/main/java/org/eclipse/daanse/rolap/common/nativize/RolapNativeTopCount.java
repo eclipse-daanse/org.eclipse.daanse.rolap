@@ -28,10 +28,12 @@
 package org.eclipse.daanse.rolap.common.nativize;
 
 import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.constraint.MemberConstraintWriter;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 import org.eclipse.daanse.olap.api.Context;
@@ -45,11 +47,23 @@ import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
+import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
+import org.eclipse.daanse.rolap.common.sql.DescendantsCrossJoinArg;
+import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
+import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
+import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
+import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
+import org.eclipse.daanse.rolap.element.RolapColumn;
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 
 /**
  * Computes a TopCount in SQL.
@@ -145,12 +159,12 @@ public class RolapNativeTopCount extends RolapNativeSet {
          * context cannot be expressed.
          */
         @Override
-        protected org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
+        protected ContributionResult toContribution(
             Cube baseCube, AggStar aggStar, CalcLift lift) {
             return contribution(baseCube, aggStar, true, lift);
         }
 
-        private org.eclipse.daanse.rolap.common.sql.ContributionResult contribution(
+        private ContributionResult contribution(
             Cube baseCube, AggStar aggStar, boolean liftNonStoredOrder, CalcLift lift) {
             if (aggStar != null && orderByExpr != null) {
                 // Agg routing: compile the order node through the agg-aware
@@ -162,7 +176,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
             if (!(orderByExpr instanceof MemberExpression me)
                 || !Star.isStored(me.getMember())
                 || !(Star.of(me.getMember()).starMeasure()
-                        instanceof org.eclipse.daanse.rolap.common.star.RolapStar.Measure starMeasure)) {
+                        instanceof RolapStar.Measure starMeasure)) {
                 if (orderByExpr != null) {
                     if (!liftNonStoredOrder) {
                         // A measure order the builder cannot project directly (calc-measure order,
@@ -175,22 +189,22 @@ public class RolapNativeTopCount extends RolapNativeSet {
                 }
                 return naturalOrderContribution(baseCube);
             }
-            org.eclipse.daanse.rolap.common.sql.ContributionResult base =
+            ContributionResult base =
                 super.toContribution(baseCube, aggStar, lift);
             if (!base.isSupported()) {
                 return bail("topcount-base-context-empty");
             }
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression innerNode =
+            SqlExpression innerNode =
                 starMeasure.getExpression() == null
-                    ? org.eclipse.daanse.sql.statement.api.Expressions.star()
-                    : (starMeasure.getExpression() instanceof org.eclipse.daanse.rolap.element.RolapColumn
-                        ? org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(
+                    ? Expressions.star()
+                    : (starMeasure.getExpression() instanceof RolapColumn
+                        ? JoinPlanner.expressionFor(
                             starMeasure.getExpression())
-                        : org.eclipse.daanse.sql.statement.api.Expressions.rawVariant(
-                            org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.sqlVariants(
+                        : Expressions.rawVariant(
+                            SqlExpressionResolver.sqlVariants(
                                 starMeasure.getExpression())));
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression measureNode =
-                org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator.toNodeOrNull(
+            SqlExpression measureNode =
+                SqlNodeAggregator.toNodeOrNull(
                     starMeasure.getAggregator(), innerNode);
             if (measureNode == null) {
                 throw dead("topcount-non-node-aggregator");
@@ -198,9 +212,9 @@ public class RolapNativeTopCount extends RolapNativeSet {
             // withNativeOrder carries everything else — incl. factJoinRequired (without it the
             // mapper's same-dimension gate skips the fact join the measure ORDER BY references) and
             // the agg-join channel.
-            return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(
+            return ContributionResult.of(
                 base.contribution().withNativeOrder(
-                    new org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder(
+                    new ConstraintContribution.NativeOrder(
                         measureNode, sortingDirection, deduceNullability(orderByExpr))));
         }
 
@@ -214,18 +228,18 @@ public class RolapNativeTopCount extends RolapNativeSet {
          * {@code RolapNativeFilter} contribution. Returns {@link java.util.Optional#empty()} when the
          * inherited context is not expressible or the order compiler fails / yields no node.
          */
-        private org.eclipse.daanse.rolap.common.sql.ContributionResult
+        private ContributionResult
             nonStoredOrderContribution(Cube baseCube, AggStar aggStar, CalcLift lift) {
-            org.eclipse.daanse.rolap.common.sql.ContributionResult base =
+            ContributionResult base =
                 super.toContribution(baseCube, aggStar, lift);
             if (!base.isSupported()) {
                 return bail("topcount-candidate-base-context-empty");
             }
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression orderByNode;
+            SqlExpression orderByNode;
             try {
                 RolapNativeSql sql = new RolapNativeSql(
                     NativeSqlContext.scratch(
-                        org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of(
+                        SqlQueryCapabilities.of(
                             RelationalContext.of(getEvaluator().getCatalogReader().getContext()).getDialect())),
                     aggStar, getEvaluator(), null);
                 orderByNode = sql.generateTopCountOrderByNode(orderByExpr);
@@ -239,9 +253,9 @@ public class RolapNativeTopCount extends RolapNativeSet {
             // mapper's same-dimension gate skips the fact join the order-by node references) and the
             // agg-join channel of an agg-routed base contribution (the order node above was compiled
             // agg-substituted).
-            return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(
+            return ContributionResult.of(
                 base.contribution().withNativeOrder(
-                    new org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder(
+                    new ConstraintContribution.NativeOrder(
                         orderByNode, sortingDirection, deduceNullability(orderByExpr))));
         }
 
@@ -255,26 +269,26 @@ public class RolapNativeTopCount extends RolapNativeSet {
          * ({@link java.util.Optional#empty()}).
          */
         @Override
-        public java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder>
+        public Optional<ConstraintContribution.NativeOrder>
             levelMembersAggOrder( AggStar aggStar ) {
           if ( orderByExpr == null ) {
-            return java.util.Optional.empty();
+            return Optional.empty();
           }
           try {
             RolapNativeSql sql = new RolapNativeSql(
-                NativeSqlContext.scratch( org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of(
+                NativeSqlContext.scratch( SqlQueryCapabilities.of(
                     RelationalContext.of(getEvaluator().getCatalogReader().getContext()).getDialect() ) ),
                 aggStar, getEvaluator(), null );
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression node =
+            SqlExpression node =
                 sql.generateTopCountOrderByNode( orderByExpr );
             if ( node == null ) {
-              return java.util.Optional.empty();
+              return Optional.empty();
             }
-            return java.util.Optional.of(
-                new org.eclipse.daanse.rolap.common.sql.ConstraintContribution.NativeOrder(
+            return Optional.of(
+                new ConstraintContribution.NativeOrder(
                     node, sortingDirection, deduceNullability( orderByExpr ) ) );
           } catch ( RuntimeException e ) {
-            return java.util.Optional.empty();
+            return Optional.empty();
           }
         }
 
@@ -286,13 +300,13 @@ public class RolapNativeTopCount extends RolapNativeSet {
          * no {@code factJoinRequired} are reported. Arg shapes without a single-ColumnPredicate
          * member restriction return {@link java.util.Optional#empty()}.
          */
-        private org.eclipse.daanse.rolap.common.sql.ContributionResult
+        private ContributionResult
             naturalOrderContribution(Cube baseCube) {
             if (args.length != 1) {
                 // The non-join branch applies no constraint at all for multi-arg sets (isValid()
                 // rejects them before evaluator creation) — mirror "adds nothing".
-                return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(
-                    org.eclipse.daanse.rolap.common.sql.ConstraintContribution.EMPTY);
+                return ContributionResult.of(
+                    ConstraintContribution.EMPTY);
             }
             CrossJoinArg arg = args[0];
             // The member set + flags applied per arg type (same modelling as the SetConstraint
@@ -300,11 +314,11 @@ public class RolapNativeTopCount extends RolapNativeSet {
             List<Member> argMembers;
             boolean argRestrict;
             boolean argExclude;
-            if (arg instanceof org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg mlArg) {
+            if (arg instanceof MemberListCrossJoinArg mlArg) {
                 argMembers = mlArg.getMembers();
                 argRestrict = mlArg.isRestrictMemberTypes();
                 argExclude = mlArg.isExclude();
-            } else if (arg instanceof org.eclipse.daanse.rolap.common.sql.DescendantsCrossJoinArg) {
+            } else if (arg instanceof DescendantsCrossJoinArg) {
                 argMembers = arg.getMembers(); // [member] (or null when the arg has no member)
                 argRestrict = true;
                 argExclude = false;
@@ -313,23 +327,23 @@ public class RolapNativeTopCount extends RolapNativeSet {
             }
             if (argMembers == null) {
                 // The arg constrains nothing -> the plain level-members query.
-                return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(
-                    org.eclipse.daanse.rolap.common.sql.ConstraintContribution.EMPTY);
+                return ContributionResult.of(
+                    ConstraintContribution.EMPTY);
             }
             if (argMembers.isEmpty()
-                || argMembers.stream().anyMatch(org.eclipse.daanse.olap.api.element.Member::isNull)) {
+                || argMembers.stream().anyMatch(Member::isNull)) {
                 // Empty set / NULL member: the member constraint degenerates to an always-false
                 // "(1 = 0)" conjunct, which the builder has no table-less form for.
                 throw dead("topcount-natural-arg-degenerate");
             }
-            java.util.Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> argCp =
-                org.eclipse.daanse.rolap.common.constraint.MemberConstraintWriter.memberConstraintContribution(
+            Optional<ConstraintContribution.ColumnPredicate> argCp =
+                MemberConstraintWriter.memberConstraintContribution(
                     baseCube, argMembers, argRestrict, argExclude);
             if (argCp.isEmpty()) {
-                if (argMembers.stream().allMatch(org.eclipse.daanse.olap.api.element.Member::isAll)) {
+                if (argMembers.stream().allMatch(Member::isAll)) {
                     // An all-member set restricts nothing on this no-join path.
-                    return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(
-                        org.eclipse.daanse.rolap.common.sql.ConstraintContribution.EMPTY);
+                    return ContributionResult.of(
+                        ConstraintContribution.EMPTY);
                 }
                 throw dead("topcount-natural-arg-inexpressible");
             }
@@ -337,9 +351,9 @@ public class RolapNativeTopCount extends RolapNativeSet {
             // no join tables are reported (reporting the arg's star table would force the fact join).
             // Single-operand And wrap: the member-set conjunct is one parenthesised group and must
             // sit one level below the mapper's top-level And split.
-            return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(new org.eclipse.daanse.rolap.common.sql.ConstraintContribution(
-                java.util.Optional.of(org.eclipse.daanse.sql.statement.api.Predicates.and(
-                    java.util.List.of(argCp.get().predicate()))), List.of()));
+            return ContributionResult.of(new ConstraintContribution(
+                Optional.of(Predicates.and(
+                    List.of(argCp.get().predicate()))), List.of()));
         }
 
         private boolean deduceNullability(Expression expr) {
@@ -366,7 +380,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
 
             if (this.getEvaluator() instanceof RolapEvaluator) {
                 key.add(
-                    ((RolapEvaluator)this.getEvaluator())
+                    this.getEvaluator()
                         .getSlicerMembers());
             }
             return key;
@@ -454,7 +468,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
         // TopCountConstraint.toContribution).
         RolapNativeSql sql =
             new RolapNativeSql(
-                NativeSqlContext.scratch(org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities.of(RelationalContext.of(context).getDialect())),
+                NativeSqlContext.scratch(SqlQueryCapabilities.of(RelationalContext.of(context).getDialect())),
                 null, evaluator, null);
         Expression orderByExpr = null;
         if (args.length == 3) {

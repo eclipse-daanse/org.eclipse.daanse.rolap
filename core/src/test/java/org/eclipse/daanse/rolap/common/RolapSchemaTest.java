@@ -24,13 +24,6 @@
 package org.eclipse.daanse.rolap.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -44,17 +37,11 @@ import java.util.LinkedList;
 import java.util.List;
 
 import java.util.Map;
-import org.eclipse.daanse.olap.access.RoleImpl;
+import java.util.UUID;
+
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.olap.api.Context;
-import org.eclipse.daanse.olap.api.DataType;
-import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.connection.Connection;
-import org.eclipse.daanse.olap.api.element.Dimension;
-import org.eclipse.daanse.olap.api.element.Hierarchy;
-import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.OlapElement;
-import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.MapContextConfig;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
@@ -65,21 +52,7 @@ import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStarRegistry;
 import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.AccessCubeGrant;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.AccessDimensionGrant;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.AccessHierarchyGrant;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.AccessMemberGrant;
-import org.eclipse.daanse.rolap.mapping.model.access.common.CatalogAccess;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.CubeAccess;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.DimensionAccess;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.HierarchyAccess;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.MemberAccess;
-import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.RollupPolicy;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -87,12 +60,11 @@ import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
 
 
-import org.eclipse.daanse.rolap.mapping.model.access.common.CommonFactory;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.OlapFactory;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
-import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeFactory;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.HierarchyFactory;
+import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+
 /**
  * @author Andrey Khayrutdinov
  */
@@ -111,7 +83,7 @@ class RolapCatalogTest {
 
     private RolapCatalog createSchema() {
         RolapCatalogKey key = new RolapCatalogKey(
-            new CatalogContentKey("test", "00".repeat(32)), new ConnectionKey(java.util.UUID.randomUUID(), "1", null, null));
+            new CatalogContentKey("test", "00".repeat(32)), new ConnectionKey(UUID.randomUUID(), "1", null, null));
 
         //noinspection deprecation
         //mock rolap connection to eliminate calls for cache loading
@@ -153,14 +125,14 @@ class RolapCatalogTest {
     void getOrCreateStarStarCreatedAndUsed()
         throws Exception {
       //Create the test fact
-    	org.eclipse.daanse.cwm.model.cwm.resource.relational.Table table = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    	Table table = RelationalFactory.eINSTANCE.createTable();
     	table.setName("getFactTable())");
     	
-    	org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlWhereExpression = SourceFactory.eINSTANCE.createSqlStatement();
+    	SqlStatement sqlWhereExpression = SourceFactory.eINSTANCE.createSqlStatement();
     	sqlWhereExpression.getDialects().add("mysql");
     	sqlWhereExpression.setBody("`TableAlias`.`promotion_id` = 112");
     	
-    	org.eclipse.daanse.rolap.mapping.model.database.source.TableSource fact = SourceFactory.eINSTANCE.createTableSource();
+    	TableSource fact = SourceFactory.eINSTANCE.createTableSource();
     	fact.setTable(table);
     	fact.setAlias("TableAlias");
     	fact.setSqlWhereExpression(sqlWhereExpression);
@@ -191,14 +163,14 @@ class RolapCatalogTest {
     void getStarFromRegistryByStarKey() throws Exception {
       //Create the test fact
     	
-    	org.eclipse.daanse.cwm.model.cwm.resource.relational.Table table = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    	Table table = RelationalFactory.eINSTANCE.createTable();
     	table.setName(getFactTable());
     	
-    	org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlWhereExpression = SourceFactory.eINSTANCE.createSqlStatement();
+    	SqlStatement sqlWhereExpression = SourceFactory.eINSTANCE.createSqlStatement();
     	sqlWhereExpression.getDialects().add("mysql");
     	sqlWhereExpression.setBody("`TableAlias`.`promotion_id` = 112");
 
-    	org.eclipse.daanse.rolap.mapping.model.database.source.TableSource fact = SourceFactory.eINSTANCE.createTableSource();
+    	TableSource fact = SourceFactory.eINSTANCE.createTableSource();
     	fact.setTable(table);
     	fact.setAlias("TableAlias");
     	fact.setSqlWhereExpression(sqlWhereExpression);
@@ -218,10 +190,10 @@ class RolapCatalogTest {
     void getStarFromRegistryByFactTableName() throws Exception {
       //Create the test fact
     	
-    	org.eclipse.daanse.cwm.model.cwm.resource.relational.Table table = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+    	Table table = RelationalFactory.eINSTANCE.createTable();
     	table.setName("getFactTable())");
     	
-    	org.eclipse.daanse.rolap.mapping.model.database.source.TableSource fact = SourceFactory.eINSTANCE.createTableSource();
+    	TableSource fact = SourceFactory.eINSTANCE.createTableSource();
     	fact.setTable(table);
     	fact.setAlias("TableAlias");
 
@@ -236,7 +208,7 @@ class RolapCatalogTest {
     }
 
     private static RolapStarRegistry getStarRegistryLinkedToRolapCatalogSpy(
-        RolapCatalog schemaSpy, org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource fact) throws Exception
+        RolapCatalog schemaSpy, RelationalSource fact) throws Exception
     {
       //the rolap star registry is linked to the origin rolap schema,
       //not to the schemaSpy

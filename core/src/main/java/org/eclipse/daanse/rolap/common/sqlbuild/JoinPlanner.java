@@ -12,15 +12,23 @@
  *   Stefan Bischof (bipolis.org) - initial
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
-
+import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.provider.api.spi.MemberKeys;
 import org.eclipse.daanse.olap.api.element.Level;
+
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
@@ -71,7 +79,7 @@ public final class JoinPlanner {
      * For a {@link RolapStar.Column} (always plain) use {@link #expressionFor(RolapStar.Column)}.
      */
     public static SqlExpression expressionFor(org.eclipse.daanse.olap.api.sql.SqlExpression expression) {
-        if (expression instanceof org.eclipse.daanse.rolap.element.RolapColumn c) {
+        if (expression instanceof RolapColumn c) {
             return Expressions.column(TableAlias.of(c.getTable()), c.getName());
         }
         return Expressions.rawVariant(SqlExpressionResolver.sqlVariants(expression));
@@ -94,7 +102,7 @@ public final class JoinPlanner {
         SqlExpression innerNode = measure.getExpression() == null
                 ? Expressions.star()
                 : expressionFor(measure.getExpression());
-        SqlExpression node = org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator.toNodeOrNull(
+        SqlExpression node = SqlNodeAggregator.toNodeOrNull(
                 aggregator, innerNode);
         if (node != null) {
             return node;
@@ -112,7 +120,7 @@ public final class JoinPlanner {
      * node-form completion.
      */
     private static String columnSql(Dialect dialect, org.eclipse.daanse.olap.api.sql.SqlExpression expression) {
-        if (expression instanceof org.eclipse.daanse.rolap.element.RolapColumn c) {
+        if (expression instanceof RolapColumn c) {
             return dialect.quoteIdentifier(c.getTable()) + "." + dialect.quoteIdentifier(c.getName());
         }
         // Resolve the dialect-specific SQL variant, NOT the dialect-blind "generic"
@@ -151,10 +159,10 @@ public final class JoinPlanner {
      * deduplicated. (Note this differs from {@link #joinOrder}, which lists the tables themselves
      * self-first for the {@code FROM} clause.)
      */
-    public static java.util.List<Predicate> joinPredicates(RolapStar.Table fact,
+    public static List<Predicate> joinPredicates(RolapStar.Table fact,
             Set<RolapStar.Table> referenced) {
         Set<RolapStar.Table> emitted = new LinkedHashSet<>();
-        java.util.List<Predicate> predicates = new java.util.ArrayList<>();
+        List<Predicate> predicates = new ArrayList<>();
         for (RolapStar.Table t : referenced) {
             emitJoinChain(t, fact, emitted, predicates);
         }
@@ -168,15 +176,15 @@ public final class JoinPlanner {
      * while still emitting every join exactly once. Returns
      * empty when {@code table} (and its ancestors) were already emitted.
      */
-    public static java.util.List<Predicate> joinChainFor(RolapStar.Table table, RolapStar.Table fact,
+    public static List<Predicate> joinChainFor(RolapStar.Table table, RolapStar.Table fact,
             Set<RolapStar.Table> emitted) {
-        java.util.List<Predicate> predicates = new java.util.ArrayList<>();
+        List<Predicate> predicates = new ArrayList<>();
         emitJoinChain(table, fact, emitted, predicates);
         return predicates;
     }
 
     private static void emitJoinChain(RolapStar.Table table, RolapStar.Table fact,
-            Set<RolapStar.Table> emitted, java.util.List<Predicate> predicates) {
+            Set<RolapStar.Table> emitted, List<Predicate> predicates) {
         if (table == null || table == fact || !emitted.add(table)) {
             return;
         }
@@ -213,7 +221,7 @@ public final class JoinPlanner {
      * parent lands. A table whose chain never reaches the tree (defensive; chains are registered
      * whole) is appended parent-first so the SQL stays valid.
      */
-    public static java.util.List<JoinStep> foldJoinSteps(LinkedHashSet<RolapStar.Table> pending,
+    public static List<JoinStep> foldJoinSteps(LinkedHashSet<RolapStar.Table> pending,
             RolapStar.Table fact) {
         return foldJoinSteps(pending, fact, Set.of());
     }
@@ -224,15 +232,15 @@ public final class JoinPlanner {
      * relation): they are seeded as placed — never re-joined (the same alias twice is invalid SQL) —
      * but their children still attach to them.
      */
-    public static java.util.List<JoinStep> foldJoinSteps(LinkedHashSet<RolapStar.Table> pending,
+    public static List<JoinStep> foldJoinSteps(LinkedHashSet<RolapStar.Table> pending,
             RolapStar.Table fact, Set<RolapStar.Table> prePlaced) {
-        java.util.List<JoinStep> steps = new java.util.ArrayList<>();
-        Set<RolapStar.Table> placed = new java.util.HashSet<>(prePlaced);
+        List<JoinStep> steps = new ArrayList<>();
+        Set<RolapStar.Table> placed = new HashSet<>(prePlaced);
         placed.add(fact);
         boolean progress = true;
         while (!pending.isEmpty() && progress) {
             progress = false;
-            for (java.util.Iterator<RolapStar.Table> it = pending.iterator(); it.hasNext();) {
+            for (Iterator<RolapStar.Table> it = pending.iterator(); it.hasNext();) {
                 RolapStar.Table t = it.next();
                 if (placed.contains(t.getParentTable())) {
                     steps.add(new JoinStep(t, joinPredicate(t.getJoinCondition())));
@@ -254,10 +262,10 @@ public final class JoinPlanner {
      * <em>parent-first</em> (a table's parent join precedes its own), deduplicated. The ANSI
      * {@code JOIN … ON} counterpart of {@link #joinPredicates}.
      */
-    public static java.util.List<JoinStep> joinSteps(RolapStar.Table fact,
+    public static List<JoinStep> joinSteps(RolapStar.Table fact,
             Set<RolapStar.Table> referenced) {
         Set<RolapStar.Table> emitted = new LinkedHashSet<>();
-        java.util.List<JoinStep> steps = new java.util.ArrayList<>();
+        List<JoinStep> steps = new ArrayList<>();
         for (RolapStar.Table t : referenced) {
             emitJoinSteps(t, fact, emitted, steps);
         }
@@ -269,15 +277,15 @@ public final class JoinPlanner {
      * {@code fact}, using a CALLER-OWNED {@code emitted} set so repeated calls dedup across tables.
      * The ANSI {@code JOIN … ON} counterpart of {@link #joinChainFor}.
      */
-    public static java.util.List<JoinStep> joinStepsFor(RolapStar.Table table, RolapStar.Table fact,
+    public static List<JoinStep> joinStepsFor(RolapStar.Table table, RolapStar.Table fact,
             Set<RolapStar.Table> emitted) {
-        java.util.List<JoinStep> steps = new java.util.ArrayList<>();
+        List<JoinStep> steps = new ArrayList<>();
         emitJoinSteps(table, fact, emitted, steps);
         return steps;
     }
 
     private static void emitJoinSteps(RolapStar.Table table, RolapStar.Table fact,
-            Set<RolapStar.Table> emitted, java.util.List<JoinStep> steps) {
+            Set<RolapStar.Table> emitted, List<JoinStep> steps) {
         if (table == null || table == fact || !emitted.add(table)) {
             return;
         }
@@ -301,7 +309,7 @@ public final class JoinPlanner {
         // connection's default search path is unreachable otherwise.
         String schema = DescribedRelations.schemaOf(table.getDescribedRelation());
         return From.table(From.tableRef(schema, name), TableAlias.of(table.getAlias()),
-                DescribedRelations.tableFilter(table.getDescribedRelation()), java.util.Map.of());
+                DescribedRelations.tableFilter(table.getDescribedRelation()), Map.of());
     }
 
     /**
@@ -321,11 +329,11 @@ public final class JoinPlanner {
             return Optional.empty();
         }
         if (parent.isNull()) {
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
+            RolapUtil.SQL_GEN_LOGGER.trace(
                     "member-key {}: always-false (null member)", parent);
-            return Optional.of(Predicates.or(java.util.List.of())); // always false → 1 = 0
+            return Optional.of(Predicates.or(List.of())); // always false → 1 = 0
         }
-        java.util.List<Object> keyPath = new java.util.ArrayList<>();
+        List<Object> keyPath = new ArrayList<>();
         for (Member m = parent; m != null && !m.isAll(); m = m.getParentMember()) {
             keyPath.add(0, Star.keyOf(m).key());
         }
@@ -336,27 +344,27 @@ public final class JoinPlanner {
      * {@link #memberKeyConstraint(Member)} from a key path (the keys from the top level down to the member's
      * level), for a caller that holds no member -- the SQL family's member source.
      */
-    public static Optional<Predicate> memberKeyConstraint(Level memberLevel, java.util.List<Object> keyPath) {
-        java.util.List<Predicate> equalities = new java.util.ArrayList<>();
+    public static Optional<Predicate> memberKeyConstraint(Level memberLevel, List<Object> keyPath) {
+        List<Predicate> equalities = new ArrayList<>();
         Level level = memberLevel;
         for (int i = keyPath.size() - 1; i >= 0 && level != null && !level.isAll(); i--, level = level.getParentLevel()) {
             Object key = keyPath.get(i);
             // A regular member can have a NULL key (the Util.sqlNullValue sentinel, displayed as "#null") —
             // a null member (the FLAG_NULL member type) is NOT that. Constrain it with IS NULL, else the
             // equality `key = <null literal>` matches no rows and the null-key parent appears childless.
-            if (key == org.eclipse.daanse.olap.common.Util.sqlNullValue
-                    || key == org.eclipse.daanse.olap.provider.api.spi.MemberKeys.MISSING) {
-                org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
+            if (key == Util.sqlNullValue
+                    || key == MemberKeys.MISSING) {
+                RolapUtil.SQL_GEN_LOGGER.trace(
                         "member-key {}: IS NULL (null-key sentinel)", level);
                 equalities.add(Predicates.isNull(expressionFor(Star.of(level).keyExp())));
             } else {
-                org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace("member-key {}: key=literal", level);
+                RolapUtil.SQL_GEN_LOGGER.trace("member-key {}: key=literal", level);
                 equalities.add(Predicates.comparison(expressionFor(Star.of(level).keyExp()), ComparisonOperator.EQ,
                         Expressions.literal(key, Star.of(level).keyDatatype())));
             }
             // Ancestors above the first unique level are redundant — a unique key already identifies the member.
             if (level.isUnique()) {
-                org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
+                RolapUtil.SQL_GEN_LOGGER.trace(
                         "member-key: stop ascending at unique level {}", level);
                 break;
             }

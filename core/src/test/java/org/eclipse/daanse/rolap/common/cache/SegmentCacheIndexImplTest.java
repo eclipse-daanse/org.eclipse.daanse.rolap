@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -43,6 +44,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.daanse.olap.api.execution.Execution;
+import org.eclipse.daanse.olap.api.execution.GuardedStatement;
 import org.eclipse.daanse.olap.key.BitKey;
 import org.eclipse.daanse.olap.spi.SegmentBody;
 import org.eclipse.daanse.olap.spi.SegmentColumn;
@@ -50,6 +52,7 @@ import org.eclipse.daanse.olap.spi.SegmentHeader;
 import org.eclipse.daanse.olap.spi.SegmentIdentity;
 import org.eclipse.daanse.olap.util.ByteString;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class SegmentCacheIndexImplTest {
 
@@ -349,7 +352,7 @@ class SegmentCacheIndexImplTest {
      * no-op: throwing on the actor skipped nothing useful and the loaded
      * body stays served. Red while it threw IllegalArgumentException.
      */
-    @org.junit.jupiter.api.Test
+    @Test
     void loadFailedOnACompletedHeaderIsANoOp() {
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread(), command -> { });
@@ -369,7 +372,7 @@ class SegmentCacheIndexImplTest {
      * abort check used contains() and leaked the pre-flush body back into
      * the stores.
      */
-    @org.junit.jupiter.api.Test
+    @Test
     void removeOnALoadingHeaderFlagsAndUnregisters() {
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread(), command -> { });
@@ -392,17 +395,17 @@ class SegmentCacheIndexImplTest {
      * runs on the actor, so the cancel itself is handed to the executor
      * instead of stalling the one actor thread on a dead database.
      */
-    @org.junit.jupiter.api.Test
+    @Test
     void statementCancelRunsOnTheCancelExecutor() throws Exception {
         final List<Runnable> submitted = new ArrayList<>();
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread(), submitted::add);
         final SegmentHeader h = header("x");
-        final org.eclipse.daanse.olap.api.execution.Execution exec =
-            mock(org.eclipse.daanse.olap.api.execution.Execution.class);
-        final java.sql.Statement stmt = mock(java.sql.Statement.class);
-        final org.eclipse.daanse.olap.api.execution.GuardedStatement guard =
-            new org.eclipse.daanse.olap.api.execution.GuardedStatement(stmt);
+        final Execution exec =
+            mock(Execution.class);
+        final Statement stmt = mock(Statement.class);
+        final GuardedStatement guard =
+            new GuardedStatement(stmt);
 
         index.add(h, true);
         index.getFuture(exec, h);
@@ -410,9 +413,9 @@ class SegmentCacheIndexImplTest {
         index.cancel(exec);
 
         assertEquals(1, submitted.size());
-        org.mockito.Mockito.verify(stmt, org.mockito.Mockito.never()).cancel();
+        Mockito.verify(stmt, Mockito.never()).cancel();
         submitted.get(0).run();
-        org.mockito.Mockito.verify(stmt).cancel();
+        Mockito.verify(stmt).cancel();
     }
 
     /**
@@ -420,14 +423,14 @@ class SegmentCacheIndexImplTest {
      * statement yet cancels without a statement task - the raw null went
      * to the executor before and died inside the crush-all cancel.
      */
-    @org.junit.jupiter.api.Test
+    @Test
     void cancelBeforeStatementLinkSubmitsNoTask() {
         final List<Runnable> submitted = new ArrayList<>();
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread(), submitted::add);
         final SegmentHeader h = header("x");
-        final org.eclipse.daanse.olap.api.execution.Execution exec =
-            mock(org.eclipse.daanse.olap.api.execution.Execution.class);
+        final Execution exec =
+            mock(Execution.class);
 
         index.add(h, true);
         index.getFuture(exec, h);
@@ -442,7 +445,7 @@ class SegmentCacheIndexImplTest {
      * body still exists in the flush window, and the rollup would publish
      * the flushed cells permanently.
      */
-    @org.junit.jupiter.api.Test
+    @Test
     void rollupCandidatesSkipHeadersFlaggedForRemoval() {
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread());
@@ -466,7 +469,7 @@ class SegmentCacheIndexImplTest {
     }
 
     /** update() of an unknown source must not seed the side maps with a ghost. */
-    @org.junit.jupiter.api.Test
+    @Test
     void updateOfUnknownHeaderLeavesNoGhost() {
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread());
@@ -484,7 +487,7 @@ class SegmentCacheIndexImplTest {
      * the displaced slot - its waiters would otherwise hang until their
      * query timeout.
      */
-    @org.junit.jupiter.api.Test
+    @Test
     void updateFailsTheDisplacedLoadingSlot() throws Exception {
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread());
@@ -492,8 +495,8 @@ class SegmentCacheIndexImplTest {
         final SegmentHeader target = header("y");
         index.add(source, false);
         index.add(target, true);
-        final org.eclipse.daanse.olap.api.execution.Execution exec =
-            mock(org.eclipse.daanse.olap.api.execution.Execution.class);
+        final Execution exec =
+            mock(Execution.class);
         final Future<SegmentBody> waiter = index.getFuture(exec, target);
 
         index.update(source, target);
@@ -507,15 +510,15 @@ class SegmentCacheIndexImplTest {
      * load slot: the waiters are told, rather than parked on a slot whose
      * header the flush has moved out from under them.
      */
-    @org.junit.jupiter.api.Test
+    @Test
     void updateOfLoadingHeaderFailsItsWaiters() {
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread());
         final SegmentHeader loading = header("x");
         final SegmentHeader constrained = header("x-constrained");
         index.add(loading, true);
-        final org.eclipse.daanse.olap.api.execution.Execution exec =
-            mock(org.eclipse.daanse.olap.api.execution.Execution.class);
+        final Execution exec =
+            mock(Execution.class);
         final Future<SegmentBody> waiter = index.getFuture(exec, loading);
 
         index.update(loading, constrained);
@@ -533,14 +536,14 @@ class SegmentCacheIndexImplTest {
      * remove the loading segment, losing the work and leaving a
      * store-without-index ghost.
      */
-    @org.junit.jupiter.api.Test
+    @Test
     void rollupCandidatesSkipHeadersStillLoading() {
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread());
         final SegmentHeader fine = header("x");
         index.add(fine, true);
-        final org.eclipse.daanse.olap.api.execution.Execution exec =
-            mock(org.eclipse.daanse.olap.api.execution.Execution.class);
+        final Execution exec =
+            mock(Execution.class);
         index.getFuture(exec, fine);
 
         BitKey coarse = BitKey.Factory.makeBitKey(3);

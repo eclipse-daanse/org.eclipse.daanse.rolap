@@ -17,10 +17,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.common.StandardProperty;
+import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.provider.api.spi.MemberKeys;
 import org.eclipse.daanse.olap.provider.api.spi.MemberSpec;
 import org.eclipse.daanse.olap.runtime.MemberLoader;
@@ -45,9 +47,9 @@ final class PlacingTarget extends TargetBase {
 
     private final List<Level> path = new ArrayList<>();
     private final MemberLoader loader;
-    private final java.util.function.UnaryOperator<Member> substitute;
+    private final UnaryOperator<Member> substitute;
 
-    PlacingTarget(Level level, List<Member> srcMembers, java.util.function.UnaryOperator<Member> substitute) {
+    PlacingTarget(Level level, List<Member> srcMembers, UnaryOperator<Member> substitute) {
         super(srcMembers, level, null);
         for (Level each : level.getHierarchy().getLevels()) {
             if (!each.isAll() && each.getDepth() <= level.getDepth()) {
@@ -146,7 +148,7 @@ final class PlacingTarget extends TargetBase {
             return comparable;
         }
         if (binding.ordinalExps().stream().allMatch(e -> e.equals(binding.keyExp()))) {
-            return key == null ? org.eclipse.daanse.olap.common.Util.sqlNullValue
+            return key == null ? Util.sqlNullValue
                     : key instanceof Comparable<?> comparable ? comparable : key.toString();
         }
         return null;

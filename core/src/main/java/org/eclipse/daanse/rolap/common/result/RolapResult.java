@@ -14,7 +14,9 @@
 package org.eclipse.daanse.rolap.common.result;
 
 import org.eclipse.daanse.rolap.common.binding.Star;
-import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 import org.eclipse.daanse.olap.api.access.HierarchyAccess;
 import org.eclipse.daanse.olap.api.agg.OlapAggregationManager;
@@ -24,16 +26,24 @@ import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.execution.Execution;
+import org.eclipse.daanse.olap.api.formatter.CellFormatter;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.result.CellReader;
+import org.eclipse.daanse.olap.cellformatter.UserDefinedCellFormatter;
 import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.evaluator.CalculableMember;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
+import org.eclipse.daanse.olap.format.FormatterCreateContext;
+import org.eclipse.daanse.olap.format.FormatterFactory;
 import org.eclipse.daanse.olap.result.CellInfo;
 import org.eclipse.daanse.olap.result.ResultEvaluatorRoot;
 import org.eclipse.daanse.olap.result.ResultImpl;
+import org.eclipse.daanse.olap.runtime.RuntimeLimitedMember;
+import org.eclipse.daanse.olap.runtime.RuntimeMeasure;
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
+import org.eclipse.daanse.olap.runtime.RuntimeSubcubeRollupMember;
 import org.eclipse.daanse.olap.cellformatter.FormatStringCellFormatter;
 import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
@@ -132,11 +142,11 @@ public class RolapResult extends ResultImpl {
     /** The formatters the placeholders of the bound tree's compound slicers carry (the shared placeholder has none). */
     // made on first use and declared without an initializer: the constructor of ResultImpl runs the query before
     // the fields of this class are initialized
-    private java.util.Map<Member, FormatStringCellFormatter> placeholderFormatters;
+    private Map<Member, FormatStringCellFormatter> placeholderFormatters;
 
-    private synchronized java.util.Map<Member, FormatStringCellFormatter> placeholderFormatters() {
+    private synchronized Map<Member, FormatStringCellFormatter> placeholderFormatters() {
         if ( placeholderFormatters == null ) {
-            placeholderFormatters = java.util.Collections.synchronizedMap( new java.util.IdentityHashMap<>() );
+            placeholderFormatters = Collections.synchronizedMap( new IdentityHashMap<>() );
         }
         return placeholderFormatters;
     }
@@ -153,7 +163,7 @@ public class RolapResult extends ResultImpl {
             return rolapMeasure.getFormatter();
         }
         // a measure of the bound tree carries its own, and so does the placeholder of a slicer over it
-        if ( measure instanceof org.eclipse.daanse.olap.runtime.RuntimeMeasure providerMeasure
+        if ( measure instanceof RuntimeMeasure providerMeasure
             && providerMeasure.formatter() != null ) {
             return providerMeasure.formatter();
         }
@@ -168,10 +178,10 @@ public class RolapResult extends ResultImpl {
 
     @Override
     protected FormatStringCellFormatter cellFormatterNamed( Member measure, String className ) {
-        org.eclipse.daanse.olap.api.formatter.CellFormatter made = org.eclipse.daanse.olap.format.FormatterFactory
-            .instance().createCellFormatter( new org.eclipse.daanse.olap.format.FormatterCreateContext.Builder(
+        CellFormatter made = FormatterFactory
+            .instance().createCellFormatter( new FormatterCreateContext.Builder(
                 measure.getUniqueName() ).formatterAttr( className ).build() );
-        return made == null ? null : new org.eclipse.daanse.olap.cellformatter.UserDefinedCellFormatter( made );
+        return made == null ? null : new UserDefinedCellFormatter( made );
     }
 
     @Override
@@ -185,10 +195,10 @@ public class RolapResult extends ResultImpl {
 
     @Override
     protected Member limitedRollupMember( Member source, Expression exp, HierarchyAccess access ) {
-        if ( source instanceof org.eclipse.daanse.olap.runtime.RuntimeMember member ) {
+        if ( source instanceof RuntimeMember member ) {
             // the bound tree: the runtime's rollup member over the subselect's members, as the provider makes it
-            return source instanceof org.eclipse.daanse.olap.runtime.RuntimeLimitedMember ? source
-                : new org.eclipse.daanse.olap.runtime.RuntimeSubcubeRollupMember( member, exp, access );
+            return source instanceof RuntimeLimitedMember ? source
+                : new RuntimeSubcubeRollupMember( member, exp, access );
         }
         return new RolapHierarchy.LimitedRollupMember( (RolapCubeMember) source, exp, access );
     }

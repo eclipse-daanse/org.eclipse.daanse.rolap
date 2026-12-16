@@ -13,6 +13,7 @@
 package org.eclipse.daanse.rolap.connector.mapping;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -214,7 +215,7 @@ public final class MappingKnowledge {
         }
         mapping.getTaggedValue().stream().filter(t -> UNBOUND.equals(t.getTag())).map(TaggedValue::getValue)
                 .filter(v -> v != null).map(v -> v.trim().toUpperCase(Locale.ROOT)).findFirst()
-                .flatMap(v -> java.util.Arrays.stream(CatalogKnowledge.Unbound.values())
+                .flatMap(v -> Arrays.stream(CatalogKnowledge.Unbound.values())
                         .filter(u -> u.name().equals(v)).findFirst())
                 .ifPresent(into::unbound);
     }

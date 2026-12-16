@@ -24,6 +24,7 @@ import java.sql.Statement;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Catalog;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
@@ -124,7 +125,7 @@ class LayeredCompositionTest {
     }
 
     @TestFactory
-    java.util.stream.Stream<DynamicTest> layer4b_databaseChecks() throws Exception {
+    Stream<DynamicTest> layer4b_databaseChecks() throws Exception {
         ActiveDatabase db = activeDb();
         Schema schema = buildTinySchema();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), schema);

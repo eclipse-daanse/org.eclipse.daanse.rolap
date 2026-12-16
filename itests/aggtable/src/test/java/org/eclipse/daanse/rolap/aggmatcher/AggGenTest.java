@@ -87,7 +87,7 @@ class AggGenTest {
         //((TestContextImpl)context).setReadAggregates(true);
         //((TestContextImpl)context).setGenerateAggregateSql(true);
 
-        final org.eclipse.daanse.olap.api.connection.Connection rolapConn = (org.eclipse.daanse.olap.api.connection.Connection) context.getConnectionWithDefaultRole();
+        final org.eclipse.daanse.olap.api.connection.Connection rolapConn = context.getConnectionWithDefaultRole();
         Query query =
             rolapConn.parseQuery(
                 "select {[Measures].[Count]} on columns from [HR]");

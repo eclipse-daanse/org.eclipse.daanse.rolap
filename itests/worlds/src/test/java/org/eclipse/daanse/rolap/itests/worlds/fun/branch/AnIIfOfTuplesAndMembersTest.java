@@ -15,6 +15,8 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.branch;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.olap.api.result.Result;
+
+import java.util.List;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.ElementType;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target;
 import org.eclipse.daanse.olap.metadata.Olap;
@@ -126,11 +128,11 @@ class AnIIfOfTuplesAndMembersTest {
     }
 
     /** Munich's and Jena's Amount under a slicer of a genre made of {@code formula}. */
-    private static java.util.List<Double> picked(Art art, String formula) throws Exception {
+    private static List<Double> picked(Art art, String formula) throws Exception {
         Result result = ask(art, "WITH MEMBER [Genre].[Genre].[Pick] AS " + formula + " SELECT"
                 + " {[Measures].[Amount]} ON 0,"
                 + " {[Geo].[Geo].[Germany].[Bavaria].[Munich], [Geo].[Geo].[Germany].[Thuringia].[Jena]} ON 1"
                 + " FROM [Sales] WHERE [Genre].[Genre].[Pick]");
-        return java.util.List.of(SmallWorld.number(result, 0, 0), SmallWorld.number(result, 0, 1));
+        return List.of(SmallWorld.number(result, 0, 0), SmallWorld.number(result, 0, 1));
     }
 }

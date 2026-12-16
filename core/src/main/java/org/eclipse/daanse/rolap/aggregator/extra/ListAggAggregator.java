@@ -12,6 +12,7 @@
 */
 package org.eclipse.daanse.rolap.aggregator.extra;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -25,10 +26,12 @@ import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
+import org.eclipse.daanse.olap.api.sql.SortingDirection;
+import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 
-public class ListAggAggregator implements Aggregator, org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator {
+public class ListAggAggregator implements Aggregator, SqlNodeAggregator {
 
     private boolean distinct;
     private String separator;
@@ -51,7 +54,7 @@ public class ListAggAggregator implements Aggregator, org.eclipse.daanse.rolap.a
         if (columns != null) {
             columnsList = columns.stream()
                 .map(c -> new OrderedColumn(c.getName(), c.getTable(),
-                    org.eclipse.daanse.olap.api.sql.SortingDirection.NONE.equals(c.getSortingDirection()) ? Optional.empty() : Optional.of(SortDirection.valueOf(c.getSortingDirection().name())),
+                    SortingDirection.NONE.equals(c.getSortingDirection()) ? Optional.empty() : Optional.of(SortDirection.valueOf(c.getSortingDirection().name())),
                     Optional.empty()))
                 .toList();
         }
@@ -64,7 +67,7 @@ public class ListAggAggregator implements Aggregator, org.eclipse.daanse.rolap.a
         // MDX-set aggregation: evaluate the expression for every tuple, then
         // join the values with the configured separator (deduped if DISTINCT).
         // Same algorithm as the in-memory segment rollup below.
-        java.util.List<Object> raw = new java.util.ArrayList<>(members.size());
+        List<Object> raw = new ArrayList<>(members.size());
         for (int i = 0; i < members.size(); i++) {
             evaluator.setContext(members.get(i));
             raw.add(exp.evaluate(evaluator));

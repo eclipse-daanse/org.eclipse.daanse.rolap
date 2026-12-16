@@ -14,13 +14,18 @@ package org.eclipse.daanse.rolap.common.catalog;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.access.Role;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.olap.util.ByteString;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggTableManager;
 import org.eclipse.daanse.rolap.common.binding.StarCatalogBinding;
@@ -51,7 +56,7 @@ public interface SqlCatalog extends StarCatalogBinding {
     Role lookupRole(String roleName);
 
     /** The names of the roles the catalog declares. */
-    java.util.Set<String> roleNames();
+    Set<String> roleNames();
 
     Connection getInternalConnection();
 
@@ -73,15 +78,15 @@ public interface SqlCatalog extends StarCatalogBinding {
      * The description of a mapping relation: what a catalog built from the mapping answers while the star is
      * still built from its element tree; the catalog built from the description has nothing to translate and refuses.
      */
-    org.eclipse.daanse.olap.metadata.relational.RelationalSource describe(
+    RelationalSource describe(
             org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation);
 
     /** The description of a mapping column, as {@link #describe}. */
-    org.eclipse.daanse.olap.metadata.relational.ColumnDef describeColumn(
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column);
+    ColumnDef describeColumn(
+            Column column);
 
     /** The database schemas of the catalog as its description has them: the tables the aggregates are found among. */
-    java.util.List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef> describedSchemas();
+    List<DatabaseSchemaDef> describedSchemas();
 
     void finalCleanUp();
 

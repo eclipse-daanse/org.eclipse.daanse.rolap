@@ -25,8 +25,9 @@
 
 
 package org.eclipse.daanse.rolap.common.writeback;
-
+import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
 import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.olap.api.element.Member;
 
 public class RolapWritebackMeasure  extends RolapWritebackColumn {
@@ -35,7 +36,7 @@ public class RolapWritebackMeasure  extends RolapWritebackColumn {
 
     public RolapWritebackMeasure(
             Member measure,
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column,
+            Column column,
             Datatype datatype
     ) {
         super(column);
@@ -44,7 +45,7 @@ public class RolapWritebackMeasure  extends RolapWritebackColumn {
     }
 
     /** A measure as the description has it (WritebackTableDef.Measure). */
-    public RolapWritebackMeasure(Member measure, org.eclipse.daanse.olap.metadata.relational.ColumnDef column,
+    public RolapWritebackMeasure(Member measure, ColumnDef column,
             Datatype datatype) {
         super(column);
         this.measure = measure;

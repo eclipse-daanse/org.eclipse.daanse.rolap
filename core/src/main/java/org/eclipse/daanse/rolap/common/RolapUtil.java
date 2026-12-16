@@ -31,6 +31,7 @@ package org.eclipse.daanse.rolap.common;
 
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.execution.GuardedStatement;
 import org.eclipse.daanse.olap.common.ExecutionConfig;
@@ -62,19 +63,17 @@ import org.eclipse.daanse.olap.api.query.Segment;
 import org.eclipse.daanse.olap.api.element.MatchType;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
-import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.api.execution.ExecutionContext;
 import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.olap.api.query.Quoting;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.exceptions.MdxCantFindMemberException;
-import org.eclipse.daanse.rolap.common.NativeEvaluationUnsupportedException;
 import org.eclipse.daanse.olap.fun.FunUtil;
 import org.eclipse.daanse.olap.key.BitKey;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.member.MemberReader;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapCubeMember;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
@@ -522,7 +521,7 @@ public class RolapUtil {
     public static void constraintBitkeyForLimitedMembers(
         Evaluator evaluator,
         Member[] members,
-        org.eclipse.daanse.olap.api.element.Cube cube,
+        Cube cube,
         BitKey levelBitKey)
     {
         // Limited Rollup Members have to be included in the bitkey
@@ -590,7 +589,7 @@ public class RolapUtil {
         final org.eclipse.daanse.olap.metadata.relational.RelationalSource fact)
     {
       List<String> rlStarKey = new ArrayList<>();
-      rlStarKey.add(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(fact));
+      rlStarKey.add(DescribedRelations.alias(fact));
       if (fact instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table
           && table.where() != null && table.where().sql() != null && !table.where().sql().isBlank()) {
         rlStarKey.addAll(table.where().dialects());

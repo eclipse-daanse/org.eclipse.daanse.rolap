@@ -60,6 +60,8 @@ import org.eclipse.daanse.olap.spi.SegmentBody;
 import org.eclipse.daanse.olap.spi.SegmentCache;
 import org.eclipse.daanse.olap.spi.SegmentColumn;
 import org.eclipse.daanse.olap.spi.SegmentHeader;
+import org.eclipse.daanse.olap.spi.SegmentPredicate;
+import org.eclipse.daanse.olap.spi.SegmentRegion;
 import org.eclipse.daanse.olap.util.ByteString;
 import  org.eclipse.daanse.olap.util.Pair;
 import org.eclipse.daanse.rolap.aggregator.SumAggregator;
@@ -672,7 +674,7 @@ class SegmentBuilderTest {
         // keep only the CURRENT catalog's segments: asynchronous publications
         // of earlier tests (priming, schema-flush cleanup) may still land in
         // the shared composite cache under an older schema checksum
-        final org.eclipse.daanse.olap.util.ByteString currentChecksum =
+        final ByteString currentChecksum =
             Star.of(connection.getCatalog()).checksum();
         Map<SegmentHeader, SegmentBody> snapshot = new HashMap<>();
         for (SegmentHeader header : headers) {
@@ -802,7 +804,7 @@ class SegmentBuilderTest {
         for (int i = 0; i < numCellVals; i++) {
             cells[i] = MOCK_CELL_VALUE; // assign a non-null val
         }
-        return Pair.<SegmentHeader, SegmentBody>of(
+        return Pair.of(
             makeDummySegmentHeader(constrainedColumns),
             new DenseObjectSegmentBody(
                 cells,
@@ -818,10 +820,10 @@ class SegmentBuilderTest {
             "dummyCubeName",
             "dummyMeasureName",
             constrainedColumns,
-            Collections.<org.eclipse.daanse.olap.spi.SegmentPredicate>emptyList(),
+            Collections.<SegmentPredicate>emptyList(),
             "dummyFactTable",
             BitKey.Factory.makeBitKey(3),
-            Collections.<org.eclipse.daanse.olap.spi.SegmentRegion>emptyList());
+            Collections.<SegmentRegion>emptyList());
     }
 
     private String [][] dummyColumnValues(int cols, int numVals) {

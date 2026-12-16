@@ -14,7 +14,10 @@
 package org.eclipse.daanse.rolap.common.util;
 
 import org.eclipse.daanse.sql.dialect.api.Dialect;
+
 import org.eclipse.daanse.olap.api.SqlStatement;
+
+import java.util.Map;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 
@@ -71,7 +74,7 @@ public class SqlExpressionResolver {
      * expression: the whole {@code dialect-name -> SQL} map, for a renderer-resolved {@code RawVariant} node.
      * (Plain {@link RolapColumn}s have no map — callers build a dialect-free {@code Column} node instead.)
      */
-    public static java.util.Map<String, String> sqlVariants(SqlExpression expression) {
+    public static Map<String, String> sqlVariants(SqlExpression expression) {
         return ViewCodeSet.fromOlapSqlStatement(expression.getSqls()).asMap();
     }
 

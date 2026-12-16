@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.Arrays;
 import java.util.regex.Pattern;
 
 import org.eclipse.daanse.olap.api.calc.Calc;
@@ -110,7 +111,7 @@ public class TestResources {
       for ( String hier : hiers ) {
         assert contains( AllHiers, hier ) : "unknown hierarchy " + hier;
       }
-      return java.util.Arrays.stream( AllHiers )
+      return Arrays.stream( AllHiers )
         .filter( hier -> !contains( hiers, hier ) )
         .toArray( String[]::new );
     }

@@ -19,13 +19,13 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.IntStream;
 
 import javax.sql.DataSource;
 
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.result.Result;
@@ -66,7 +66,7 @@ class SharedMemberLoadThreadingTest {
         RolapUtil.setHook(connection.getContext(), capturedSql::add);
         List<CompletableFuture<List<Member>>> futures;
         try {
-            futures = java.util.stream.IntStream.range(0, THREADS)
+            futures = IntStream.range(0, THREADS)
                     .mapToObj(i -> CompletableFuture.supplyAsync(() -> {
                         try {
                             start.await();
@@ -125,7 +125,7 @@ class SharedMemberLoadThreadingTest {
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
         insertRows(db.dataSource());
         TestContext ctx = new TestContext(db.dataSource(), db.dialect(), supplier);
-        return ((Context<?>) ctx).getConnectionWithDefaultRole();
+        return ctx.getConnectionWithDefaultRole();
     }
 
     private static void insertRows(DataSource dataSource) throws Exception {

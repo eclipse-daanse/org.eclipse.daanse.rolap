@@ -21,21 +21,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
+import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.From;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
-import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.model.FromClause;
 import org.eclipse.daanse.sql.statement.api.model.JoinKind;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Verifies {@link AggJoinPlanner}'s level-derived aggregate-table translations against
@@ -60,7 +67,7 @@ class AggJoinPlannerTest {
         when(level.getOrdinalExps()).thenAnswer(inv -> ordinals);
         when(level.ordinalExps()).thenAnswer(inv -> ordinals);
         when(level.getCaptionExp()).thenReturn(caption);
-        when(level.captionExp()).thenReturn(java.util.Optional.ofNullable(caption));
+        when(level.captionExp()).thenReturn(Optional.ofNullable(caption));
         when(level.getProperties()).thenReturn(properties);
         when(level.starProperties()).thenReturn(properties);
         when(level.getStarKeyColumn()).thenReturn(starColumn);
@@ -81,13 +88,13 @@ class AggJoinPlannerTest {
         return column;
     }
 
-    private org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableSource(
+    private TableSource tableSource(
             String physicalName, String alias) {
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn(physicalName);
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.TableSource.class);
+        TableSource ts =
+                mock(TableSource.class);
         when(ts.getTable()).thenReturn(ncs);
         when(ts.getAlias()).thenReturn(alias);
         return ts;
@@ -97,10 +104,10 @@ class AggJoinPlannerTest {
             AggStar.Table.JoinCondition joinCondition) {
         // NOTE: helper mocks are created BEFORE the when() chains — creating a stubbed mock inside
         // thenReturn(...) trips Mockito's unfinished-stubbing detection.
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource relation = tableSource(name, name);
+        TableSource relation = tableSource(name, name);
         AggStar.Table table = mock(AggStar.Table.class);
         when(table.getName()).thenReturn(name);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(table.getDescribedRelation()).thenReturn(described); }
         when(table.hasParent()).thenReturn(parent != null);
         when(table.getParent()).thenReturn(parent);
         when(table.hasJoinCondition()).thenReturn(joinCondition != null);
@@ -248,11 +255,11 @@ class AggJoinPlannerTest {
      *  aggTableFrom must alias the physical table like addFrom(relation, name) does. */
     @Test
     void aggTableFromAliasesThePhysicalTableWithTheAggTableName() {
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource relation =
+        TableSource relation =
                 tableSource("time_by_day", "time_alias");
         AggStar.Table dim = mock(AggStar.Table.class);
         when(dim.getName()).thenReturn("time_alias");
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(dim.getDescribedRelation()).thenReturn(described); }
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(dim.getDescribedRelation()).thenReturn(described); }
 
         assertThat(AggJoinPlanner.aggTableFrom(dim)).isEqualTo(
                 From.table(From.tableRef(null, "time_by_day"), TableAlias.of("time_alias"), null, Map.of()));
@@ -276,27 +283,27 @@ class AggJoinPlannerTest {
 
     // ---- DescribedRelations.fromInverse (the addToFromInverse twin) ----
 
-    private org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement element(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource source, String keyName) {
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Column key =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class);
+    private JoinedQueryElement element(
+            RelationalSource source, String keyName) {
+        Column key =
+                mock(Column.class);
         when(key.getName()).thenReturn(keyName);
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement e =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement.class);
+        JoinedQueryElement e =
+                mock(JoinedQueryElement.class);
         when(e.getSource()).thenReturn(source);
         when(e.getKey()).thenReturn(key);
         return e;
     }
 
-    private org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource join(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource left, String leftKey,
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource right, String rightKey) {
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement leftElement =
+    private JoinSource join(
+            RelationalSource left, String leftKey,
+            RelationalSource right, String rightKey) {
+        JoinedQueryElement leftElement =
                 element(left, leftKey);
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement rightElement =
+        JoinedQueryElement rightElement =
                 element(right, rightKey);
-        org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource.class);
+        JoinSource j =
+                mock(JoinSource.class);
         when(j.getLeft()).thenReturn(leftElement);
         when(j.getRight()).thenReturn(rightElement);
         return j;
@@ -378,19 +385,19 @@ class AggJoinPlannerTest {
 
     @Test
     void aggTableFromCarriesTheRelationSchema() {
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema schema =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema.class);
+        Schema schema =
+                mock(Schema.class);
         when(schema.getName()).thenReturn("foodmart");
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn(AGG);
         when(ncs.getNamespace()).thenReturn(schema);
-        org.eclipse.daanse.rolap.mapping.model.database.source.TableSource ts =
-                mock(org.eclipse.daanse.rolap.mapping.model.database.source.TableSource.class);
+        TableSource ts =
+                mock(TableSource.class);
         when(ts.getTable()).thenReturn(ncs);
         AggStar.Table fact = mock(AggStar.Table.class);
         when(fact.getName()).thenReturn(AGG);
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(ts); org.mockito.Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
+        { var described = DescribedForTests.of(ts); Mockito.lenient().when(fact.getDescribedRelation()).thenReturn(described); }
 
         FromClause from = AggJoinPlanner.aggTableFrom(fact);
 

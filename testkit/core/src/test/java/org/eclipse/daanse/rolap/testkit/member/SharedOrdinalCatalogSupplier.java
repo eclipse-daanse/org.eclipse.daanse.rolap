@@ -19,7 +19,11 @@ import java.util.List;
 
 import javax.sql.DataSource;
 
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.CoreFactory;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
@@ -94,8 +98,8 @@ public class SharedOrdinalCatalogSupplier implements CatalogMappingSupplier {
      */
     public SharedOrdinalCatalogSupplier(String cubeAMembersTag, String cubeBMembersTag, boolean soloDimOnCubeB,
             String sharedHierarchyMembersTag, String cubeACellsTag) {
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory rf =
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE;
+        RelationalFactory rf =
+                RelationalFactory.eINSTANCE;
 
         Column dimKeyColumn = rf.createColumn();
         dimKeyColumn.setName("KEY");
@@ -209,17 +213,17 @@ public class SharedOrdinalCatalogSupplier implements CatalogMappingSupplier {
     }
 
     private static void tagMembers(
-            org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement element, String value) {
+            ModelElement element, String value) {
         tag(element, "daanse:cache.members", value);
     }
 
     private static void tag(
-            org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement element, String name, String value) {
+            ModelElement element, String name, String value) {
         if (value == null) {
             return;
         }
-        org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue tag =
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.CoreFactory.eINSTANCE.createTaggedValue();
+        TaggedValue tag =
+                CoreFactory.eINSTANCE.createTaggedValue();
         tag.setTag(name);
         tag.setValue(value);
         element.getTaggedValue().add(tag);

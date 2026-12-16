@@ -15,6 +15,7 @@ package org.eclipse.daanse.test;
 import java.net.URL;
 import java.util.Map;
 
+import org.eclipse.daanse.cwm.testkit.api.DatabaseSupplier;
 import org.eclipse.daanse.olap.check.runtime.api.OlapCheckSuiteSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.api.CatalogTestInstance;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
@@ -51,7 +52,7 @@ final class AccessControlRollupInstances {
         }
 
         @Override
-        public org.eclipse.daanse.cwm.testkit.api.DatabaseSupplier databaseSupplier() {
+        public DatabaseSupplier databaseSupplier() {
             return new FoodmartDatabaseSupplier();
         }
     }

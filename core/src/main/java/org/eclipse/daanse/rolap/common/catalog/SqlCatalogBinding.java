@@ -19,29 +19,55 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.Context;
+import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.access.Role;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
 import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.olap.api.element.db.DatabaseColumn;
+import org.eclipse.daanse.olap.api.element.db.DatabaseSchema;
+import org.eclipse.daanse.olap.api.element.db.DatabaseTable;
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
+import org.eclipse.daanse.olap.api.formatter.CellFormatter;
+import org.eclipse.daanse.olap.api.formatter.MemberFormatter;
+import org.eclipse.daanse.olap.api.formatter.MemberPropertyFormatter;
+import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
+import org.eclipse.daanse.olap.element.db.DatabaseColumnImpl;
+import org.eclipse.daanse.olap.element.db.DatabaseSchemaImpl;
+import org.eclipse.daanse.olap.element.db.DatabaseTableImpl;
+import org.eclipse.daanse.olap.findings.FindingException;
+import org.eclipse.daanse.olap.format.FormatterCreateContext;
+import org.eclipse.daanse.olap.format.FormatterFactory;
+import org.eclipse.daanse.olap.metadata.model.AggregatorDef;
+import org.eclipse.daanse.olap.metadata.model.CatalogDef;
+import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.olap.provider.api.spi.QueryContext;
 import org.eclipse.daanse.olap.runtime.RuntimeCatalog;
+import org.eclipse.daanse.olap.runtime.RuntimeCube;
 import org.eclipse.daanse.olap.runtime.RuntimeBinder;
 import org.eclipse.daanse.olap.util.ByteString;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggTableManager;
 import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.common.binding.WritebackSupport;
 import org.eclipse.daanse.rolap.common.connection.InternalRolapConnection;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeRegistry;
 import org.eclipse.daanse.rolap.common.source.StarMemberSource;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStarRegistry;
 import org.eclipse.daanse.rolap.connector.mapping.MappingConnector;
+import org.eclipse.daanse.rolap.connector.mapping.RelationalHalf;
+import org.eclipse.daanse.sql.dialect.api.Dialect;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -93,14 +119,14 @@ public final class SqlCatalogBinding implements SqlCatalog {
         try {
             if (mapping != null) {
                 MappingConnector connector = new MappingConnector(mapping);
-                org.eclipse.daanse.olap.metadata.model.CatalogDef described = connector.catalog();
+                CatalogDef described = connector.catalog();
                 this.translation = new Translation(described, connector.relational());
             } else {
                 // a description written without a mapping: there is no mapping relation to translate
                 this.translation = new Translation(context.getCatalogDescriptionSupplier().orElseThrow().get(), null);
             }
-        } catch (org.eclipse.daanse.olap.findings.FindingException e) {
-            throw new org.eclipse.daanse.olap.api.exception.OlapRuntimeException(e.getMessage(), e);
+        } catch (FindingException e) {
+            throw new OlapRuntimeException(e.getMessage(), e);
         }
         this.checksum = new ByteString(HexFormat.of().parseHex(key.catalogContentKey().contentFingerprint()));
         this.starRegistry = new RolapStarRegistry(this, context);
@@ -110,44 +136,44 @@ public final class SqlCatalogBinding implements SqlCatalog {
         // the tree's measures aggregate with the family's aggregators, the ones that render SQL, as the star does
         RuntimeBinder binder = new RuntimeBinder(translation.catalog(), source, () -> QueryContext.UNBOUNDED) {
             @Override
-            protected org.eclipse.daanse.olap.api.aggregator.Aggregator aggregator(
-                    org.eclipse.daanse.olap.metadata.model.AggregatorDef def) {
+            protected Aggregator aggregator(
+                    AggregatorDef def) {
                 return SqlAggregators.standard(def).orElseGet(() -> super.aggregator(def));
             }
 
             // a formatter named by its class is loaded as ROLAP loads it (FormatterFactory), with its message when
             // the class does not load (SchemaTest#testPropertyFormatter)
             @Override
-            protected org.eclipse.daanse.olap.api.formatter.CellFormatter cellFormatterNamed(String className,
+            protected CellFormatter cellFormatterNamed(String className,
                     String measureName) {
-                return org.eclipse.daanse.olap.format.FormatterFactory.instance().createCellFormatter(
-                        new org.eclipse.daanse.olap.format.FormatterCreateContext.Builder(measureName)
+                return FormatterFactory.instance().createCellFormatter(
+                        new FormatterCreateContext.Builder(measureName)
                                 .formatterDef(className).build());
             }
 
             @Override
-            protected org.eclipse.daanse.olap.api.formatter.MemberFormatter memberFormatterNamed(String className,
+            protected MemberFormatter memberFormatterNamed(String className,
                     String levelName) {
-                return org.eclipse.daanse.olap.format.FormatterFactory.instance().createRolapMemberFormatter(
-                        new org.eclipse.daanse.olap.format.FormatterCreateContext.Builder(levelName)
+                return FormatterFactory.instance().createRolapMemberFormatter(
+                        new FormatterCreateContext.Builder(levelName)
                                 .formatterDef(className).build());
             }
 
             @Override
-            protected org.eclipse.daanse.olap.api.formatter.MemberPropertyFormatter propertyFormatterNamed(
+            protected MemberPropertyFormatter propertyFormatterNamed(
                     String className, String propertyName) {
-                return org.eclipse.daanse.olap.format.FormatterFactory.instance().createPropertyFormatter(
-                        new org.eclipse.daanse.olap.format.FormatterCreateContext.Builder(propertyName)
+                return FormatterFactory.instance().createPropertyFormatter(
+                        new FormatterCreateContext.Builder(propertyName)
                                 .formatterDef(className).build());
             }
 
             @Override
-            protected void compileCubes(RuntimeCatalog bound, org.eclipse.daanse.olap.api.connection.Connection c) {
+            protected void compileCubes(RuntimeCatalog bound, Connection c) {
                 // cube by cube, so one cube whose formulas do not resolve under this tree yet (a virtual cube's
                 // imported formula naming a base cube's calculated member the description does not carry along)
                 // leaves the others bound
                 for (Cube cube : bound.getCubes()) {
-                    compileCube((org.eclipse.daanse.olap.runtime.RuntimeCube) cube, cubeDef(cube.getName()), c);
+                    compileCube((RuntimeCube) cube, cubeDef(cube.getName()), c);
                 }
             }
         };
@@ -165,7 +191,7 @@ public final class SqlCatalogBinding implements SqlCatalog {
                 context.getConfig().nativeTupleCacheMaxTuples());
         // the database under the catalog, for DBSCHEMA: from the description's schemas (point 9); before the
         // roles are bound, whose database grants name these schemas (RoleBinder)
-        List<org.eclipse.daanse.olap.api.element.db.DatabaseSchema> databaseSchemas = databaseSchemas(
+        List<DatabaseSchema> databaseSchemas = databaseSchemas(
                 translation.catalog().schemas());
         catalog.databaseSchemas(() -> databaseSchemas);
         this.starBinder = new StarBinder(this, catalog);
@@ -174,8 +200,8 @@ public final class SqlCatalogBinding implements SqlCatalog {
         // a grant naming a missing member passes over it as the load switch says (OlapProvider, RolapCatalog)
         binder.bindRoles(catalog, context.getConfig().ignoreInvalidMembers());
         // from now on a name is read under the query's switch, not the load's (RuntimeCube.isLoadInProgress)
-        for (org.eclipse.daanse.olap.api.element.Cube cube : catalog.getCubes()) {
-            if (cube instanceof org.eclipse.daanse.olap.runtime.RuntimeCube own) {
+        for (Cube cube : catalog.getCubes()) {
+            if (cube instanceof RuntimeCube own) {
                 own.loaded();
             }
         }
@@ -189,21 +215,21 @@ public final class SqlCatalogBinding implements SqlCatalog {
      * The database schemas a client reads through DBSCHEMA, as RolapCatalog lists them from the mapping: per schema its
      * tables, per table its columns with the type the database declares, size, scale and whether NULL is allowed.
      */
-    private static List<org.eclipse.daanse.olap.api.element.db.DatabaseSchema> databaseSchemas(
-            List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef> described) {
-        List<org.eclipse.daanse.olap.api.element.db.DatabaseSchema> schemas = new java.util.ArrayList<>();
+    private static List<DatabaseSchema> databaseSchemas(
+            List<DatabaseSchemaDef> described) {
+        List<DatabaseSchema> schemas = new ArrayList<>();
         for (var schemaDef : described) {
-            var schema = new org.eclipse.daanse.olap.element.db.DatabaseSchemaImpl();
+            var schema = new DatabaseSchemaImpl();
             schema.setName(schemaDef.name());
-            List<org.eclipse.daanse.olap.api.element.db.DatabaseTable> tables = new java.util.ArrayList<>();
+            List<DatabaseTable> tables = new ArrayList<>();
             for (var tableDef : schemaDef.tables()) {
-                var table = new org.eclipse.daanse.olap.element.db.DatabaseTableImpl();
+                var table = new DatabaseTableImpl();
                 table.setName(tableDef.name());
-                List<org.eclipse.daanse.olap.api.element.db.DatabaseColumn> columns = new java.util.ArrayList<>();
+                List<DatabaseColumn> columns = new ArrayList<>();
                 for (var columnDef : tableDef.columns()) {
-                    var column = new org.eclipse.daanse.olap.element.db.DatabaseColumnImpl();
+                    var column = new DatabaseColumnImpl();
                     column.setName(columnDef.name());
-                    column.setType(columnDef.sqlType().map(org.eclipse.daanse.olap.api.DataTypeJdbc::fromValue)
+                    column.setType(columnDef.sqlType().map(DataTypeJdbc::fromValue)
                             .orElse(null));
                     column.setColumnSize(columnDef.size().orElse(null));
                     column.setDecimalDigits(columnDef.scale().orElse(null));
@@ -224,13 +250,13 @@ public final class SqlCatalogBinding implements SqlCatalog {
      * that built it, which keeps the shared levels and expressions of the catalog), the internal connection, the
      * native registry, the dialect.
      */
-    org.eclipse.daanse.rolap.common.binding.WritebackSupport writebackSupport() {
+    WritebackSupport writebackSupport() {
         SqlCatalogBinding self = this;
-        return new org.eclipse.daanse.rolap.common.binding.WritebackSupport() {
+        return new WritebackSupport() {
             @Override
-            public Runnable rebindOver(org.eclipse.daanse.olap.api.element.Cube cube,
-                    org.eclipse.daanse.olap.metadata.relational.RelationalSource fact) {
-                return self.starBinder.rebindOver((org.eclipse.daanse.olap.runtime.RuntimeCube) cube, fact);
+            public Runnable rebindOver(Cube cube,
+                    RelationalSource fact) {
+                return self.starBinder.rebindOver((RuntimeCube) cube, fact);
             }
 
             @Override
@@ -244,8 +270,8 @@ public final class SqlCatalogBinding implements SqlCatalog {
             }
 
             @Override
-            public org.eclipse.daanse.sql.dialect.api.Dialect dialect() {
-                return org.eclipse.daanse.olap.api.relational.RelationalContext.of(self.context).getDialect();
+            public Dialect dialect() {
+                return RelationalContext.of(self.context).getDialect();
             }
         };
     }
@@ -263,8 +289,8 @@ public final class SqlCatalogBinding implements SqlCatalog {
      * A catalog description and the relational half its connector met, which share their objects; {@code null} for a
      * description written without a mapping.
      */
-    public record Translation(org.eclipse.daanse.olap.metadata.model.CatalogDef catalog,
-            org.eclipse.daanse.rolap.connector.mapping.RelationalHalf relational) {
+    public record Translation(CatalogDef catalog,
+            RelationalHalf relational) {
     }
 
     @Override
@@ -343,7 +369,7 @@ public final class SqlCatalogBinding implements SqlCatalog {
     }
 
     @Override
-    public org.eclipse.daanse.olap.metadata.relational.RelationalSource describe(
+    public RelationalSource describe(
             org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
         if (relation == null) {
             return null;
@@ -354,15 +380,15 @@ public final class SqlCatalogBinding implements SqlCatalog {
     }
 
     @Override
-    public org.eclipse.daanse.olap.metadata.relational.ColumnDef describeColumn(
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
+    public ColumnDef describeColumn(
+            Column column) {
         synchronized (relational()) {
             return relational().column(column);
         }
     }
 
     /** The relational half the mapping connector met; a catalog described without a mapping has none to translate. */
-    private org.eclipse.daanse.rolap.connector.mapping.RelationalHalf relational() {
+    private RelationalHalf relational() {
         if (translation.relational() == null) {
             throw new IllegalStateException("the catalog " + catalog.getName() + " is described without a mapping");
         }
@@ -370,7 +396,7 @@ public final class SqlCatalogBinding implements SqlCatalog {
     }
 
     @Override
-    public List<org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef> describedSchemas() {
+    public List<DatabaseSchemaDef> describedSchemas() {
         return translation.catalog().schemas();
     }
 

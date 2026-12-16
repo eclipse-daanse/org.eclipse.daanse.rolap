@@ -29,7 +29,6 @@ package org.eclipse.daanse.rolap.element;
 
 import org.eclipse.daanse.olap.api.element.CalculatedMember;
 import org.eclipse.daanse.olap.api.element.MetaData;
-import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.query.component.Formula;
 import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.common.Util;

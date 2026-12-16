@@ -14,18 +14,14 @@
 package org.eclipse.daanse.rolap.common.evaluator;
 
 import java.util.List;
-import java.util.Set;
 
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
-import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Measure;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.olap.evaluator.EvaluatorRoot;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.agg.CompoundPredicateInfo;
 import org.eclipse.daanse.rolap.common.constraint.SlicerAnalyzer;
-import org.eclipse.daanse.rolap.element.RolapCube;
 
 /**
  * The relational evaluator: {@link EvaluatorImpl} with the answers only the

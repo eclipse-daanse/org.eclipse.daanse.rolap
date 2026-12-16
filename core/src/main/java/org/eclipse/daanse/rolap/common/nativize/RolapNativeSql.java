@@ -30,11 +30,12 @@ import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Level;
-import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.render;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import org.eclipse.daanse.olap.api.DataType;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
@@ -53,15 +54,18 @@ import org.eclipse.daanse.olap.common.ExpCacheDescriptorImpl;
 import org.eclipse.daanse.olap.fun.DaanseEvaluationException;
 import org.eclipse.daanse.olap.query.component.HierarchyExpressionImpl;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
+import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCubeDimension;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
+import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator;
+import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -235,8 +239,8 @@ public class RolapNativeSql {
                 throw new DaanseEvaluationException(
                     "Expected to get decimal, but got " + expr);
             }
-            return org.eclipse.daanse.sql.statement.api.Expressions.literal(
-                literal.getValue(), org.eclipse.daanse.sql.model.type.Datatype.NUMERIC);
+            return Expressions.literal(
+                literal.getValue(), Datatype.NUMERIC);
         }
 
         @Override
@@ -306,17 +310,17 @@ public class RolapNativeSql {
                     Aggregator aggTableAggregator =
                         measure1
                             .getAggregator();
-                    aggregator = (Aggregator) aggTableAggregator
+                    aggregator = aggTableAggregator
                         .getRollup();
                 }
             } else {
                 RolapSqlExpression defExp = Star.of(measure).definition();
                 innerNode = (defExp == null)
-                    ? org.eclipse.daanse.sql.statement.api.Expressions.star()
-                    : org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner.expressionFor(defExp);
+                    ? Expressions.star()
+                    : JoinPlanner.expressionFor(defExp);
             }
 
-            return org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator.toNodeOrNull(
+            return SqlNodeAggregator.toNodeOrNull(
                 aggregator, innerNode);
         }
 
@@ -439,16 +443,16 @@ public class RolapNativeSql {
                 } else {
                     // Make sure the level table is part of the query.
                     ctx.addToFrom(rolapLevel.getHierarchy(), expression);
-                    sourceNode = org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner
+                    sourceNode = JoinPlanner
                         .expressionFor(expression);
                 }
             } else if (aggStar != null) {
                 // Make sure the level table is part of the query.
                 ctx.addToFrom(rolapLevel.getHierarchy(), expression);
-                sourceNode = org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner
+                sourceNode = JoinPlanner
                     .expressionFor(expression);
             } else {
-                sourceNode = org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner
+                sourceNode = JoinPlanner
                     .expressionFor(expression);
             }
             String pattern = String.valueOf(
@@ -458,8 +462,8 @@ public class RolapNativeSql {
             // exactly for an invalid Java regex (never source-dependent), so a bad pattern is
             // rejected here without rendering the source against the dialect.
             try {
-                java.util.regex.Pattern.compile(pattern);
-            } catch (java.util.regex.PatternSyntaxException invalid) {
+                Pattern.compile(pattern);
+            } catch (PatternSyntaxException invalid) {
                 return null;
             }
             return new Predicate.Regexp(sourceNode, pattern, false);
@@ -602,7 +606,7 @@ public class RolapNativeSql {
             if (operand == null) {
                 return null;
             }
-            return org.eclipse.daanse.sql.statement.api.Predicates.not(operand);
+            return Predicates.not(operand);
         }
     }
 
@@ -628,10 +632,10 @@ public class RolapNativeSql {
             if (inner == null) {
                 return null;
             }
-            return org.eclipse.daanse.sql.statement.api.Expressions.function("",
-                org.eclipse.daanse.sql.statement.api.Expressions.subtract(
-                    org.eclipse.daanse.sql.statement.api.Expressions.literal(0,
-                        org.eclipse.daanse.sql.model.type.Datatype.NUMERIC),
+            return Expressions.function("",
+                Expressions.subtract(
+                    Expressions.literal(0,
+                        Datatype.NUMERIC),
                     inner));
         }
     }
@@ -667,7 +671,7 @@ public class RolapNativeSql {
             if (inner == null) {
                 return null;
             }
-            return org.eclipse.daanse.sql.statement.api.Expressions.function("", inner);
+            return Expressions.function("", inner);
         }
 
         /**
@@ -687,7 +691,7 @@ public class RolapNativeSql {
             if (inner == null) {
                 return null;
             }
-            return org.eclipse.daanse.sql.statement.api.Predicates.and(List.of(inner));
+            return Predicates.and(List.of(inner));
         }
 
         @Override
@@ -717,25 +721,25 @@ public class RolapNativeSql {
 
 
         /** The builder arithmetic operator for {@link #sql}, or null if not arithmetic. */
-        private org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator arithmeticOperator() {
+        private ArithmeticOperator arithmeticOperator() {
             return switch (sql) {
-                case "+" -> org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator.ADD;
-                case "-" -> org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator.SUBTRACT;
-                case "*" -> org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator.MULTIPLY;
-                case "/" -> org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator.DIVIDE;
+                case "+" -> ArithmeticOperator.ADD;
+                case "-" -> ArithmeticOperator.SUBTRACT;
+                case "*" -> ArithmeticOperator.MULTIPLY;
+                case "/" -> ArithmeticOperator.DIVIDE;
                 default -> null;
             };
         }
 
         /** The builder comparison operator for {@link #sql}, or null if not a comparison. */
-        private org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator comparisonOperator() {
+        private ComparisonOperator comparisonOperator() {
             return switch (sql) {
-                case "=" -> org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.EQ;
-                case "<>" -> org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.NE;
-                case "<" -> org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.LT;
-                case "<=" -> org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.LE;
-                case ">" -> org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.GT;
-                case ">=" -> org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator.GE;
+                case "=" -> ComparisonOperator.EQ;
+                case "<>" -> ComparisonOperator.NE;
+                case "<" -> ComparisonOperator.LT;
+                case "<=" -> ComparisonOperator.LE;
+                case ">" -> ComparisonOperator.GT;
+                case ">=" -> ComparisonOperator.GE;
                 default -> null;
             };
         }
@@ -751,7 +755,7 @@ public class RolapNativeSql {
             if (category == DataType.LOGICAL) {
                 return null;
             }
-            org.eclipse.daanse.sql.statement.api.expression.ArithmeticOperator op = arithmeticOperator();
+            ArithmeticOperator op = arithmeticOperator();
             if (op == null || !match(exp)) {
                 return null;
             }
@@ -766,7 +770,7 @@ public class RolapNativeSql {
             if (right == null) {
                 return null;
             }
-            return org.eclipse.daanse.sql.statement.api.Expressions.arithmetic(left, op, right);
+            return Expressions.arithmetic(left, op, right);
         }
 
         /**
@@ -793,10 +797,10 @@ public class RolapNativeSql {
                     return null;
                 }
                 return "AND".equals(sql)
-                    ? org.eclipse.daanse.sql.statement.api.Predicates.and(List.of(l, r))
-                    : org.eclipse.daanse.sql.statement.api.Predicates.or(List.of(l, r));
+                    ? Predicates.and(List.of(l, r))
+                    : Predicates.or(List.of(l, r));
             }
-            org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator op = comparisonOperator();
+            ComparisonOperator op = comparisonOperator();
             if (op == null || !match(exp)) {
                 return null;
             }
@@ -811,8 +815,8 @@ public class RolapNativeSql {
             if (right == null) {
                 return null;
             }
-            return org.eclipse.daanse.sql.statement.api.Predicates.and(List.of(
-                org.eclipse.daanse.sql.statement.api.Predicates.comparison(left, op, right)));
+            return Predicates.and(List.of(
+                Predicates.comparison(left, op, right)));
         }
 
         @Override
@@ -853,8 +857,8 @@ public class RolapNativeSql {
             if (inner == null) {
                 return null;
             }
-            return org.eclipse.daanse.sql.statement.api.Predicates.and(List.of(
-                org.eclipse.daanse.sql.statement.api.Predicates.isNull(inner)));
+            return Predicates.and(List.of(
+                Predicates.isNull(inner)));
         }
 
         @Override
@@ -898,9 +902,9 @@ public class RolapNativeSql {
                 return null;
             }
             return new org.eclipse.daanse.sql.statement.api.expression.SqlExpression.Case(
-                java.util.List.of(new org.eclipse.daanse.sql.statement.api.expression.SqlExpression.Case.WhenClause(
+                List.of(new org.eclipse.daanse.sql.statement.api.expression.SqlExpression.Case.WhenClause(
                     condNode, v1)),
-                java.util.Optional.of(v2));
+                Optional.of(v2));
         }
 
         /**

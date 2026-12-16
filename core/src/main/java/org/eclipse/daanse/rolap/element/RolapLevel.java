@@ -43,6 +43,7 @@ import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.query.Segment;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.DimensionType;
 import org.eclipse.daanse.olap.api.element.HideMemberCondition;
@@ -65,28 +66,37 @@ import org.eclipse.daanse.olap.element.PropertyBase;
 import org.eclipse.daanse.olap.exceptions.TimeLevelInNonTimeHierarchyException;
 import org.eclipse.daanse.olap.format.FormatterCreateContext;
 import org.eclipse.daanse.olap.format.FormatterFactory;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapUtil;
-import org.eclipse.daanse.rolap.common.sql.QueryTape.OrderBy;
+import org.eclipse.daanse.rolap.common.agg.CellRequest;
+import org.eclipse.daanse.rolap.common.binding.StarLevelBinding;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
+import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
 import org.eclipse.daanse.rolap.common.util.LevelUtil;
-import org.eclipse.daanse.rolap.common.util.RelationUtil;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.SortingDirection;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildLink;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
 import org.eclipse.daanse.olap.api.relational.RelationalLevel;
+
 /**
  * RolapLevel implements {@link Level} for a ROLAP database.
  *
  * @author jhyde
  * @since 10 August, 2001
  */
-public class RolapLevel extends LevelBase implements RelationalLevel, org.eclipse.daanse.rolap.common.binding.StarLevelBinding {
+public class RolapLevel extends LevelBase implements RelationalLevel, StarLevelBinding {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RolapLevel.class);
 
@@ -136,7 +146,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
 
     /** Condition under which members are hidden. */
     private final HideMemberCondition hideMemberCondition;
-    protected final org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildLink xmlClosure;
+    protected final ParentChildLink xmlClosure;
     private final MetaData metaData;
     private final BestFitColumnType internalType; // may be null
 
@@ -165,7 +175,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
         List<SqlExpression> ordinalExps,
         SqlExpression parentExp,
         String nullParentValue,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildLink mappingClosure,
+        ParentChildLink mappingClosure,
         RolapProperty[] properties,
         int flags,
         Datatype datatype,
@@ -220,7 +230,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
         List<? extends SqlExpression> ordinalExps,
         SqlExpression parentExp,
         String nullParentValue,
-        org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildLink mappingClosure,
+        ParentChildLink mappingClosure,
         RolapProperty[] properties,
         int flags,
         Datatype datatype,
@@ -241,7 +251,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
             "hideMemberCondition != null");
         Util.assertPrecondition(levelType != null, "levelType != null");
 
-        if (keyExp instanceof org.eclipse.daanse.rolap.element.RolapColumn column) {
+        if (keyExp instanceof RolapColumn column) {
             checkColumn(column);
         }
         this.metaData = metaData;
@@ -291,7 +301,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
         //    "parentExp != null || nullParentValue == null");
         this.xmlClosure = mappingClosure;
         for (RolapProperty property : properties) {
-            if (property.getExp() instanceof org.eclipse.daanse.rolap.element.RolapColumn column) {
+            if (property.getExp() instanceof RolapColumn column) {
                 checkColumn(column);
             }
         }
@@ -459,7 +469,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
             String name,
             RolapSqlExpression parentExp,
             String nullParentValue,
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildLink parentChildLink,
+            ParentChildLink parentChildLink,
             RolapHierarchy hierarchy,
             int depth,
             boolean parentAsLeafEnable,
@@ -623,7 +633,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
                     StandardProperty.NAME.getDescription(), null));
         }
         for (int i = 0; i < xmlLevel.getMemberProperties().size(); i++) {
-        	org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty xmlProperty = xmlLevel.getMemberProperties().get(i);
+        	MemberProperty xmlProperty = xmlLevel.getMemberProperties().get(i);
 
             FormatterCreateContext formatterContext =
                     new FormatterCreateContext.Builder(xmlProperty.getName())
@@ -673,16 +683,16 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
         }
     }
 
-    private void checkColumn(org.eclipse.daanse.rolap.element.RolapColumn nameColumn) {
+    private void checkColumn(RolapColumn nameColumn) {
         final RolapHierarchy rolapHierarchy = (RolapHierarchy) hierarchy;
         if (nameColumn.getTable() == null) {
-            final org.eclipse.daanse.olap.metadata.relational.RelationalSource table = rolapHierarchy.getUniqueTable();
+            final RelationalSource table = rolapHierarchy.getUniqueTable();
             if (table == null) {
                 throw Util.newError(
                     new StringBuilder("must specify a table for level ").append(getUniqueName())
                     .append(" because hierarchy has more than one table").toString());
             }
-            nameColumn.setTable(org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations.alias(table));
+            nameColumn.setTable(DescribedRelations.alias(table));
         } else {
             if (!rolapHierarchy.tableExists(nameColumn.getTable())) {
                 throw Util.newError(
@@ -692,7 +702,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
         }
     }
 
-    public void init(org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector xmlDimension) {
+    public void init(DimensionConnector xmlDimension) {
         if (xmlClosure != null) {
             final RolapDimension dimension = ((RolapHierarchy) hierarchy)
                 .createClosedPeerDimension(this, xmlClosure);
@@ -765,23 +775,23 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
      * precise answer and stays available at {@link #getDatatype()}; this one is what every art can say.
      */
     @Override
-    public org.eclipse.daanse.olap.api.element.Property.Datatype getKeyType() {
-        org.eclipse.daanse.sql.model.type.Datatype sql = getDatatype();
+    public Property.Datatype getKeyType() {
+        Datatype sql = getDatatype();
         if (sql == null) {
-            return org.eclipse.daanse.olap.api.element.Property.Datatype.TYPE_OTHER;
+            return Property.Datatype.TYPE_OTHER;
         }
         return switch (sql) {
-        case INTEGER, BIGINT, SMALLINT -> org.eclipse.daanse.olap.api.element.Property.Datatype.TYPE_INTEGER;
-        case BOOLEAN -> org.eclipse.daanse.olap.api.element.Property.Datatype.TYPE_BOOLEAN;
-        case DATE -> org.eclipse.daanse.olap.api.element.Property.Datatype.TYPE_DATE;
-        case TIME -> org.eclipse.daanse.olap.api.element.Property.Datatype.TYPE_TIME;
-        case TIMESTAMP -> org.eclipse.daanse.olap.api.element.Property.Datatype.TYPE_TIMESTAMP;
+        case INTEGER, BIGINT, SMALLINT -> Property.Datatype.TYPE_INTEGER;
+        case BOOLEAN -> Property.Datatype.TYPE_BOOLEAN;
+        case DATE -> Property.Datatype.TYPE_DATE;
+        case TIME -> Property.Datatype.TYPE_TIME;
+        case TIMESTAMP -> Property.Datatype.TYPE_TIMESTAMP;
         default -> {
             if (sql.isNumeric()) {
-                yield org.eclipse.daanse.olap.api.element.Property.Datatype.TYPE_NUMERIC;
+                yield Property.Datatype.TYPE_NUMERIC;
             }
-            yield sql.isText() ? org.eclipse.daanse.olap.api.element.Property.Datatype.TYPE_STRING
-                    : org.eclipse.daanse.olap.api.element.Property.Datatype.TYPE_OTHER;
+            yield sql.isText() ? Property.Datatype.TYPE_STRING
+                    : Property.Datatype.TYPE_OTHER;
         }
         };
     }
@@ -1021,8 +1031,8 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
     }
 
     private static SortDirection toDirection(
-            org.eclipse.daanse.rolap.mapping.model.database.relational.SortingDirection d) {
-        return d == org.eclipse.daanse.rolap.mapping.model.database.relational.SortingDirection.DESC ? SortDirection.DESC
+            SortingDirection d) {
+        return d == SortingDirection.DESC ? SortDirection.DESC
                                             : SortDirection.ASC;   // ASC/None → ASC
     }
 
@@ -1030,28 +1040,28 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
     // a star; RolapCubeLevel answers with its own
 
     @Override
-    public org.eclipse.daanse.rolap.common.star.RolapStar.Column starKeyColumn() {
+    public RolapStar.Column starKeyColumn() {
         return null;
     }
 
     @Override
-    public org.eclipse.daanse.rolap.common.star.RolapStar.Column starKeyColumn(
-            org.eclipse.daanse.olap.api.element.Cube baseCube) {
+    public RolapStar.Column starKeyColumn(
+            Cube baseCube) {
         return null;
     }
 
     @Override
-    public org.eclipse.daanse.sql.model.type.Datatype physicalKeyDatatype() {
+    public Datatype physicalKeyDatatype() {
         return getKeyColumnPhysicalDatatype();
     }
 
     @Override
-    public org.eclipse.daanse.sql.model.type.Datatype keyDatatype() {
+    public Datatype keyDatatype() {
         return getDatatype();
     }
 
     @Override
-    public org.eclipse.daanse.olap.api.element.Level sharedLevel() {
+    public Level sharedLevel() {
         return this;
     }
 
@@ -1061,13 +1071,13 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
     }
 
     @Override
-    public java.util.List<? extends SqlExpression> ordinalExps() {
+    public List<? extends SqlExpression> ordinalExps() {
         return getOrdinalExps();
     }
 
     @Override
-    public java.util.Optional<SqlExpression> parentExp() {
-        return java.util.Optional.ofNullable(getParentExp());
+    public Optional<SqlExpression> parentExp() {
+        return Optional.ofNullable(getParentExp());
     }
 
     @Override
@@ -1076,7 +1086,7 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
     }
 
     @Override
-    public org.eclipse.daanse.sql.model.type.BestFitColumnType internalType() {
+    public BestFitColumnType internalType() {
         return getInternalType();
     }
 
@@ -1086,19 +1096,19 @@ public class RolapLevel extends LevelBase implements RelationalLevel, org.eclips
     }
 
     @Override
-    public java.util.Optional<SqlExpression> captionExp() {
-        return java.util.Optional.ofNullable(getCaptionExp());
+    public Optional<SqlExpression> captionExp() {
+        return Optional.ofNullable(getCaptionExp());
     }
 
     @Override
-    public java.util.Optional<SqlExpression> nameExp() {
-        return java.util.Optional.ofNullable(getNameExp());
+    public Optional<SqlExpression> nameExp() {
+        return Optional.ofNullable(getNameExp());
     }
 
     @Override
-    public boolean constrainRequest(org.eclipse.daanse.olap.api.element.Member member,
-            org.eclipse.daanse.olap.api.element.Cube baseCube,
-            org.eclipse.daanse.rolap.common.agg.CellRequest request) {
+    public boolean constrainRequest(Member member,
+            Cube baseCube,
+            CellRequest request) {
         throw new IllegalStateException("level " + getUniqueName() + " is not a level of a cube");
     }
 }

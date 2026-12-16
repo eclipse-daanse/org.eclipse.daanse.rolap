@@ -15,6 +15,8 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.rank;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.olap.api.result.Result;
+
+import java.util.List;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.ElementType;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target;
 import org.eclipse.daanse.olap.metadata.Olap;
@@ -121,7 +123,7 @@ class TheRankOfAStateThroughACalculatedCityTest {
                 + " SELECT {[Measures].[Amount]} ON 0, {[Geo].[Geo].[Germany].[Bavaria].[BavariaPlace],"
                 + " [Geo].[Geo].[Germany].[Thuringia].[ThuringiaPlace], [Geo].[Geo].[Germany].[Saxony].[SaxonyPlace]}"
                 + " ON 1 FROM [Sales]");
-        assertThat(java.util.List.of(SmallWorld.number(result, 0, 0), SmallWorld.number(result, 0, 1),
+        assertThat(List.of(SmallWorld.number(result, 0, 0), SmallWorld.number(result, 0, 1),
                 SmallWorld.number(result, 0, 2))).containsExactly(1.0, 2.0, 3.0);
     }
 

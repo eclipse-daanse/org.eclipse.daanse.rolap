@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 import org.eclipse.daanse.olap.api.execution.Execution;
 import org.eclipse.daanse.olap.api.execution.ExecutionContext;
@@ -201,7 +202,7 @@ public final class MemberLoadRegistry {
      */
     public static <T> Fenced<T> withMemberLoadFences(
             List<MemberLoadRegistry> registries,
-            java.util.function.Supplier<T> read) {
+            Supplier<T> read) {
         int entered = 0;
         try {
             for (MemberLoadRegistry registry : registries) {

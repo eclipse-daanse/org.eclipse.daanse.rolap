@@ -15,6 +15,8 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.logic;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.daanse.olap.api.result.Result;
+
+import java.util.List;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.ElementType;
 import org.eclipse.daanse.olap.knowledge.CatalogKnowledge.Target;
 import org.eclipse.daanse.olap.metadata.Olap;
@@ -109,9 +111,9 @@ class IsEmptyInBothFormsTest {
                 + " SELECT {[Measures].[F], [Measures].[P], [Measures].[Five]} ON 0,"
                 + " {[Geo].[Geo].[France].[Ile-de-France].[Paris], [Geo].[Geo].[Germany].[Thuringia].[Jena]}"
                 + " ON 1 FROM [Sales]");
-        assertThat(java.util.List.of(SmallWorld.number(result, 0, 0), SmallWorld.number(result, 1, 0),
+        assertThat(List.of(SmallWorld.number(result, 0, 0), SmallWorld.number(result, 1, 0),
                 SmallWorld.number(result, 2, 0))).as("Paris").containsExactly(1.0, 1.0, 5.0);
-        assertThat(java.util.List.of(SmallWorld.number(result, 0, 1), SmallWorld.number(result, 1, 1),
+        assertThat(List.of(SmallWorld.number(result, 0, 1), SmallWorld.number(result, 1, 1),
                 SmallWorld.number(result, 2, 1))).as("Jena").containsExactly(0.0, 0.0, 30.0);
     }
 }

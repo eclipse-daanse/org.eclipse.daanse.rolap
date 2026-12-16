@@ -12,7 +12,10 @@
  */
 package org.eclipse.daanse.rolap.common.catalog;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.access.Role;
@@ -28,7 +31,10 @@ import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.runtime.RuntimeCatalog;
 import org.eclipse.daanse.olap.runtime.RuntimeCatalogReader;
 import org.eclipse.daanse.olap.runtime.RuntimeCube;
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
+import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.SqlConstraintFactory;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.olap.calc.base.compiler.EvaluatorSimplifier;
@@ -74,7 +80,7 @@ public class SqlCatalogReader extends RuntimeCatalogReader {
     public List<Member> getMemberChildren(Member member, Evaluator evaluator) {
         List<Member> children = super.getMemberChildren(member, evaluator);
         if (children.isEmpty() || evaluator == null || member.isCalculated()
-                || !(member instanceof org.eclipse.daanse.olap.runtime.RuntimeMember parent)
+                || !(member instanceof RuntimeMember parent)
                 || member.getLevel().isParentChild() || member.getHierarchy().isRagged()
                 || member.getLevel().getChildLevel() == null) {
             return children;
@@ -82,19 +88,19 @@ public class SqlCatalogReader extends RuntimeCatalogReader {
         // the children under a slicer or NON EMPTY are the rows the context constraint lets through, read as ROLAP's
         // member reader reads them: the cells then ask for those members only, and a segment holds them
         // instead of the whole level (CacheControlTest#testMondrian1094)
-        org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint constraint =
+        MemberChildrenConstraint constraint =
                 sqlConstraintFactory.getMemberChildrenConstraint(evaluator);
-        if (!(constraint instanceof org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint)) {
+        if (!(constraint instanceof SqlContextConstraint)) {
             return children;
         }
-        java.util.Optional<java.util.Set<Object>> keys =
+        Optional<Set<Object>> keys =
                 family.memberSource().childKeys(member, constraint, parent.keyPath());
         if (keys.isEmpty()) {
             return children;
         }
-        List<Member> through = new java.util.ArrayList<>(children.size());
+        List<Member> through = new ArrayList<>(children.size());
         for (Member child : children) {
-            if (!(child instanceof org.eclipse.daanse.olap.runtime.RuntimeMember stored) || child.isCalculated()
+            if (!(child instanceof RuntimeMember stored) || child.isCalculated()
                     || keys.get().contains(stored.keyPath().get(stored.keyPath().size() - 1))) {
                 through.add(child);
             }

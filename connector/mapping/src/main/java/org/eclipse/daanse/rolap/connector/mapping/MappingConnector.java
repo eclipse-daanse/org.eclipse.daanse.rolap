@@ -13,35 +13,59 @@
 package org.eclipse.daanse.rolap.connector.mapping;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
 
+import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.Description;
+import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.olap.metadata.Olap;
 import org.eclipse.daanse.olap.metadata.builder.AbstractCubeBuilder;
 import org.eclipse.daanse.olap.metadata.builder.CatalogBuilder;
 import org.eclipse.daanse.olap.metadata.builder.CubeBuilder;
 import org.eclipse.daanse.olap.metadata.builder.DimensionBuilder;
+import org.eclipse.daanse.olap.metadata.builder.ElementBuilder;
+import org.eclipse.daanse.olap.metadata.builder.UsageBuilder;
 import org.eclipse.daanse.olap.metadata.builder.VirtualCubeBuilder;
 import org.eclipse.daanse.olap.metadata.model.Access;
 import org.eclipse.daanse.olap.metadata.model.AggregatorDef;
 import org.eclipse.daanse.olap.metadata.model.CatalogDef;
+import org.eclipse.daanse.olap.metadata.model.ElementInfo;
+import org.eclipse.daanse.olap.metadata.model.Grants;
 import org.eclipse.daanse.olap.metadata.model.LevelKind;
+import org.eclipse.daanse.olap.metadata.model.LocalizedText;
+import org.eclipse.daanse.olap.metadata.model.ParameterDef;
+import org.eclipse.daanse.olap.metadata.model.RoleDef;
 import org.eclipse.daanse.olap.metadata.model.ValueKind;
+import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.HierarchyRows;
+import org.eclipse.daanse.olap.metadata.relational.LevelColumns;
+import org.eclipse.daanse.olap.metadata.relational.ParentChildColumns;
+import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.TableDef;
+import org.eclipse.daanse.olap.metadata.relational.UsageJoin;
 import org.eclipse.daanse.olap.metadata.model.HideMember;
 import org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant;
 import org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole;
 import org.eclipse.daanse.rolap.mapping.model.access.olap.AccessCubeGrant;
 import org.eclipse.daanse.rolap.mapping.model.access.olap.AccessDimensionGrant;
 import org.eclipse.daanse.rolap.mapping.model.access.olap.AccessHierarchyGrant;
-import org.eclipse.daanse.rolap.mapping.model.access.olap.AccessMemberGrant;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.OrderedColumn;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.SortingDirection;
 import org.eclipse.daanse.rolap.mapping.model.MdxExpression;
-import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
-import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeConnector;
@@ -49,13 +73,21 @@ import org.eclipse.daanse.rolap.mapping.model.olap.cube.Kpi;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.action.DrillThroughAction;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.AvgMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.ColumnBaseMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CountMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MaxMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MinMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.NoneMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.NthAggMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.PercentType;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.PercentileMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SQLExpressionBaseMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.TextAggMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.NamedSet;
@@ -66,6 +98,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChi
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty;
+import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 
 /**
  * Translates a rolap mapping catalog into the OLAP catalog description: the OLAP half (cubes, dimensions,
@@ -81,16 +114,16 @@ public final class MappingConnector {
 
     private final Catalog mapping;
     /** The name each dimension of the mapping has as a shared dimension of the description. */
-    private final Map<Dimension, String> sharedNames = new java.util.IdentityHashMap<>();
+    private final Map<Dimension, String> sharedNames = new IdentityHashMap<>();
     /**
      * The name a dimension without one of its own is called by, before it is made unique among the shared
      * dimensions: the usage's, which its unnamed hierarchy is named after. The unique key
      * ({@link #sharedNames}) may carry apostrophes ("Customers'") and is no name a query would write.
      */
-    private final Map<Dimension, String> calledBy = new java.util.IdentityHashMap<>();
+    private final Map<Dimension, String> calledBy = new IdentityHashMap<>();
     // the names given so far, compared by content: the identity map above compares its values by identity, which
     // let a third dimension of one name take the second's name (FoodMart: four dimensions named Store Type)
-    private final java.util.Set<String> usedSharedNames = new java.util.HashSet<>();
+    private final Set<String> usedSharedNames = new HashSet<>();
 
 
     public MappingConnector(Catalog mapping) {
@@ -120,8 +153,8 @@ public final class MappingConnector {
         builder.knowledge(knowledge -> MappingKnowledge.read(mapping, knowledge));
         // every database schema of the catalog, in the mapping's order, as RolapCatalog lists them for DBSCHEMA; the
         // rest of the description meets the same ones again
-        for (org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema schema : Packages.available(mapping,
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema.class)) {
+        for (Schema schema : Packages.available(mapping,
+                Schema.class)) {
             relational.schema(schema);
         }
         List<Cube> mappingCubes = List.copyOf(Packages.available(mapping, Cube.class));
@@ -145,7 +178,7 @@ public final class MappingConnector {
                     String name = dimension.getName() != null && !dimension.getName().isBlank() ? dimension.getName()
                             : usageName(connector);
                     // unique as the model counts names, without regard to case (ModelValidator: TIME and Time clash)
-                    while (!usedSharedNames.add(name.toLowerCase(java.util.Locale.ROOT))) {
+                    while (!usedSharedNames.add(name.toLowerCase(Locale.ROOT))) {
                         name = name + "'";
                     }
                     calledBy.put(dimension, dimension.getName() != null && !dimension.getName().isBlank()
@@ -180,7 +213,7 @@ public final class MappingConnector {
 
     /** The roles of the mapping; a grant names its cube, dimension, hierarchy and levels as MDX does. */
     private void roles(CatalogBuilder builder, List<Cube> mappingCubes) {
-        for (org.eclipse.daanse.olap.metadata.model.RoleDef role : roles()) {
+        for (RoleDef role : roles()) {
             builder.role(role);
         }
         if (mapping.getDefaultAccessRole() != null) {
@@ -192,48 +225,48 @@ public final class MappingConnector {
      * The parameters of a mapping catalog, in its order: UNDEFINED -- the mapping's default -- is a member parameter
      * (no kind), any other data type the kind of value; the description is the parameter's documentation.
      */
-    public static List<org.eclipse.daanse.olap.metadata.model.ParameterDef> parameters(Catalog mapping) {
-        List<org.eclipse.daanse.olap.metadata.model.ParameterDef> parameters = new ArrayList<>();
+    public static List<ParameterDef> parameters(Catalog mapping) {
+        List<ParameterDef> parameters = new ArrayList<>();
         for (var parameter : mapping.getParameters()) {
             ValueKind kind = parameter.getDataType() == null
-                    || parameter.getDataType() == org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.UNDEFINED
+                    || parameter.getDataType() == ColumnInternalDataType.UNDEFINED
                             ? null : kindOf(parameter.getDataType()).orElse(null);
-            String description = org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions
-                    .localizedBody(parameter, org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_DOCUMENTATION,
+            String description = Descriptions
+                    .localizedBody(parameter, CwmHelper.TYPE_DOCUMENTATION,
                             null).orElse(null);
-            parameters.add(new org.eclipse.daanse.olap.metadata.model.ParameterDef(parameter.getName(), kind,
+            parameters.add(new ParameterDef(parameter.getName(), kind,
                     parameter.getDefaultValue(), parameter.isModifiable(), description == null
-                            ? org.eclipse.daanse.olap.metadata.model.ElementInfo.DEFAULT
-                            : new org.eclipse.daanse.olap.metadata.model.ElementInfo(null,
-                                    org.eclipse.daanse.olap.metadata.model.LocalizedText.of(description), true, List.of())));
+                            ? ElementInfo.DEFAULT
+                            : new ElementInfo(null,
+                                    LocalizedText.of(description), true, List.of())));
         }
         return parameters;
     }
 
     /** The roles of a mapping catalog alone, for an art that takes its roles from the description and the rest
      * from elsewhere: they translate even where the connector refuses the cubes. */
-    public static List<org.eclipse.daanse.olap.metadata.model.RoleDef> roles(Catalog mapping) {
+    public static List<RoleDef> roles(Catalog mapping) {
         return new MappingConnector(mapping).roles();
     }
 
-    private final java.util.Map<AccessRole, org.eclipse.daanse.olap.metadata.model.RoleDef> translatedRoles =
-            new java.util.IdentityHashMap<>();
+    private final Map<AccessRole, RoleDef> translatedRoles =
+            new IdentityHashMap<>();
 
     /** The roles in the order the mapping holds them; a union holds the very role objects it combines. */
-    private List<org.eclipse.daanse.olap.metadata.model.RoleDef> roles() {
-        List<org.eclipse.daanse.olap.metadata.model.RoleDef> roles = new ArrayList<>();
+    private List<RoleDef> roles() {
+        List<RoleDef> roles = new ArrayList<>();
         for (AccessRole role : Packages.available(mapping, AccessRole.class)) {
             roles.add(role(role));
         }
         return roles;
     }
 
-    private org.eclipse.daanse.olap.metadata.model.RoleDef role(AccessRole role) {
+    private RoleDef role(AccessRole role) {
         var known = translatedRoles.get(role);
         if (known != null) {
             return known;
         }
-        org.eclipse.daanse.olap.metadata.model.RoleDef def;
+        RoleDef def;
         if (!role.getReferencedAccessRoles().isEmpty()) {
             if (!role.getAccessCatalogGrants().isEmpty()) {
                 // in the words ROLAP and Mondrian give (RoleUnionGrantsException), then which role
@@ -247,70 +280,70 @@ public final class MappingConnector {
                             + " combines " + part.getName());
                 }
             }
-            def = new org.eclipse.daanse.olap.metadata.model.RoleDef(role.getName(), Access.Catalog.NONE, List.of(),
+            def = new RoleDef(role.getName(), Access.Catalog.NONE, List.of(),
                     role.getReferencedAccessRoles().stream().map(this::role).toList(),
-                    org.eclipse.daanse.olap.metadata.model.ElementInfo.DEFAULT);
+                    ElementInfo.DEFAULT);
         } else {
             Access.Catalog catalogAccess = Access.Catalog.NONE;
-            List<org.eclipse.daanse.olap.metadata.model.Grants.CubeGrant> cubeGrants = new ArrayList<>();
-            List<org.eclipse.daanse.olap.metadata.model.Grants.DatabaseSchemaGrant> databaseGrants = new ArrayList<>();
+            List<Grants.CubeGrant> cubeGrants = new ArrayList<>();
+            List<Grants.DatabaseSchemaGrant> databaseGrants = new ArrayList<>();
             for (AccessCatalogGrant catalogGrant : role.getAccessCatalogGrants()) {
                 catalogAccess = Access.Catalog.valueOf(catalogGrant.getCatalogAccess().getName());
                 // what the role may read of the database, as the relational rowsets and SQL read it
                 for (var schemaGrant : catalogGrant.getDatabaseSchemaGrants()) {
-                    databaseGrants.add(new org.eclipse.daanse.olap.metadata.model.Grants.DatabaseSchemaGrant(relational.schema(schemaGrant.getDatabaseSchema()),
+                    databaseGrants.add(new Grants.DatabaseSchemaGrant(relational.schema(schemaGrant.getDatabaseSchema()),
                             Access.Database.valueOf(schemaGrant.getDatabaseSchemaAccess().getName()),
-                            schemaGrant.getTableGrants().stream().map(t -> new org.eclipse.daanse.olap.metadata.model.Grants.TableGrant(
+                            schemaGrant.getTableGrants().stream().map(t -> new Grants.TableGrant(
                                     relational.table(t.getTable()), Access.Database.valueOf(t.getTableAccess().getName()),
-                                    t.getColumnGrants().stream().map(c -> new org.eclipse.daanse.olap.metadata.model.Grants.ColumnGrant(
-                                            (org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef) relational.column(c.getColumn()),
+                                    t.getColumnGrants().stream().map(c -> new Grants.ColumnGrant(
+                                            (PhysicalColumnDef) relational.column(c.getColumn()),
                                             Access.Database.valueOf(c.getColumnAccess().getName()))).toList())).toList()));
                 }
                 for (AccessCubeGrant cubeGrant : catalogGrant.getCubeGrants()) {
                     cubeGrants.add(cubeGrant(cubeGrant));
                 }
             }
-            def = new org.eclipse.daanse.olap.metadata.model.RoleDef(role.getName(), catalogAccess, cubeGrants,
-                    List.of(), org.eclipse.daanse.olap.metadata.model.ElementInfo.DEFAULT, databaseGrants);
+            def = new RoleDef(role.getName(), catalogAccess, cubeGrants,
+                    List.of(), ElementInfo.DEFAULT, databaseGrants);
         }
         translatedRoles.put(role, def);
         return def;
     }
 
     /** A cube grant with its dimensions (each usage of a granted dimension) and hierarchies, all named in MDX. */
-    private org.eclipse.daanse.olap.metadata.model.Grants.CubeGrant cubeGrant(AccessCubeGrant cubeGrant) {
+    private Grants.CubeGrant cubeGrant(AccessCubeGrant cubeGrant) {
         List<DimensionConnector> connectors = cubeGrant.getCube() instanceof PhysicalCube physical
                 ? physical.getDimensionConnectors()
                 : ((VirtualCube) cubeGrant.getCube()).getDimensionConnectors();
-        List<org.eclipse.daanse.olap.metadata.model.Grants.DimensionGrant> dimensions = new ArrayList<>();
+        List<Grants.DimensionGrant> dimensions = new ArrayList<>();
         for (AccessDimensionGrant grant : cubeGrant.getDimensionGrants()) {
             Access.Cube access = Access.Cube.valueOf(grant.getDimensionAccess().getName());
             if (grant.getDimension() == null) {
                 // a grant that names no dimension means the measures, as ROLAP reads it
-                dimensions.add(new org.eclipse.daanse.olap.metadata.model.Grants.DimensionGrant("[Measures]", access));
+                dimensions.add(new Grants.DimensionGrant("[Measures]", access));
                 continue;
             }
             for (DimensionConnector connector : connectors) {
                 if (connector.getDimension() == grant.getDimension()) {
-                    dimensions.add(new org.eclipse.daanse.olap.metadata.model.Grants.DimensionGrant("[" + usageName(connector) + "]", access));
+                    dimensions.add(new Grants.DimensionGrant("[" + usageName(connector) + "]", access));
                 }
             }
         }
-        List<org.eclipse.daanse.olap.metadata.model.Grants.HierarchyGrant> hierarchies = new ArrayList<>();
+        List<Grants.HierarchyGrant> hierarchies = new ArrayList<>();
         for (AccessHierarchyGrant grant : cubeGrant.getHierarchyGrants()) {
             // a grant that names no hierarchy means the measures
             String hierarchy = grant.getHierarchy() == null ? "[Measures]"
                     : hierarchyUniqueName(connectors, grant.getHierarchy());
-            hierarchies.add(new org.eclipse.daanse.olap.metadata.model.Grants.HierarchyGrant(hierarchy,
+            hierarchies.add(new Grants.HierarchyGrant(hierarchy,
                     Access.Hierarchy.valueOf(grant.getHierarchyAccess().getName()),
                     grant.getTopLevel() == null ? null : hierarchy + ".[" + grant.getTopLevel().getName() + "]",
                     grant.getBottomLevel() == null ? null : hierarchy + ".[" + grant.getBottomLevel().getName() + "]",
                     grant.getRollupPolicy() == null ? Access.Rollup.FULL
-                            : Access.Rollup.valueOf(grant.getRollupPolicy().getName().toUpperCase(java.util.Locale.ROOT)),
-                    grant.getMemberGrants().stream().map(m -> new org.eclipse.daanse.olap.metadata.model.Grants.MemberGrant(body(m.getMember()),
+                            : Access.Rollup.valueOf(grant.getRollupPolicy().getName().toUpperCase(Locale.ROOT)),
+                    grant.getMemberGrants().stream().map(m -> new Grants.MemberGrant(body(m.getMember()),
                             Access.Member.valueOf(m.getMemberAccess().getName()))).toList()));
         }
-        return new org.eclipse.daanse.olap.metadata.model.Grants.CubeGrant(cubeGrant.getCube().getName(), Access.Cube.valueOf(cubeGrant.getCubeAccess().getName()),
+        return new Grants.CubeGrant(cubeGrant.getCube().getName(), Access.Cube.valueOf(cubeGrant.getCubeAccess().getName()),
                 dimensions, hierarchies);
     }
 
@@ -320,7 +353,7 @@ public final class MappingConnector {
         }
         describe(builder, cube);
         List<DimensionConnector> connectors = firstOfEachName(cube.getName(), cube.getDimensionConnectors());
-        java.util.Set<String> drawnFrom = new java.util.LinkedHashSet<>();
+        Set<String> drawnFrom = new LinkedHashSet<>();
         for (CubeConnector usage : cube.getCubeUsages()) {
             builder.cube(usage.getCube().getName(), usage.isIgnoreUnrelatedDimensions());
             drawnFrom.add(usage.getCube().getName());
@@ -374,7 +407,7 @@ public final class MappingConnector {
         definitions(builder, cube);
     }
 
-    private String sharedNameInDrawnCubes(DimensionConnector connector, java.util.Set<String> drawnFrom,
+    private String sharedNameInDrawnCubes(DimensionConnector connector, Set<String> drawnFrom,
             List<Cube> mappingCubes) {
         List<PhysicalCube> drawn = mappingCubes.stream().filter(PhysicalCube.class::isInstance)
                 .map(PhysicalCube.class::cast).filter(c -> drawnFrom.contains(c.getName())).toList();
@@ -393,42 +426,42 @@ public final class MappingConnector {
     }
 
     /** The element's description: the CWM documentation body without a locale, as the ROLAP elements read it. */
-    private static void describe(org.eclipse.daanse.olap.metadata.builder.ElementBuilder<?> builder,
-            org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement element) {
+    private static void describe(ElementBuilder<?> builder,
+            ModelElement element) {
         String text = described(element);
         if (text != null) {
             builder.description(text);
         }
         // the annotations as ROLAP reads them (RolapMetaData.fold): the texts of a language as caption.<locale> /
         // description.<locale>, then the element's tagged values, which win over them
-        for (org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.Description description
-                : org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions.all(element)) {
+        for (Description description
+                : Descriptions.all(element)) {
             String language = description.getLanguage();
-            if (language == null || org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.LANGUAGE_NEUTRAL
+            if (language == null || CwmHelper.LANGUAGE_NEUTRAL
                     .equals(language) || description.getBody() == null) {
                 continue;
             }
-            String prop = org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_CAPTION.equals(
+            String prop = CwmHelper.TYPE_CAPTION.equals(
                     description.getType()) ? "caption"
-                    : org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_DOCUMENTATION.equals(
+                    : CwmHelper.TYPE_DOCUMENTATION.equals(
                             description.getType()) ? "description" : null;
             if (prop != null) {
-                builder.meta(prop + "." + java.util.Locale.forLanguageTag(language), description.getBody());
+                builder.meta(prop + "." + Locale.forLanguageTag(language), description.getBody());
             }
         }
-        for (org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue tagged : element.getTaggedValue()) {
+        for (TaggedValue tagged : element.getTaggedValue()) {
             builder.meta(tagged.getTag(), tagged.getValue());
         }
     }
 
-    private static String described(org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement element) {
-        return org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions
-                .localizedBody(element, org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_DOCUMENTATION, null)
+    private static String described(ModelElement element) {
+        return Descriptions
+                .localizedBody(element, CwmHelper.TYPE_DOCUMENTATION, null)
                 .orElse(null);
     }
 
     /** What a usage says of itself: shown or not (RolapCubeDimension reads the connector's visibility). */
-    private static void usage(org.eclipse.daanse.olap.metadata.builder.UsageBuilder usage, DimensionConnector connector) {
+    private static void usage(UsageBuilder usage, DimensionConnector connector) {
         if (!connector.isVisible()) {
             usage.hidden();
         }
@@ -446,7 +479,7 @@ public final class MappingConnector {
         for (DimensionConnector connector : connectors) {
             builder.dimension(usageName(connector), sharedNames.get(connector.getDimension()), u -> usage(u, connector));
             if (connector.getForeignKey() != null) {
-                builder.join(usageName(connector), new org.eclipse.daanse.olap.metadata.relational.UsageJoin(foreignKey(cube, connector.getForeignKey()),
+                builder.join(usageName(connector), new UsageJoin(foreignKey(cube, connector.getForeignKey()),
                         connector.getLevel() == null ? null : connector.getLevel().getName(), connector.getUsagePrefix()));
             }
         }
@@ -471,7 +504,7 @@ public final class MappingConnector {
                     }
                     // a measure over an SQL expression (a NONE measure is one) reads its expression column; without
                     // it the bound star counted rows: case when count(*) = 1 then max(*) end
-                    if (measure instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SQLExpressionBaseMeasure expressionMeasure
+                    if (measure instanceof SQLExpressionBaseMeasure expressionMeasure
                             && expressionMeasure.getColumn() != null) {
                         m.column(relational.column(expressionMeasure.getColumn()));
                     }
@@ -511,13 +544,13 @@ public final class MappingConnector {
      * whatever table the mapping's column belongs to; a mapping may name the column of the dimension table,
      * so the description takes the fact table's column of that name where there is one.
      */
-    private org.eclipse.daanse.olap.metadata.relational.ColumnDef foreignKey(PhysicalCube cube, Column foreignKey) {
-        org.eclipse.daanse.olap.metadata.relational.ColumnDef column = relational.column(foreignKey);
-        if (column instanceof org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef physical && cube.getSource() instanceof TableSource facts
+    private ColumnDef foreignKey(PhysicalCube cube, Column foreignKey) {
+        ColumnDef column = relational.column(foreignKey);
+        if (column instanceof PhysicalColumnDef physical && cube.getSource() instanceof TableSource facts
                 && facts.getTable() != null) {
-            org.eclipse.daanse.olap.metadata.relational.TableDef factTable = relational.table(facts.getTable());
+            TableDef factTable = relational.table(facts.getTable());
             if (physical.table() != factTable) {
-                return factTable.column(foreignKey.getName()).<org.eclipse.daanse.olap.metadata.relational.ColumnDef>map(c -> c).orElse(column);
+                return factTable.column(foreignKey.getName()).<ColumnDef>map(c -> c).orElse(column);
             }
         }
         return column;
@@ -561,11 +594,11 @@ public final class MappingConnector {
     }
 
     /** The names of a cube's measures, stored, referenced and calculated, in lower case. */
-    private static java.util.Set<String> measureNames(Cube cube) {
-        java.util.Set<String> names = new java.util.HashSet<>();
-        java.util.function.Consumer<String> add = n -> {
+    private static Set<String> measureNames(Cube cube) {
+        Set<String> names = new HashSet<>();
+        Consumer<String> add = n -> {
             if (n != null) {
-                names.add(n.toLowerCase(java.util.Locale.ROOT));
+                names.add(n.toLowerCase(Locale.ROOT));
             }
         };
         if (cube instanceof PhysicalCube physical) {
@@ -584,7 +617,7 @@ public final class MappingConnector {
         // the measure a query reads when it names none (RolapCube: defaultMeasure); one the cube does not have is
         // passed over, as ROLAP falls back to the first measure then
         if (cube.getDefaultMeasure() != null && cube.getDefaultMeasure().getName() != null
-                && measureNames(cube).contains(cube.getDefaultMeasure().getName().toLowerCase(java.util.Locale.ROOT))) {
+                && measureNames(cube).contains(cube.getDefaultMeasure().getName().toLowerCase(Locale.ROOT))) {
             builder.defaultMeasure(cube.getDefaultMeasure().getName());
         }
         for (NamedSet set : cube.getNamedSets()) {
@@ -710,14 +743,14 @@ public final class MappingConnector {
                 if (hierarchy.getSource() != null || hierarchy.getPrimaryKey() != null) {
                     // the level whose key tells a row apart (uniqueKeyLevelName): the SQL family reads down to it
                     // without GROUP BY
-                    h.rows(new org.eclipse.daanse.olap.metadata.relational.HierarchyRows(relational.source(hierarchy.getSource()),
+                    h.rows(new HierarchyRows(relational.source(hierarchy.getSource()),
                             relational.column(hierarchy.getPrimaryKey()), null, hierarchy.getUniqueKeyLevelName()));
                 }
                 if (hierarchy instanceof ParentChildHierarchy parentChild && parentChild.getParentColumn() != null) {
                     var link = parentChild.getParentChildLink();
-                    h.parentColumns(new org.eclipse.daanse.olap.metadata.relational.ParentChildColumns(relational.column(parentChild.getParentColumn()),
+                    h.parentColumns(new ParentChildColumns(relational.column(parentChild.getParentColumn()),
                             parentChild.getNullParentValue(), link == null || link.getTable() == null ? null
-                                    : new org.eclipse.daanse.olap.metadata.relational.ParentChildColumns.Closure(
+                                    : new ParentChildColumns.Closure(
                                             (org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table) relational.source(link.getTable()),
                                             relational.column(link.getParentColumn()),
                                             relational.column(link.getChildColumn()))));
@@ -747,7 +780,7 @@ public final class MappingConnector {
                         }
                         // an ordinal column orders the members of the level, in its direction (tutorial.level.ordinalcolumns)
                         if (ordinal(level) != null) {
-                            if (ordinal(level).getDirection() == org.eclipse.daanse.rolap.mapping.model.database.relational.SortingDirection.DESC) {
+                            if (ordinal(level).getDirection() == SortingDirection.DESC) {
                                 l.orderedDescending();
                             } else {
                                 l.ordered();
@@ -768,7 +801,7 @@ public final class MappingConnector {
                             }
                         }
                         if (level.getColumn() != null) {
-                            l.columns(org.eclipse.daanse.olap.metadata.relational.LevelColumns.of(relational.column(level.getColumn()),
+                            l.columns(LevelColumns.of(relational.column(level.getColumn()),
                                     relational.column(level.getNameColumn()), relational.column(level.getCaptionColumn()),
                                     relational.ordered(level.getOrdinalColumns()),
                                     level.getRelationalSource() instanceof TableSource named ? named.getAlias() : null));
@@ -796,7 +829,7 @@ public final class MappingConnector {
         return kindOf(measure.getDataType());
     }
 
-    private static Optional<ValueKind> kindOf(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType type) {
+    private static Optional<ValueKind> kindOf(ColumnInternalDataType type) {
         if (type == null) {
             return Optional.empty();
         }
@@ -813,7 +846,7 @@ public final class MappingConnector {
      */
     private void actions(CubeBuilder builder, PhysicalCube cube, List<DimensionConnector> connectors) {
         for (var action : cube.getAction()) {
-            if (!(action instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.action.DrillThroughAction drill)) {
+            if (!(action instanceof DrillThroughAction drill)) {
                 throw unsupported("action " + action.getName() + " is a " + action.eClass().getName());
             }
             List<String> returns = new ArrayList<>();
@@ -852,21 +885,21 @@ public final class MappingConnector {
         // SQL family reads as its expression; a store without SQL declines it itself
         return switch (measure) {
         // as the catalog says it; where DISTINCT and an ORDER BY meet, the art that computes the text decides
-        case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.TextAggMeasure t -> new AggregatorDef.TextAgg(t.isDistinct(),
+        case TextAggMeasure t -> new AggregatorDef.TextAgg(t.isDistinct(),
                 t.getSeparator(), t.getCoalesce(), t.getOnOverflowTruncate(), relational.ordered(t.getOrderByColumns()));
-        case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.NthAggMeasure n -> new AggregatorDef.NthValue(((Number) n.getN()).intValue(), n.isIgnoreNulls(),
+        case NthAggMeasure n -> new AggregatorDef.NthValue(((Number) n.getN()).intValue(), n.isIgnoreNulls(),
                 relational.ordered(n.getOrderByColumns()));
-        case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggMeasure b -> new AggregatorDef.BitAgg(
-                AggregatorDef.BitAgg.Operation.valueOf(b.getAggType().getName().toUpperCase(java.util.Locale.ROOT)), b.isNot());
-        case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.PercentileMeasure p -> new AggregatorDef.Percentile(p.getPercentile(),
-                p.getPercentType() == org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.PercentType.CONT,
+        case BitAggMeasure b -> new AggregatorDef.BitAgg(
+                AggregatorDef.BitAgg.Operation.valueOf(b.getAggType().getName().toUpperCase(Locale.ROOT)), b.isNot());
+        case PercentileMeasure p -> new AggregatorDef.Percentile(p.getPercentile(),
+                p.getPercentType() == PercentType.CONT,
                 p.getColumn() == null ? null : relational.ordered(List.of(p.getColumn())).get(0));
         case SumMeasure m -> AggregatorDef.Standard.SUM;
         case CountMeasure m -> m.isDistinct() ? AggregatorDef.Standard.DISTINCT_COUNT : AggregatorDef.Standard.COUNT;
         case MinMeasure m -> AggregatorDef.Standard.MIN;
         case MaxMeasure m -> AggregatorDef.Standard.MAX;
         case AvgMeasure m -> AggregatorDef.Standard.AVG;
-        case org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.NoneMeasure m -> AggregatorDef.Standard.NONE;
+        case NoneMeasure m -> AggregatorDef.Standard.NONE;
         default -> throw unsupported("measure " + measure.getName() + " is a "
                 + measure.eClass().getName());
         };
@@ -878,7 +911,7 @@ public final class MappingConnector {
     }
 
     /** The first ordinal column of a level, as ROLAP reads only the first; null without one. */
-    private static org.eclipse.daanse.rolap.mapping.model.database.relational.OrderedColumn ordinal(Level level) {
+    private static OrderedColumn ordinal(Level level) {
         var columns = level.getOrdinalColumns();
         return columns == null || columns.isEmpty() || columns.get(0).getColumn() == null ? null : columns.get(0);
     }
@@ -887,14 +920,14 @@ public final class MappingConnector {
      * The standard properties whose type is numeric (olap common StandardProperty, Datatype.TYPE_NUMERIC), by name:
      * this module does not depend on olap common, so the list stands here as the mapping's side of the rule.
      */
-    private static final java.util.Set<String> NUMERIC_STANDARD_PROPERTIES = java.util.Set.of("SOLVE_ORDER",
+    private static final Set<String> NUMERIC_STANDARD_PROPERTIES = Set.of("SOLVE_ORDER",
             "MEMBER_ORDINAL", "MEMBER_TYPE", "CHILDREN_CARDINALITY", "PARENT_LEVEL", "PARENT_COUNT", "CELL_ORDINAL",
             "FONT_FLAGS", "VALUE", "DEPTH", "DISPLAY_INFO", "LANGUAGE", "ACTION_TYPE", "DRILLTHROUGH_COUNT",
             "UPDATEABLE");
 
     /** A property value as MDX: a number for a numeric standard property, a quoted string otherwise. */
     private static String propertyValueAsMdx(String name, String value) {
-        if (name != null && NUMERIC_STANDARD_PROPERTIES.contains(name.toUpperCase(java.util.Locale.ROOT))
+        if (name != null && NUMERIC_STANDARD_PROPERTIES.contains(name.toUpperCase(Locale.ROOT))
                 && value != null && !value.isBlank()) {
             return value.trim();
         }
@@ -914,7 +947,7 @@ public final class MappingConnector {
      * Services does.
      */
     private static List<DimensionConnector> firstOfEachName(String cubeName, List<? extends DimensionConnector> all) {
-        java.util.Set<String> names = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
         List<DimensionConnector> first = new ArrayList<>();
         for (DimensionConnector connector : all) {
             if (names.add(usageName(connector))) {

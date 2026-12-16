@@ -303,7 +303,7 @@ class TypeTest {
     }
 
     private Member getStoreChild(Connection connection) {
-        List<Segment> storeParts = Arrays.<Segment>asList(
+        List<Segment> storeParts = Arrays.asList(
             new IdImpl.NameSegmentImpl("Store", Quoting.UNQUOTED),
             new IdImpl.NameSegmentImpl("All Stores", Quoting.UNQUOTED),
             new IdImpl.NameSegmentImpl("USA", Quoting.UNQUOTED),
@@ -329,7 +329,7 @@ class TypeTest {
     }
 
     private Member getMaleChild(Connection connection) {
-        List<Segment> genderParts = Arrays.<Segment>asList(
+        List<Segment> genderParts = Arrays.asList(
             new IdImpl.NameSegmentImpl("Gender", Quoting.UNQUOTED),
             new IdImpl.NameSegmentImpl("M", Quoting.UNQUOTED));
         return getSalesCubeCatalogReader(connection).getMemberByUniqueName(
@@ -337,7 +337,7 @@ class TypeTest {
     }
 
     private static Member getUnitSalesMeasure(Connection connection) {
-        List<Segment> measureParts = Arrays.<Segment>asList(
+        List<Segment> measureParts = Arrays.asList(
             new IdImpl.NameSegmentImpl("Measures", Quoting.UNQUOTED),
             new IdImpl.NameSegmentImpl("Unit Sales", Quoting.UNQUOTED));
         return getSalesCubeCatalogReader(connection).getMemberByUniqueName(

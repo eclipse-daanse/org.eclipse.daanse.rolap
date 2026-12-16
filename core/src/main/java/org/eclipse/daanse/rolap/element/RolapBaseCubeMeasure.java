@@ -185,8 +185,8 @@ public class RolapBaseCubeMeasure
 
     /** The measure group the catalog declares this measure in, else the cube's name. */
     @Override
-    public java.util.Optional<String> measureGroup() {
-        return java.util.Optional.of(measureGroup != null ? measureGroup : cube.getName());
+    public Optional<String> measureGroup() {
+        return Optional.of(measureGroup != null ? measureGroup : cube.getName());
     }
 
     void setMeasureGroup(String measureGroup) {

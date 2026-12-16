@@ -20,7 +20,6 @@ import static org.mockito.Mockito.withSettings;
 
 import java.lang.ref.WeakReference;
 import java.util.UUID;
-import org.eclipse.daanse.rolap.common.catalog.CatalogContentKey;
 
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.rolap.api.RolapContext;
@@ -28,6 +27,9 @@ import org.eclipse.daanse.rolap.common.ConnectionKey;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogCache.DropIndexAction;
+import org.eclipse.daanse.rolap.element.RolapCatalog;
+
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -79,7 +81,7 @@ class CatalogGcCleanupTest {
 
         RolapCatalogCache catalogCache = new RolapCatalogCache((RolapContext) context);
         // a pooled sibling still lives under KEY
-        catalogCache.put(KEY, mock(org.eclipse.daanse.rolap.element.RolapCatalog.class));
+        catalogCache.put(KEY, mock(RolapCatalog.class));
 
         new DropIndexAction(KEY, new WeakReference<>((RolapContext) context),
                 new WeakReference<>(catalogCache)).run();
@@ -103,19 +105,19 @@ class CatalogGcCleanupTest {
      * clear() returns, every pooled catalog is torn down and the pool
      * answers empty - nothing survives a flushSchemaCache.
      */
-    @org.junit.jupiter.api.Test
+    @Test
     void clearTearsEveryPooledCatalogDown() {
         AbstractBasicContext<?> context = mock(AbstractBasicContext.class,
                 withSettings().extraInterfaces(RolapContext.class));
         RolapCatalogCache catalogCache = new RolapCatalogCache((RolapContext) context);
-        org.eclipse.daanse.rolap.element.RolapCatalog pooled =
-                mock(org.eclipse.daanse.rolap.element.RolapCatalog.class);
+        RolapCatalog pooled =
+                mock(RolapCatalog.class);
         catalogCache.put(KEY, pooled);
-        org.assertj.core.api.Assertions.assertThat(catalogCache.holdsKey(KEY)).isTrue();
+        Assertions.assertThat(catalogCache.holdsKey(KEY)).isTrue();
 
         catalogCache.clear();
 
-        org.assertj.core.api.Assertions.assertThat(catalogCache.holdsKey(KEY))
+        Assertions.assertThat(catalogCache.holdsKey(KEY))
             .as("nothing may survive a flush").isFalse();
         verify(pooled).finalCleanUp();
     }

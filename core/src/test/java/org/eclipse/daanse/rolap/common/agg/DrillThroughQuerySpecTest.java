@@ -28,27 +28,27 @@ package org.eclipse.daanse.rolap.common.agg;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
-
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
-import org.eclipse.daanse.sql.model.type.BestFitColumnType;
+import org.eclipse.daanse.sql.model.type.Datatype;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.olap.api.element.OlapElement;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggregateSqlMapper;
+import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
+
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 class DrillThroughQuerySpecTest {
@@ -92,7 +92,7 @@ class DrillThroughQuerySpecTest {
   private static List<AggregateSqlMapper.DrillColumn> appended() {
     List<AggregateSqlMapper.DrillColumn> drillColumns = new ArrayList<>();
     drillThroughQuerySpec.appendPredicateColumns(
-        starPredicateMock, drillColumns, new ArrayList<>(), new java.util.HashSet<>(), true);
+        starPredicateMock, drillColumns, new ArrayList<>(), new HashSet<>(), true);
     return drillColumns;
   }
 
@@ -153,26 +153,26 @@ class DrillThroughQuerySpecTest {
     RolapStar.Column col = mock(RolapStar.Column.class);
     when(col.getTable()).thenReturn(table);
     when(col.getExpression())
-      .thenReturn(new org.eclipse.daanse.rolap.element.RolapColumn("schul_jahr", "id"));
+      .thenReturn(new RolapColumn("schul_jahr", "id"));
     when(col.getDatatype())
-      .thenReturn(org.eclipse.daanse.sql.model.type.Datatype.INTEGER);
+      .thenReturn(Datatype.INTEGER);
     ValueColumnPredicate value = mock(ValueColumnPredicate.class);
     when(value.getConstrainedColumn()).thenReturn(col);
     when(value.getValue()).thenReturn(4);
 
-    org.eclipse.daanse.sql.statement.api.expression.Predicate p =
+    Predicate p =
       DrillThroughQuerySpec.translateOrResidual(value, mock(Dialect.class));
 
-    org.assertj.core.api.Assertions.assertThat(p).isEqualTo(
-      org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator.toPredicate(value));
+    Assertions.assertThat(p).isEqualTo(
+      StarPredicateTranslator.toPredicate(value));
   }
 
   /** An always-true predicate adds no restriction — returns null. */
   @Test
   void translateOrResidualSkipsAlwaysTruePredicate() {
-    org.assertj.core.api.Assertions.assertThat(
+    Assertions.assertThat(
         DrillThroughQuerySpec.translateOrResidual(
-            org.eclipse.daanse.rolap.common.agg.LiteralStarPredicate.TRUE, mock(Dialect.class)))
+            LiteralStarPredicate.TRUE, mock(Dialect.class)))
       .isNull();
   }
 }

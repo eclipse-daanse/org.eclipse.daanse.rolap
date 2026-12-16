@@ -30,11 +30,10 @@ import static org.mockito.Mockito.when;
 import org.assertj.core.api.Assertions;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Column;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.junit.jupiter.api.Test;
 
@@ -47,7 +46,7 @@ class RolapStarTest {
 
     static class RolapStarForTests extends RolapStar {
         public RolapStarForTests(
-            final org.eclipse.daanse.rolap.common.catalog.SqlCatalog schema,
+            final SqlCatalog schema,
             final Context<?> context,
             final RelationalSource fact)
         {

@@ -38,9 +38,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -132,8 +134,8 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
    * {@link #awaitPendingCacheWrites()} so warm-start probes and shutdown
    * see a quiesced priming pipeline, not a race.
    */
-  private final java.util.Queue<java.util.concurrent.Future<?>> pendingPrimingListings =
-      new java.util.concurrent.ConcurrentLinkedQueue<>();
+  private final Queue<Future<?>> pendingPrimingListings =
+      new ConcurrentLinkedQueue<>();
   private final Map<SegmentCache, SegmentCache.SegmentCacheListener> externalCacheListeners =
       new ConcurrentHashMap<>();
   // keyed by (checksum, fact alias): an alias-only marker let catalog A
@@ -261,7 +263,7 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
     // of unwinding the attach: priming is eventually consistent, a query
     // in the window loads cold and the markers retry on the next attach.
     try {
-      pendingPrimingListings.removeIf( java.util.concurrent.Future::isDone );
+      pendingPrimingListings.removeIf( Future::isDone );
       pendingPrimingListings.add( cacheExecutor.submit( () -> {
         try {
           // the star inventory only: keys-side on the store, never the
@@ -439,7 +441,7 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
     // synchronous listing put store latency under both. Priming is
     // eventually consistent; a query in the window loads cold.
     try {
-      pendingPrimingListings.removeIf( java.util.concurrent.Future::isDone );
+      pendingPrimingListings.removeIf( Future::isDone );
       pendingPrimingListings.add( cacheExecutor.submit( () -> {
         try {
           // per-star prefix match — the full inventory never travels here
@@ -695,7 +697,7 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
   }
 
   private void drainPendingPrimingListings() {
-    for ( java.util.concurrent.Future<?> listing;
+    for ( Future<?> listing;
           ( listing = pendingPrimingListings.poll() ) != null; ) {
       try {
         listing.get( 30, TimeUnit.SECONDS );

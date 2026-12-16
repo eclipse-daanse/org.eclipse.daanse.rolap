@@ -32,6 +32,7 @@ import java.util.Objects;
 import java.util.SortedSet;
 import java.util.concurrent.Future;
 
+import org.eclipse.daanse.olap.api.SqlStatement;
 import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.olap.api.cache.CacheCommand;
 import org.eclipse.daanse.olap.api.cache.OlapSegmentCacheManager;
@@ -46,7 +47,6 @@ import org.eclipse.daanse.rolap.common.EnumConvertor;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.agg.ListColumnPredicate;
-import org.eclipse.daanse.rolap.common.agg.LiteralStarPredicate;
 import org.eclipse.daanse.rolap.common.agg.Segment;
 import org.eclipse.daanse.rolap.common.agg.SegmentBuilder;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
@@ -1108,7 +1108,7 @@ public class BatchLoader {
                     && measure.getExpression() instanceof
                     RolapSqlExpression measureExpr)
                 {
-                    org.eclipse.daanse.olap.api.SqlStatement measureSql = measureExpr.getSqls().getFirst();
+                    SqlStatement measureSql = measureExpr.getSqls().getFirst();
                     // Checks if the SQL contains "SELECT" to detect the case a
                     // subquery is used to define the measure. This is not a
                     // perfect check, because a SQL expression on column names

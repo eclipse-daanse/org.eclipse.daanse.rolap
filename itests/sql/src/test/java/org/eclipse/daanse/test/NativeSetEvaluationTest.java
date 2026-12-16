@@ -53,17 +53,16 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTe
 import org.eclipse.daanse.rolap.testkit.assertions.Mdx;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlPattern;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 
 import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
 import org.eclipse.daanse.rolap.BatchTestCase;
 import org.eclipse.daanse.rolap.SchemaModifiersEmf;
-import org.eclipse.daanse.test.FoodmartData;
 
 /**
  * Test native evaluation of supported set operations.
@@ -1923,7 +1922,7 @@ class NativeSetEvaluationTest extends BatchTestCase {
    *
    * @see <a href="http://jira.pentaho.com/browse/MONDRIAN-2366">Jira issue</a>
    */
-  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+  @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
       disabledReason = "inspects the ROLAP member cache (a cast to RolapMember), which the bound tree has not")
   @Test
   @RolapConfig(key = ConfigConstants.GENERATE_FORMATTED_SQL, value = "true", type = Boolean.class)
@@ -1959,7 +1958,7 @@ class NativeSetEvaluationTest extends BatchTestCase {
         null );
     Result rest = executeQuery( mdx, context.getConnectionWithDefaultRole());
     Cube cube = rest.getQuery().getCube();
-    Connection con = (Connection) rest.getQuery().getConnection();
+    Connection con = rest.getQuery().getConnection();
     CacheControl cacheControl = con.getCacheControl( null );
 
     for ( Hierarchy hier : cube.getHierarchies() ) {

@@ -20,11 +20,13 @@ import java.util.Map;
 
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.Description;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue;
 import org.eclipse.daanse.olap.api.element.MetaData;
 import org.eclipse.daanse.olap.element.OlapMetaDataBase;
 
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
+
 public class RolapMetaData extends OlapMetaDataBase {
 
 	public RolapMetaData() {
@@ -35,7 +37,7 @@ public class RolapMetaData extends OlapMetaDataBase {
 		super(map);
 	}
 
-	public static MetaData createMetaData(List<? extends org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue> taggedValues) {
+	public static MetaData createMetaData(List<? extends TaggedValue> taggedValues) {
 		if (taggedValues == null || taggedValues.isEmpty()) {
 			return OlapMetaDataBase.empty();
 		}
@@ -59,7 +61,7 @@ public class RolapMetaData extends OlapMetaDataBase {
 	}
 
 	private static Map<String, Object> fold(
-			List<? extends org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue> taggedValues,
+			List<? extends TaggedValue> taggedValues,
 			ModelElement element) {
 		// Use linked hash map because it retains order.
 		final Map<String, Object> map = new LinkedHashMap<>();
@@ -78,7 +80,7 @@ public class RolapMetaData extends OlapMetaDataBase {
 			}
 		}
 		if (taggedValues != null) {
-			for (org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue taggedValue : taggedValues) {
+			for (TaggedValue taggedValue : taggedValues) {
 				map.put(taggedValue.getTag(), taggedValue.getValue());
 			}
 		}

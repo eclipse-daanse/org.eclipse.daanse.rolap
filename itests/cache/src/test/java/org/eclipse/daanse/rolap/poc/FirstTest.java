@@ -23,14 +23,12 @@ import org.eclipse.daanse.cwm.testkit.data.DataLayer;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
-import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.SchoolDataSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.SchoolDatabaseSupplier;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 
@@ -46,7 +44,7 @@ public class FirstTest {
         String mdx =
                 "SELECT {[Measures].[Anzahl Schulen]} ON COLUMNS FROM [Schulen in Jena (Institutionen)]";
         TestContext ctx = new TestContext(db.dataSource(), db.dialect(), new CatalogSupplier());
-        Connection conn = ((Context<?>) ctx).getConnectionWithDefaultRole();
+        Connection conn = ctx.getConnectionWithDefaultRole();
         
 
         List<String> captured = new CopyOnWriteArrayList<>();

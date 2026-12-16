@@ -40,13 +40,13 @@ import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatQu
 
 import java.io.IOException;
 import java.io.StringWriter;
-import java.net.URL;
 import java.sql.SQLException;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
+import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.CoreFactory;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot;
@@ -57,7 +57,6 @@ import org.eclipse.daanse.cwm.model.cwm.resource.relational.Row;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
-import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.DataType;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
@@ -68,6 +67,7 @@ import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.LevelType;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.MetaData;
 import org.eclipse.daanse.olap.api.element.NamedSet;
@@ -81,7 +81,6 @@ import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.common.Util;
 import  org.eclipse.daanse.olap.util.Bug;
-import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggTableManager;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
@@ -102,10 +101,12 @@ import org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationColumnName;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationFactory;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationForeignKey;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevel;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.OrderedColumn;
@@ -116,6 +117,7 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeConnector;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeFactory;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
@@ -138,12 +140,14 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Cal
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.HideMemberIf;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelDefinition;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.impl.DimensionConnectorImpl;
 import org.eclipse.daanse.rolap.mapping.model.olap.format.FormatFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
+import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
+import org.eclipse.daanse.rolap.testkit.assertions.Mdx;
 import org.eclipse.daanse.rolap.testkit.assertions.MdxAssert;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.emf.ecore.util.EcoreUtil;
@@ -154,6 +158,7 @@ import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
 /**
  * Unit tests for various schema features.
  *
@@ -421,7 +426,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create level using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level = LevelFactory.eINSTANCE.createLevel();
                     level.setName("Gender");
@@ -564,7 +569,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create left table query using RolapMappingFactory
                     TableSource leftTableQuery = SourceFactory.eINSTANCE.createTableSource();
                     leftTableQuery.setTable(CatalogSupplier.TABLE_PRODUCT);
@@ -712,7 +717,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create level using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level = LevelFactory.eINSTANCE.createLevel();
                     level.setName("Gender");
@@ -812,7 +817,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create TableSource using RolapMappingFactory
                     TableSource tableQuery = SourceFactory.eINSTANCE.createTableSource();
                     tableQuery.setTable(CatalogSupplier.TABLE_CUSTOMER);
@@ -920,7 +925,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create first level with name "Gender" using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level1 = LevelFactory.eINSTANCE.createLevel();
                     level1.setName("Gender");
@@ -1034,7 +1039,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create count measure using RolapMappingFactory
                     CountMeasure countMeasure = MeasureFactory.eINSTANCE.createCountMeasure();
                     countMeasure.setName("Fact Count");
@@ -1135,18 +1140,18 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create physical columns using RolapMappingFactory
-                    Column yearly_income = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                    Column yearly_income = RelationalFactory.eINSTANCE.createColumn();
                     yearly_income.setName("yearly_income");
                     yearly_income.setType(SQLSimpleTypes.Sql99.integerType());
 
-                    Column customer_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                    Column customer_id = RelationalFactory.eINSTANCE.createColumn();
                     customer_id.setName("customer_id");
                     customer_id.setType(SQLSimpleTypes.Sql99.integerType());
 
                     // Create physical table with non-existent name using RolapMappingFactory
-                    Table customer_not_found = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+                    Table customer_not_found = RelationalFactory.eINSTANCE.createTable();
                     customer_not_found.setName("customer_not_found");
                     customer_not_found.getFeature().add(customer_id);
                     customer_not_found.getFeature().add(yearly_income);
@@ -1160,7 +1165,7 @@ class SchemaTest {
 
                     // Create TableSource using RolapMappingFactory
                     TableSource tableQuery = SourceFactory.eINSTANCE.createTableSource();
-                    tableQuery.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) customer_not_found);
+                    tableQuery.setTable(customer_not_found);
 
                     // Create hierarchy using RolapMappingFactory
                     ExplicitHierarchy hierarchy = HierarchyFactory.eINSTANCE.createExplicitHierarchy();
@@ -1262,14 +1267,14 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create physical column using RolapMappingFactory
-                    Column customer_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                    Column customer_id = RelationalFactory.eINSTANCE.createColumn();
                     customer_id.setName("customer_id");
                     customer_id.setType(SQLSimpleTypes.Sql99.integerType());
 
                     // Create physical table with non-existent name using RolapMappingFactory
-                    Table customer_not_found = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+                    Table customer_not_found = RelationalFactory.eINSTANCE.createTable();
                     customer_not_found.setName("customer_not_found");
                     customer_not_found.getFeature().add(customer_id);
 
@@ -1384,14 +1389,14 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create physical column using RolapMappingFactory
-                    Column yearly_income = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                    Column yearly_income = RelationalFactory.eINSTANCE.createColumn();
                     yearly_income.setName("yearly_income");
                     yearly_income.setType(SQLSimpleTypes.Sql99.integerType());
 
                     // Create physical table with non-existent name using RolapMappingFactory
-                    Table customer_not_found = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+                    Table customer_not_found = RelationalFactory.eINSTANCE.createTable();
                     customer_not_found.setName("customer_not_found");
                     customer_not_found.getFeature().add(yearly_income);
 
@@ -1503,7 +1508,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create level using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level = LevelFactory.eINSTANCE.createLevel();
                     level.setName("Gender");
@@ -1625,7 +1630,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create level using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level = LevelFactory.eINSTANCE.createLevel();
                     level.setName("Yearly Income");
@@ -1748,7 +1753,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create level using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level = LevelFactory.eINSTANCE.createLevel();
                     level.setName("Yearly Income");
@@ -2006,7 +2011,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create level using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level = LevelFactory.eINSTANCE.createLevel();
                     level.setName("Yearly Income");
@@ -2125,7 +2130,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create level using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level = LevelFactory.eINSTANCE.createLevel();
                     level.setName("Yearly Income");
@@ -2272,7 +2277,7 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create level using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level = LevelFactory.eINSTANCE.createLevel();
                     level.setName("Yearly Income");
@@ -2538,21 +2543,21 @@ class SchemaTest {
                 EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog);
                 this.catalog = (CatalogImpl) copier.get(catalog);
                 // Create physical columns for region table using RolapMappingFactory
-                Column sales_region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column sales_region = RelationalFactory.eINSTANCE.createColumn();
                 sales_region.setName("sales_region");
                 sales_region.setType(SQLSimpleTypes.varcharType(255));
                 // ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) sales_region).setCharOctetLength(30);
 
-                Column sales_district_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column sales_district_id = RelationalFactory.eINSTANCE.createColumn();
                 sales_district_id.setName("sales_district_id");
                 sales_district_id.setType(SQLSimpleTypes.Sql99.integerType());
 
-                Column region_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column region_id = RelationalFactory.eINSTANCE.createColumn();
                 region_id.setName("region_id");
                 region_id.setType(SQLSimpleTypes.Sql99.integerType());
 
                 // Create region table using RolapMappingFactory
-                Table region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+                Table region = RelationalFactory.eINSTANCE.createTable();
                 region.setName("region");
                 region.getFeature().add(sales_region);
                 region.getFeature().add(sales_district_id);
@@ -2561,7 +2566,7 @@ class SchemaTest {
                 // Set table references for columns
                 // Create JOIN j1: region -> promotion using RolapMappingFactory
                 TableSource regionTableQuery = SourceFactory.eINSTANCE.createTableSource();
-                regionTableQuery.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+                regionTableQuery.setTable(region);
 
                 JoinedQueryElement j1Left = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 j1Left.setKey(sales_district_id);
@@ -2581,7 +2586,7 @@ class SchemaTest {
                 TableSource storeTableQuery = SourceFactory.eINSTANCE.createTableSource();
                 storeTableQuery.setTable(CatalogSupplier.TABLE_STORE);
                 JoinedQueryElement join11Left = SourceFactory.eINSTANCE.createJoinedQueryElement();
-                join11Left.setKey((Column) CatalogSupplier.COLUMN_REGION_ID_STORE);
+                join11Left.setKey(CatalogSupplier.COLUMN_REGION_ID_STORE);
                 join11Left.setSource(storeTableQuery);
 
                 JoinedQueryElement join11Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
@@ -2600,7 +2605,7 @@ class SchemaTest {
                 join12Left.setSource(customerTableQuery);
 
                 TableSource regionTableQuery2 = SourceFactory.eINSTANCE.createTableSource();
-                regionTableQuery2.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+                regionTableQuery2.setTable(region);
 
                 JoinedQueryElement join12Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 join12Right.setKey(region_id);
@@ -2612,14 +2617,14 @@ class SchemaTest {
 
                 // Create JOIN join21: customer -> region using RolapMappingFactory
                 TableSource customerTableQuery2 = SourceFactory.eINSTANCE.createTableSource();
-                customerTableQuery2.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) CatalogSupplier.TABLE_CUSTOMER);
+                customerTableQuery2.setTable(CatalogSupplier.TABLE_CUSTOMER);
 
                 JoinedQueryElement join21Left = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 join21Left.setKey(CatalogSupplier.COLUMN_CUSTOMER_REGION_ID_CUSTOMER);
                 join21Left.setSource(customerTableQuery2);
 
                 TableSource regionTableQuery3 = SourceFactory.eINSTANCE.createTableSource();
-                regionTableQuery3.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+                regionTableQuery3.setTable(region);
 
                 JoinedQueryElement join21Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 join21Right.setKey(region_id);
@@ -2660,7 +2665,7 @@ class SchemaTest {
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l24 = LevelFactory.eINSTANCE.createLevel();
                 l24.setName("Name");
-                l24.setColumn((Column) CatalogSupplier.COLUMN_CUSTOMER_ID_CUSTOMER);
+                l24.setColumn(CatalogSupplier.COLUMN_CUSTOMER_ID_CUSTOMER);
                 l24.setColumnType(ColumnInternalDataType.NUMERIC);
                 l24.setUniqueMembers(true);
 
@@ -2736,7 +2741,7 @@ class SchemaTest {
                 dimension2.setDimension(customerDimension);
 
                 // Create measure using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+                SumMeasure unitSalesMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitSalesMeasure.setName("Unit Sales");
                 unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
@@ -2747,7 +2752,7 @@ class SchemaTest {
                 measureGroup.getMeasures().add(unitSalesMeasure);
 
                 // Create cube using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
+                PhysicalCube cube =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 cube.setName("AliasedDimensionsTesting");
 
@@ -2981,21 +2986,21 @@ class SchemaTest {
                 EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog);
                 this.catalog = (CatalogImpl) copier.get(catalog);
                 // Create physical columns for region table using RolapMappingFactory
-                Column sales_region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column sales_region = RelationalFactory.eINSTANCE.createColumn();
                 sales_region.setName("sales_region");
                 sales_region.setType(SQLSimpleTypes.varcharType(255));
                 // ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) sales_region).setCharOctetLength(30);
 
-                Column sales_district_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column sales_district_id = RelationalFactory.eINSTANCE.createColumn();
                 sales_district_id.setName("sales_district_id");
                 sales_district_id.setType(SQLSimpleTypes.Sql99.integerType());
 
-                Column region_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column region_id = RelationalFactory.eINSTANCE.createColumn();
                 region_id.setName("region_id");
                 region_id.setType(SQLSimpleTypes.Sql99.integerType());
 
                 // Create region table using RolapMappingFactory
-                Table region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+                Table region = RelationalFactory.eINSTANCE.createTable();
                 region.setName("region");
                 region.getFeature().add(sales_region);
                 region.getFeature().add(sales_district_id);
@@ -3004,14 +3009,14 @@ class SchemaTest {
                 // Set table references for columns
                 // Create JOIN j1: region -> promotion using RolapMappingFactory
                 TableSource regionTableQuery = SourceFactory.eINSTANCE.createTableSource();
-                regionTableQuery.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+                regionTableQuery.setTable(region);
 
                 JoinedQueryElement j1Left = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 j1Left.setKey(sales_district_id);
                 j1Left.setSource(regionTableQuery);
 
                 TableSource promotionTableQuery = SourceFactory.eINSTANCE.createTableSource();
-                promotionTableQuery.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) CatalogSupplier.TABLE_PROMOTION);
+                promotionTableQuery.setTable(CatalogSupplier.TABLE_PROMOTION);
 
                 JoinedQueryElement j1Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 j1Right.setKey(CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
@@ -3044,7 +3049,7 @@ class SchemaTest {
                 join12Left.setSource(storeTableQuery2);
 
                 TableSource regionTableQuery2 = SourceFactory.eINSTANCE.createTableSource();
-                regionTableQuery2.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+                regionTableQuery2.setTable(region);
 
                 JoinedQueryElement join12Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 join12Right.setKey(region_id);
@@ -3062,7 +3067,7 @@ class SchemaTest {
                 join21Left.setSource(customerTableQuery);
 
                 TableSource regionTableQuery3 = SourceFactory.eINSTANCE.createTableSource();
-                regionTableQuery3.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+                regionTableQuery3.setTable(region);
 
                 JoinedQueryElement join21Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 join21Right.setKey(region_id);
@@ -3169,7 +3174,7 @@ class SchemaTest {
                 dimension2.setDimension(customerDimension);
 
                 // Create measure using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+                SumMeasure unitSalesMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitSalesMeasure.setName("Unit Sales");
                 unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
@@ -3180,12 +3185,12 @@ class SchemaTest {
                 measureGroup.getMeasures().add(unitSalesMeasure);
 
                 // Create aggregation exclude using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude =
+                AggregationExclude aggExclude =
                     AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude.setPattern("agg_lc_06_sales_fact_1997");
 
                 // Create cube using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
+                PhysicalCube cube =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 cube.setName("AliasedDimensionsTesting");
 
@@ -3382,17 +3387,17 @@ class SchemaTest {
                 EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog);
                 this.catalog = (CatalogImpl) copier.get(catalog);
                 // Create physical columns for region table using RolapMappingFactory
-                Column region_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column region_id = RelationalFactory.eINSTANCE.createColumn();
                 region_id.setName("region_id");
                 region_id.setType(SQLSimpleTypes.Sql99.integerType());
 
-                Column sales_region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column sales_region = RelationalFactory.eINSTANCE.createColumn();
                 sales_region.setName("sales_region");
                 sales_region.setType(SQLSimpleTypes.varcharType(255));
                 // ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) sales_region).setCharOctetLength(30);
 
                 // Create region table using RolapMappingFactory
-                Table region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+                Table region = RelationalFactory.eINSTANCE.createTable();
                 region.setName("region");
                 region.getFeature().add(region_id);
                 region.getFeature().add(sales_region);
@@ -3400,14 +3405,14 @@ class SchemaTest {
                 // Set table references for columns
                 // Create JOIN join1: store -> region using RolapMappingFactory
                 TableSource storeTableQuery = SourceFactory.eINSTANCE.createTableSource();
-                storeTableQuery.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) CatalogSupplier.TABLE_STORE);
+                storeTableQuery.setTable(CatalogSupplier.TABLE_STORE);
 
                 JoinedQueryElement join1Left = SourceFactory.eINSTANCE.createJoinedQueryElement();
-                join1Left.setKey((Column) CatalogSupplier.COLUMN_REGION_ID_STORE);
+                join1Left.setKey(CatalogSupplier.COLUMN_REGION_ID_STORE);
                 join1Left.setSource(storeTableQuery);
 
                 TableSource regionTableQuery1 = SourceFactory.eINSTANCE.createTableSource();
-                regionTableQuery1.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+                regionTableQuery1.setTable(region);
 
                 JoinedQueryElement join1Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 join1Right.setKey(region_id);
@@ -3444,14 +3449,14 @@ class SchemaTest {
 
                 // Create JOIN join2: customer -> region using RolapMappingFactory
                 TableSource customerTableQuery = SourceFactory.eINSTANCE.createTableSource();
-                customerTableQuery.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) CatalogSupplier.TABLE_CUSTOMER);
+                customerTableQuery.setTable(CatalogSupplier.TABLE_CUSTOMER);
 
                 JoinedQueryElement join2Left = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 join2Left.setKey(CatalogSupplier.COLUMN_CUSTOMER_REGION_ID_CUSTOMER);
                 join2Left.setSource(customerTableQuery);
 
                 TableSource regionTableQuery2 = SourceFactory.eINSTANCE.createTableSource();
-                regionTableQuery2.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+                regionTableQuery2.setTable(region);
 
                 JoinedQueryElement join2Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
                 join2Right.setKey(region_id);
@@ -3513,13 +3518,13 @@ class SchemaTest {
                 d2.setDimension(customerDimension);
 
                 // Create measures using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+                SumMeasure unitSalesMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitSalesMeasure.setName("Unit Sales");
                 unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
                 unitSalesMeasure.setFormatString("Standard");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeSalesMeasure =
+                SumMeasure storeSalesMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 storeSalesMeasure.setName("Store Sales");
                 storeSalesMeasure.setColumn(CatalogSupplier.COLUMN_STORE_SALES_SALESFACT);
@@ -3531,12 +3536,12 @@ class SchemaTest {
                 measureGroup.getMeasures().add(storeSalesMeasure);
 
                 // Create aggregation exclude using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude =
+                AggregationExclude aggExclude =
                     AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude.setPattern("agg_lc_06_sales_fact_1997");
 
                 // Create cube using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
+                PhysicalCube cube =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 cube.setName("AliasedDimensionsTesting");
 
@@ -3737,17 +3742,17 @@ class SchemaTest {
             this.catalog = (CatalogImpl) copier.get(catalog);
 
             // Create physical columns for region table using RolapMappingFactory
-            Column region_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column region_id = RelationalFactory.eINSTANCE.createColumn();
             region_id.setName("region_id");
             region_id.setType(SQLSimpleTypes.Sql99.integerType());
 
-            Column sales_region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column sales_region = RelationalFactory.eINSTANCE.createColumn();
             sales_region.setName("sales_region");
             sales_region.setType(SQLSimpleTypes.varcharType(255));
             // ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) sales_region).setCharOctetLength(30);
 
             // Create region table using RolapMappingFactory
-            Table region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            Table region = RelationalFactory.eINSTANCE.createTable();
             region.setName("region");
             region.getFeature().add(region_id);
             region.getFeature().add(sales_region);
@@ -3762,7 +3767,7 @@ class SchemaTest {
             join1Left.setSource(storeTableQuery);
 
             TableSource regionTableQuery1 = SourceFactory.eINSTANCE.createTableSource();
-            regionTableQuery1.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+            regionTableQuery1.setTable(region);
             // No alias for join1
 
             JoinedQueryElement join1Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
@@ -3807,7 +3812,7 @@ class SchemaTest {
             join2Left.setSource(customerTableQuery);
 
             TableSource regionTableQuery2 = SourceFactory.eINSTANCE.createTableSource();
-            regionTableQuery2.setTable((org.eclipse.daanse.cwm.model.cwm.resource.relational.Table) region);
+            regionTableQuery2.setTable(region);
             regionTableQuery2.setAlias("customer_region");  // Important: alias for customer hierarchy
 
             JoinedQueryElement join2Right = SourceFactory.eINSTANCE.createJoinedQueryElement();
@@ -3873,13 +3878,13 @@ class SchemaTest {
             d2.setDimension(customerDimension);
 
             // Create measures using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+            SumMeasure unitSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             unitSalesMeasure.setName("Unit Sales");
             unitSalesMeasure.setColumn((Column) copier.get(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT));
             unitSalesMeasure.setFormatString("Standard");
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeSalesMeasure =
+            SumMeasure storeSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             storeSalesMeasure.setName("Store Sales");
             storeSalesMeasure.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_SALES_SALESFACT));
@@ -3891,12 +3896,12 @@ class SchemaTest {
             measureGroup.getMeasures().add(storeSalesMeasure);
 
             // Create aggregation exclude using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude =
+            AggregationExclude aggExclude =
                 AggregationFactory.eINSTANCE.createAggregationExclude();
             aggExclude.setPattern("agg_lc_06_sales_fact_1997");
 
             // Create cube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
+            PhysicalCube cube =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("AliasedDimensionsTesting");
 
@@ -4094,14 +4099,14 @@ class SchemaTest {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog);
             this.catalog = (CatalogImpl) copier.get(catalog);
             // Create physical table and columns for region
-            Table regionTable = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            Table regionTable = RelationalFactory.eINSTANCE.createTable();
             regionTable.setName("region");
 
-            Column region_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column region_id = RelationalFactory.eINSTANCE.createColumn();
             region_id.setName("region_id");
             region_id.setType(SQLSimpleTypes.Sql99.integerType());
 
-            Column sales_region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column sales_region = RelationalFactory.eINSTANCE.createColumn();
             sales_region.setName("sales_region");
             sales_region.setType(SQLSimpleTypes.varcharType(255));
             // sales_region.setCharOctetLength(30);
@@ -4238,12 +4243,12 @@ class SchemaTest {
             d2.setDimension(customerDimension);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Unit Sales");
             measure1.setColumn((Column) copier.get(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT));
             measure1.setFormatString("Standard");
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Store Sales");
             measure2.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_SALES_SALESFACT));
             measure2.setFormatString("#,###.00");
@@ -4253,7 +4258,7 @@ class SchemaTest {
             measureGroup.getMeasures().add(measure2);
 
             // Create aggregation exclude
-            org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude = AggregationFactory.eINSTANCE.createAggregationExclude();
+            AggregationExclude aggExclude = AggregationFactory.eINSTANCE.createAggregationExclude();
             aggExclude.setPattern("agg_lc_06_sales_fact_1997");
 
             // Create table query for cube
@@ -4262,7 +4267,7 @@ class SchemaTest {
             cubeTableQuery.getAggregationExcludes().add(aggExclude);
 
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("AliasedDimensionsTesting");
             cube.setSource(cubeTableQuery);
             cube.getDimensionConnectors().add(d1);
@@ -4427,22 +4432,22 @@ class SchemaTest {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog);
             this.catalog = (CatalogImpl) copier.get(catalog);
             // Create physical table and columns for region (not used in this test)
-            Table regionTable = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            Table regionTable = RelationalFactory.eINSTANCE.createTable();
             regionTable.setName("region");
 
-            Column region_id = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column region_id = RelationalFactory.eINSTANCE.createColumn();
             region_id.setName("region_id");
             region_id.setType(SQLSimpleTypes.Sql99.integerType());
 
-            Column sales_region = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column sales_region = RelationalFactory.eINSTANCE.createColumn();
             sales_region.setName("sales_region");
             sales_region.setType(SQLSimpleTypes.varcharType(255));
             // sales_region.setCharOctetLength(30);
 
-            if (region_id instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Column pc1) {
+            if (region_id instanceof Column pc1) {
                 regionTable.getFeature().add(pc1);
             }
-            if (sales_region instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Column pc2) {
+            if (sales_region instanceof Column pc2) {
                 regionTable.getFeature().add(pc2);
             }
 
@@ -4516,15 +4521,15 @@ class SchemaTest {
             d2.setDimension(storeBDimension);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Store Invoice");
             measure1.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_INVOICE_INVENTORY_FACT));
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Supply Time");
             measure2.setColumn((Column) copier.get(CatalogSupplier.COLUMN_SUPPLY_TIME_INVENTORY_FACT));
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure3 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure3 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure3.setName("Warehouse Cost");
             measure3.setColumn((Column) copier.get(CatalogSupplier.COLUMN_WAREHOUSE_COST_INVENTORY_FACT));
 
@@ -4538,7 +4543,7 @@ class SchemaTest {
             cubeTableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_INVENTORY_FACT));
 
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("AliasedDimensionsTesting");
             cube.setDefaultMeasure(measure2);
             cube.setSource(cubeTableQuery);
@@ -4755,15 +4760,15 @@ class SchemaTest {
             d2.setDimension(storeBDimension);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Store Invoice");
             measure1.setColumn(CatalogSupplier.COLUMN_STORE_INVOICE_INVENTORY_FACT);
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Supply Time");
             measure2.setColumn(CatalogSupplier.COLUMN_SUPPLY_TIME_INVENTORY_FACT);
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure3 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure3 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure3.setName("Warehouse Cost");
             measure3.setColumn(CatalogSupplier.COLUMN_WAREHOUSE_COST_INVENTORY_FACT);
 
@@ -4776,7 +4781,7 @@ class SchemaTest {
             TableSource cubeTableQuery = SourceFactory.eINSTANCE.createTableSource();
             cubeTableQuery.setTable(CatalogSupplier.TABLE_INVENTORY_FACT);
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("AliasedDimensionsTesting");
             cube.setDefaultMeasure(measure2);
             cube.setSource(cubeTableQuery);
@@ -4900,12 +4905,12 @@ class SchemaTest {
             d3.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Unit Sales");
             measure1.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             measure1.setFormatString("Standard");
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Store Cost");
             measure2.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
             measure2.setFormatString("#,###.00");
@@ -4915,10 +4920,10 @@ class SchemaTest {
             measureGroup.getMeasures().add(measure2);
 
             // Create aggregation excludes
-            org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude1 = AggregationFactory.eINSTANCE.createAggregationExclude();
+            AggregationExclude aggExclude1 = AggregationFactory.eINSTANCE.createAggregationExclude();
             aggExclude1.setName("agg_c_10_sales_fact_1997");
 
-            org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude2 = AggregationFactory.eINSTANCE.createAggregationExclude();
+            AggregationExclude aggExclude2 = AggregationFactory.eINSTANCE.createAggregationExclude();
             aggExclude2.setName("agg_g_ms_pcat_sales_fact_1997");
 
             // Create table query for cube
@@ -4928,7 +4933,7 @@ class SchemaTest {
             cubeTableQuery.getAggregationExcludes().add(aggExclude2);
 
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("Sales Two Dimensions");
             cube.setSource(cubeTableQuery);
             cube.getDimensionConnectors().add(d1);
@@ -5065,12 +5070,12 @@ class SchemaTest {
             d3.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Unit Sales");
             measure1.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             measure1.setFormatString("Standard");
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Store Cost");
             measure2.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
             measure2.setFormatString("#,###.00");
@@ -5080,10 +5085,10 @@ class SchemaTest {
             measureGroup.getMeasures().add(measure2);
 
             // Create aggregation excludes
-            org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude1 = AggregationFactory.eINSTANCE.createAggregationExclude();
+            AggregationExclude aggExclude1 = AggregationFactory.eINSTANCE.createAggregationExclude();
             aggExclude1.setName("agg_c_10_sales_fact_1997");
 
-            org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude2 = AggregationFactory.eINSTANCE.createAggregationExclude();
+            AggregationExclude aggExclude2 = AggregationFactory.eINSTANCE.createAggregationExclude();
             aggExclude2.setName("agg_g_ms_pcat_sales_fact_1997");
 
             // Create table query for cube
@@ -5093,7 +5098,7 @@ class SchemaTest {
             cubeTableQuery.getAggregationExcludes().add(aggExclude2);
 
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("Sales Two Dimensions");
             cube.setSource(cubeTableQuery);
             cube.getDimensionConnectors().add(d1);
@@ -5215,12 +5220,12 @@ class SchemaTest {
             d2.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Unit Sales");
             measure1.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             measure1.setFormatString("Standard");
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Store Cost");
             measure2.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
             measure2.setFormatString("#,###.00");
@@ -5233,7 +5238,7 @@ class SchemaTest {
             TableSource cubeTableQuery = SourceFactory.eINSTANCE.createTableSource();
             cubeTableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("Sales Create Dimension");
             cube.setSource(cubeTableQuery);
             cube.getDimensionConnectors().add(d1);
@@ -5356,11 +5361,11 @@ class SchemaTest {
             d1.setForeignKey(CatalogSupplier.COLUMN_STATE_PROVINCE_CUSTOMER);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Cars");
             measure1.setColumn(CatalogSupplier.COLUMN_NUM_CARS_OWNED_CUSTOMER);
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Children");
             measure2.setColumn(CatalogSupplier.COLUMN_TOTAL_CHILDREN_CUSTOMER);
 
@@ -5372,7 +5377,7 @@ class SchemaTest {
             TableSource cubeTableQuery = SourceFactory.eINSTANCE.createTableSource();
             cubeTableQuery.setTable(CatalogSupplier.TABLE_CUSTOMER);
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("Customer Usage Level");
             cube.setSource(cubeTableQuery);
             cube.getDimensionConnectors().add(d1);
@@ -5536,12 +5541,12 @@ class SchemaTest {
             d2.setDimension(store2Dimension);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Unit Sales");
             measure1.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             measure1.setFormatString("Standard");
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Store Cost");
             measure2.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
             measure2.setFormatString("#,###.00");
@@ -5554,7 +5559,7 @@ class SchemaTest {
             TableSource cubeTableQuery = SourceFactory.eINSTANCE.createTableSource();
             cubeTableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("Sales Two Sales Dimensions");
             cube.setSource(cubeTableQuery);
             cube.getDimensionConnectors().add(d1);
@@ -5660,12 +5665,12 @@ class SchemaTest {
             d2.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Unit Sales");
             measure1.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             measure1.setFormatString("Standard");
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Store Cost");
             measure2.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
             measure2.setFormatString("#,###.00");
@@ -5678,7 +5683,7 @@ class SchemaTest {
             TableSource cubeTableQuery = SourceFactory.eINSTANCE.createTableSource();
             cubeTableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("Sales Two Dimensions");
             cube.setSource(cubeTableQuery);
             cube.getDimensionConnectors().add(d1);
@@ -5849,31 +5854,31 @@ class SchemaTest {
             d3.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_INVENTORY_FACT);
 
             // Create warehouse_id column for Warehouse dimension
-            Column warehouseIdColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column warehouseIdColumn = RelationalFactory.eINSTANCE.createColumn();
             warehouseIdColumn.setName("warehouse_id");
             warehouseIdColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
             // Create SQL view for Warehouse hierarchy
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource sqlView1 = SourceFactory.eINSTANCE.createSqlSelectSource();
+            SqlSelectSource sqlView1 = SourceFactory.eINSTANCE.createSqlSelectSource();
             sqlView1.setAlias("FACT");
 
-            org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlViewDef1 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
+            DialectSqlView sqlViewDef1 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
             sqlViewDef1.getFeature().add(warehouseIdColumn);
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt1a = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt1a = SourceFactory.eINSTANCE.createSqlStatement();
             stmt1a.setBody("select * from \"inventory_fact_1997\" as \"FOOBAR\"");
             stmt1a.getDialects().add("generic");
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt1b = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt1b = SourceFactory.eINSTANCE.createSqlStatement();
             stmt1b.setBody("select * from \"inventory_fact_1997\" as \"FOOBAR\"");
             stmt1b.getDialects().add("oracle");
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt1c = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt1c = SourceFactory.eINSTANCE.createSqlStatement();
             stmt1c.setBody("select * from `inventory_fact_1997` as `FOOBAR`");
             stmt1c.getDialects().add("mysql");
                 stmt1c.getDialects().add("mariadb");
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt1d = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt1d = SourceFactory.eINSTANCE.createSqlStatement();
             stmt1d.setBody("select * from `inventory_fact_1997` as `FOOBAR`");
             stmt1d.getDialects().add("infobright");
 
@@ -5889,7 +5894,7 @@ class SchemaTest {
             warehouseLevel.setName("Warehouse ID");
             warehouseLevel.setColumn(warehouseIdColumn);
             warehouseLevel.setUniqueMembers(true);
-            warehouseLevel.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+            warehouseLevel.setColumnType(ColumnInternalDataType.NUMERIC);
 
             ExplicitHierarchy warehouseHierarchy = HierarchyFactory.eINSTANCE.createExplicitHierarchy();
             warehouseHierarchy.setSource(sqlView1);
@@ -5904,40 +5909,40 @@ class SchemaTest {
             d4.setDimension(warehouseDimension);
 
             // Create columns for measures
-            Column warehouseCostColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column warehouseCostColumn = RelationalFactory.eINSTANCE.createColumn();
             warehouseCostColumn.setName("warehouse_cost");
             warehouseCostColumn.setType(SQLSimpleTypes.decimalType(18, 4));
             // warehouseCostColumn.setColumnSize(10);
             // warehouseCostColumn.setDecimalDigits(4);
 
-            Column warehouseSalesColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column warehouseSalesColumn = RelationalFactory.eINSTANCE.createColumn();
             warehouseSalesColumn.setName("warehouse_sales");
             warehouseSalesColumn.setType(SQLSimpleTypes.decimalType(18, 4));
             // warehouseSalesColumn.setColumnSize(10);
             // warehouseSalesColumn.setDecimalDigits(4);
 
             // Create SQL view for cube fact table
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource cubeView = SourceFactory.eINSTANCE.createSqlSelectSource();
+            SqlSelectSource cubeView = SourceFactory.eINSTANCE.createSqlSelectSource();
             cubeView.setAlias("FACT");
 
-            org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlViewDef2 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
+            DialectSqlView sqlViewDef2 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
             sqlViewDef2.getFeature().add(warehouseCostColumn);
             sqlViewDef2.getFeature().add(warehouseSalesColumn);
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt2a = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt2a = SourceFactory.eINSTANCE.createSqlStatement();
             stmt2a.setBody("select * from \"inventory_fact_1997\" as \"FOOBAR\"");
             stmt2a.getDialects().add("generic");
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt2b = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt2b = SourceFactory.eINSTANCE.createSqlStatement();
             stmt2b.setBody("select * from \"inventory_fact_1997\" as \"FOOBAR\"");
             stmt2b.getDialects().add("oracle");
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt2c = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt2c = SourceFactory.eINSTANCE.createSqlStatement();
             stmt2c.setBody("select * from `inventory_fact_1997` as `FOOBAR`");
             stmt2c.getDialects().add("mysql");
                 stmt2c.getDialects().add("mariadb");
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt2d = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt2d = SourceFactory.eINSTANCE.createSqlStatement();
             stmt2d.setBody("select * from `inventory_fact_1997` as `FOOBAR`");
             stmt2d.getDialects().add("infobright");
 
@@ -5949,11 +5954,11 @@ class SchemaTest {
             cubeView.setSql(sqlViewDef2);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Warehouse Cost");
             measure1.setColumn(warehouseCostColumn);
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Warehouse Sales");
             measure2.setColumn(warehouseSalesColumn);
 
@@ -5962,7 +5967,7 @@ class SchemaTest {
             measureGroup.getMeasures().add(measure2);
 
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("Warehouse (based on view)");
             cube.setSource(cubeView);
             cube.getDimensionConnectors().add(d1);
@@ -6213,10 +6218,10 @@ class SchemaTest {
             d4.setDimension(warehouseDimension);
 
             // Create SQL view for cube fact table
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource view = SourceFactory.eINSTANCE.createSqlSelectSource();
+            SqlSelectSource view = SourceFactory.eINSTANCE.createSqlSelectSource();
             view.setAlias("FACT");
 
-            org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlViewDef = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
+            DialectSqlView sqlViewDef = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
             sqlViewDef.getFeature().add(vColTimeId);
             sqlViewDef.getFeature().add(vColProductId);
             sqlViewDef.getFeature().add(vColStoreId);
@@ -6224,12 +6229,12 @@ class SchemaTest {
             sqlViewDef.getFeature().add(vColWarehouseSales);
             sqlViewDef.getFeature().add(vColWarehouseId);
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt1 = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt1 = SourceFactory.eINSTANCE.createSqlStatement();
             stmt1.setBody("select * from \"inventory_fact_1997\" as \"FOOBAR\"");
             stmt1.getDialects().add("generic");
             stmt1.getDialects().add("oracle");
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt2 = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt2 = SourceFactory.eINSTANCE.createSqlStatement();
             stmt2.setBody("select * from `inventory_fact_1997` as `FOOBAR`");
             stmt2.getDialects().add("mysql");
                 stmt2.getDialects().add("mariadb");
@@ -6241,11 +6246,11 @@ class SchemaTest {
             view.setSql(sqlViewDef);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Warehouse Cost");
             measure1.setColumn(vColWarehouseCost);
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Warehouse Sales");
             measure2.setColumn(vColWarehouseSales);
 
@@ -6254,7 +6259,7 @@ class SchemaTest {
             measureGroup.getMeasures().add(measure2);
 
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("Warehouse (based on view)");
             cube.setSource(view);
             cube.getDimensionConnectors().add(d1);
@@ -6384,16 +6389,16 @@ class SchemaTest {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog);
             this.catalog = (CatalogImpl) copier.get(catalog);
             // Create columns for the view
-            Column storeTypeColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column storeTypeColumn = RelationalFactory.eINSTANCE.createColumn();
             storeTypeColumn.setName("store_type");
             storeTypeColumn.setType(SQLSimpleTypes.varcharType(255));
             // storeTypeColumn.setColumnSize(30);
 
-            Column storeSqftColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column storeSqftColumn = RelationalFactory.eINSTANCE.createColumn();
             storeSqftColumn.setName("store_sqft");
             storeSqftColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-            Column grocerySqftColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column grocerySqftColumn = RelationalFactory.eINSTANCE.createColumn();
             grocerySqftColumn.setName("grocery_sqft");
             grocerySqftColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
@@ -6416,20 +6421,20 @@ class SchemaTest {
             d1.setDimension(storeTypeDimension);
 
             // Create SQL view for cube fact table
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource view = SourceFactory.eINSTANCE.createSqlSelectSource();
+            SqlSelectSource view = SourceFactory.eINSTANCE.createSqlSelectSource();
             view.setAlias("FACT");
 
-            org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlViewDef = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
+            DialectSqlView sqlViewDef = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
             sqlViewDef.getFeature().add(storeTypeColumn);
             sqlViewDef.getFeature().add(storeSqftColumn);
             sqlViewDef.getFeature().add(grocerySqftColumn);
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt1 = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt1 = SourceFactory.eINSTANCE.createSqlStatement();
             stmt1.setBody("select * from \"store\" as \"FOOBAR\"");
             stmt1.getDialects().add("generic");
             stmt1.getDialects().add("oracle");
 
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement stmt2 = SourceFactory.eINSTANCE.createSqlStatement();
+            SqlStatement stmt2 = SourceFactory.eINSTANCE.createSqlStatement();
             stmt2.setBody("select * from `store` as `FOOBAR`");
             stmt2.getDialects().add("mysql");
                 stmt2.getDialects().add("mariadb");
@@ -6441,12 +6446,12 @@ class SchemaTest {
             view.setSql(sqlViewDef);
 
             // Create measures
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure1.setName("Store Sqft");
             measure1.setColumn(storeSqftColumn);
             measure1.setFormatString("#,###");
 
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+            SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
             measure2.setName("Grocery Sqft");
             measure2.setColumn(grocerySqftColumn);
             measure2.setFormatString("#,###");
@@ -6456,7 +6461,7 @@ class SchemaTest {
             measureGroup.getMeasures().add(measure2);
 
             // Create cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
+            PhysicalCube cube = CubeFactory.eINSTANCE.createPhysicalCube();
             cube.setName("Store2");
             cube.setSource(view);
             cube.getDimensionConnectors().add(d1);
@@ -6566,7 +6571,7 @@ class SchemaTest {
             Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName())).findAny();
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                PhysicalCube cube = (PhysicalCube) oCube.get();
                 // Create Customer Count2 measure with distinct count
                 CountMeasure customerCount2 = MeasureFactory.eINSTANCE.createCountMeasure();
                 customerCount2.setName("Customer Count2");
@@ -6810,49 +6815,49 @@ class SchemaTest {
             private org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog;
             public TestUnknownUsagesModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog) {
                 // Create aggregation excludes
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude1 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude1 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude1.setName("agg_c_14_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude2 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude2 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude2.setName("agg_l_05_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude3 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude3 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude3.setName("agg_g_ms_pcat_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude4 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude4 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude4.setName("agg_ll_01_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude5 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude5 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude5.setName("agg_c_special_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude6 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude6 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude6.setName("agg_l_03_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude7 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude7 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude7.setName("agg_l_04_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude8 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude8 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude8.setName("agg_pl_01_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude9 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude9 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude9.setName("agg_lc_06_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude10 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude10 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude10.setName("agg_lc_100_sales_fact_1997");
 
                 // Create aggregation table agg_c_10_sales_fact_1997
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationColumnName factCount = AggregationFactory.eINSTANCE.createAggregationColumnName();
+                AggregationColumnName factCount = AggregationFactory.eINSTANCE.createAggregationColumnName();
                 factCount.setColumn(CatalogSupplier.COLUMN_FACT_COUNT_AGG_C_10_SALES_FACT_1997);
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure aggMeasure1 = AggregationFactory.eINSTANCE.createAggregationMeasure();
+                AggregationMeasure aggMeasure1 = AggregationFactory.eINSTANCE.createAggregationMeasure();
                 aggMeasure1.setName("[Measures].[Store Cost]");
                 aggMeasure1.setColumn(CatalogSupplier.COLUMN_STORE_COST_AGG_C_10_SALES_FACT_1997);
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure aggMeasure2 = AggregationFactory.eINSTANCE.createAggregationMeasure();
+                AggregationMeasure aggMeasure2 = AggregationFactory.eINSTANCE.createAggregationMeasure();
                 aggMeasure2.setName("[Measures].[Store Sales]");
                 aggMeasure2.setColumn(CatalogSupplier.COLUMN_STORE_SALES_AGG_C_10_SALES_FACT_1997);
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable aggTable = AggregationFactory.eINSTANCE.createExplicitAggregationTable();
+                ExplicitAggregationTable aggTable = AggregationFactory.eINSTANCE.createExplicitAggregationTable();
                 aggTable.setTable(CatalogSupplier.TABLE_AGG_C_10_SALES_FACT_1997);
                 aggTable.setAggregationFactCount(factCount);
                 aggTable.getAggregationMeasures().add(aggMeasure1);
@@ -6877,7 +6882,7 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l11 = LevelFactory.eINSTANCE.createLevel();
                 l11.setName("Year");
                 l11.setColumn(CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY);
-                l11.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                l11.setColumnType(ColumnInternalDataType.NUMERIC);
                 l11.setUniqueMembers(true);
                 l11.setType(LevelDefinition.TIME_YEARS);
 
@@ -6891,7 +6896,7 @@ class SchemaTest {
                 l13.setName("Month");
                 l13.setColumn(CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY);
                 l13.setUniqueMembers(false);
-                l13.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                l13.setColumnType(ColumnInternalDataType.NUMERIC);
                 l13.setType(LevelDefinition.TIME_MONTHS);
 
                 // Create Time hierarchy
@@ -6906,7 +6911,7 @@ class SchemaTest {
                 h11.getLevels().add(l13);
 
                 // Create Time dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension timeDimension = DimensionFactory.eINSTANCE.createTimeDimension();
+                TimeDimension timeDimension = DimensionFactory.eINSTANCE.createTimeDimension();
                 timeDimension.setName("Time");
                 timeDimension.getHierarchies().add(h11);
 
@@ -6923,7 +6928,7 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l22 = LevelFactory.eINSTANCE.createLevel();
                 l22.setName("month");
                 l22.setColumn(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
-                l22.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                l22.setColumnType(ColumnInternalDataType.NUMERIC);
 
                 ExplicitHierarchy h21 = HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 h21.setHasAll(true);
@@ -6940,12 +6945,12 @@ class SchemaTest {
                 d2.setDimension(timeDegenerateDimension);
 
                 // Create measures
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+                SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
                 measure1.setName("Store Cost");
                 measure1.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
                 measure1.setFormatString("#,###.00");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+                SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
                 measure2.setName("Store Sales");
                 measure2.setColumn(CatalogSupplier.COLUMN_STORE_SALES_SALESFACT);
                 measure2.setFormatString("#,###.00");
@@ -6955,7 +6960,7 @@ class SchemaTest {
                 measureGroup.getMeasures().add(measure2);
 
                 // Create cube
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c = CubeFactory.eINSTANCE.createPhysicalCube();
+                PhysicalCube c = CubeFactory.eINSTANCE.createPhysicalCube();
                 c.setName("Sales Degen");
                 c.setSource(t);
                 c.getDimensionConnectors().add(d1);
@@ -7239,54 +7244,54 @@ class SchemaTest {
             private org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog;
             public TestUnknownUsages1ModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog) {
                 // Create aggregation excludes
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude1 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude1 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude1.setName("agg_c_14_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude2 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude2 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude2.setName("agg_l_05_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude3 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude3 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude3.setName("agg_g_ms_pcat_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude4 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude4 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude4.setName("agg_ll_01_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude5 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude5 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude5.setName("agg_c_special_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude6 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude6 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude6.setName("agg_l_04_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude7 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude7 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude7.setName("agg_pl_01_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude8 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude8 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude8.setName("agg_c_10_sales_fact_1997");
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude9 = AggregationFactory.eINSTANCE.createAggregationExclude();
+                AggregationExclude aggExclude9 = AggregationFactory.eINSTANCE.createAggregationExclude();
                 aggExclude9.setName("agg_lc_06_sales_fact_1997");
 
                 // Create aggregation table agg_l_03_sales_fact_1997
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationColumnName factCount = AggregationFactory.eINSTANCE.createAggregationColumnName();
+                AggregationColumnName factCount = AggregationFactory.eINSTANCE.createAggregationColumnName();
                 factCount.setColumn(CatalogSupplier.COLUMN_FACT_COUNT_AGG_L_03_SALES_FACT_1997);
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure aggMeasure1 = AggregationFactory.eINSTANCE.createAggregationMeasure();
+                AggregationMeasure aggMeasure1 = AggregationFactory.eINSTANCE.createAggregationMeasure();
                 aggMeasure1.setName("[Measures].[Store Cost]");
                 aggMeasure1.setColumn(CatalogSupplier.COLUMN_STORE_COST_AGG_L_03_SALES_FACT_1997);
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasure aggMeasure2 = AggregationFactory.eINSTANCE.createAggregationMeasure();
+                AggregationMeasure aggMeasure2 = AggregationFactory.eINSTANCE.createAggregationMeasure();
                 aggMeasure2.setName("[Measures].[Unit Sales]");
                 aggMeasure2.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_AGG_L_03_SALES_FACT_1997);
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationLevel aggLevel = AggregationFactory.eINSTANCE.createAggregationLevel();
+                AggregationLevel aggLevel = AggregationFactory.eINSTANCE.createAggregationLevel();
                 aggLevel.setName("[Customer].[Customer ID]");
                 aggLevel.setColumn(CatalogSupplier.COLUMN_CUSTOMER_ID_AGG_L_03_SALES_FACT_1997);
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationForeignKey aggForeignKey = AggregationFactory.eINSTANCE.createAggregationForeignKey();
+                AggregationForeignKey aggForeignKey = AggregationFactory.eINSTANCE.createAggregationForeignKey();
                 aggForeignKey.setFactColumn(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
                 aggForeignKey.setAggregationColumn(CatalogSupplier.COLUMN_TIME_ID_AGG_L_03_SALES_FACT_1997);
 
-                org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable aggTable = AggregationFactory.eINSTANCE.createExplicitAggregationTable();
+                ExplicitAggregationTable aggTable = AggregationFactory.eINSTANCE.createExplicitAggregationTable();
                 aggTable.setTable(CatalogSupplier.TABLE_AGG_L_03_SALES_FACT);
                 aggTable.setAggregationFactCount(factCount);
                 aggTable.getAggregationMeasures().add(aggMeasure1);
@@ -7312,7 +7317,7 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l11 = LevelFactory.eINSTANCE.createLevel();
                 l11.setName("Year");
                 l11.setColumn(CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY);
-                l11.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                l11.setColumnType(ColumnInternalDataType.NUMERIC);
                 l11.setUniqueMembers(true);
                 l11.setType(LevelDefinition.TIME_YEARS);
 
@@ -7326,7 +7331,7 @@ class SchemaTest {
                 l13.setName("Month");
                 l13.setColumn(CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY);
                 l13.setUniqueMembers(false);
-                l13.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                l13.setColumnType(ColumnInternalDataType.NUMERIC);
                 l13.setType(LevelDefinition.TIME_MONTHS);
 
                 // Create Time hierarchy
@@ -7341,7 +7346,7 @@ class SchemaTest {
                 h11.getLevels().add(l13);
 
                 // Create Time dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension timeDimension = DimensionFactory.eINSTANCE.createTimeDimension();
+                TimeDimension timeDimension = DimensionFactory.eINSTANCE.createTimeDimension();
                 timeDimension.setName("Time");
                 timeDimension.getHierarchies().add(h11);
 
@@ -7387,17 +7392,17 @@ class SchemaTest {
                 d3.setDimension(productDimension);
 
                 // Create measures
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
+                SumMeasure measure1 = MeasureFactory.eINSTANCE.createSumMeasure();
                 measure1.setName("Store Cost");
                 measure1.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
                 measure1.setFormatString("#,###.00");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
+                SumMeasure measure2 = MeasureFactory.eINSTANCE.createSumMeasure();
                 measure2.setName("Store Sales");
                 measure2.setColumn(CatalogSupplier.COLUMN_STORE_SALES_SALESFACT);
                 measure2.setFormatString("#,###.00");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure measure3 = MeasureFactory.eINSTANCE.createSumMeasure();
+                SumMeasure measure3 = MeasureFactory.eINSTANCE.createSumMeasure();
                 measure3.setName("Unit Sales");
                 measure3.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
                 measure3.setFormatString("#,###");
@@ -7408,7 +7413,7 @@ class SchemaTest {
                 measureGroup.getMeasures().add(measure3);
 
                 // Create cube
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c = CubeFactory.eINSTANCE.createPhysicalCube();
+                PhysicalCube c = CubeFactory.eINSTANCE.createPhysicalCube();
                 c.setName("Denormalized Sales");
                 c.setSource(t);
                 c.getDimensionConnectors().add(d1);
@@ -7514,59 +7519,59 @@ class SchemaTest {
                 Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(this.catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName())).findAny();
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     // Create MemberProperty objects using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.format.MemberPropertyFormatter formatter =
                         FormatFactory.eINSTANCE.createMemberPropertyFormatter();
                     formatter.setRef(DummyPropertyFormatter.class.getName());
 
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty storeTypeProperty =
+                    MemberProperty storeTypeProperty =
                         LevelFactory.eINSTANCE.createMemberProperty();
                     storeTypeProperty.setName("Store Type");
-                    storeTypeProperty.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_TYPE_STORE_RAGGED));
+                    storeTypeProperty.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_TYPE_STORE_RAGGED));
                     storeTypeProperty.setFormatter(formatter);
 
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty storeManagerProperty =
+                    MemberProperty storeManagerProperty =
                         LevelFactory.eINSTANCE.createMemberProperty();
                     storeManagerProperty.setName("Store Manager");
-                    storeManagerProperty.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_MANAGER_STORE_RAGGED));
+                    storeManagerProperty.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_MANAGER_STORE_RAGGED));
 
                     // Create Level using RolapMappingFactory
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level =
                         LevelFactory.eINSTANCE.createLevel();
                     level.setName("Store2");
-                    level.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE_RAGGED));
-                    level.setCaptionColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_NAME_STORE_RAGGED));
+                    level.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_ID_STORE_RAGGED));
+                    level.setCaptionColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_NAME_STORE_RAGGED));
                     level.setUniqueMembers(true);
                     level.getMemberProperties().add(storeTypeProperty);
                     level.getMemberProperties().add(storeManagerProperty);
 
                     // Create TableSource using RolapMappingFactory
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+                    TableSource tableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    tableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE_RAGGED));
+                    tableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_STORE_RAGGED));
 
                     // Create ExplicitHierarchy using RolapMappingFactory
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy hierarchy =
+                    ExplicitHierarchy hierarchy =
                         HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                     hierarchy.setName("Store2");
                     hierarchy.setHasAll(true);
                     hierarchy.setAllMemberName("All Stores");
-                    hierarchy.setPrimaryKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE_RAGGED));
+                    hierarchy.setPrimaryKey((Column) copier.get(CatalogSupplier.COLUMN_STORE_ID_STORE_RAGGED));
                     hierarchy.setSource(tableQuery);
                     hierarchy.getLevels().add(level);
 
                     // Create StandardDimension using RolapMappingFactory
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+                    StandardDimension dimension =
                         DimensionFactory.eINSTANCE.createStandardDimension();
                     dimension.setName("Store2");
                     dimension.getHierarchies().add(hierarchy);
 
                     // Create DimensionConnector using RolapMappingFactory
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                    DimensionConnector dimensionConnector =
                         DimensionFactory.eINSTANCE.createDimensionConnector();
                     dimensionConnector.setOverrideDimensionName("Store2");
-                    dimensionConnector.setForeignKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_SALESFACT));
+                    dimensionConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_STORE_ID_SALESFACT));
                     dimensionConnector.setDimension(dimension);
 
                     List connectors = cube.getDimensionConnectors();
@@ -7676,47 +7681,47 @@ class SchemaTest {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) catalog);
             this.catalog = (CatalogImpl) copier.get(catalog);
             // Create DimensionConnector for Time using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d1 =
+            DimensionConnector d1 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d1.setOverrideDimensionName("Time");
             d1.setDimension((org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension)
-                    copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.DIMENSION_TIME));
-            d1.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
+                    copier.get(CatalogSupplier.DIMENSION_TIME));
+            d1.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
 
             // Create DimensionConnector for Product using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d2 =
+            DimensionConnector d2 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d2.setOverrideDimensionName("Product");
             d2.setDimension((org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension)
-                    copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.DIMENSION_PRODUCT));
-            d2.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
+                    copier.get(CatalogSupplier.DIMENSION_PRODUCT));
+            d2.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
 
             // Create Unit Sales measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+            SumMeasure unitSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             unitSalesMeasure.setName("Unit Sales");
-            unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+            unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             unitSalesMeasure.setFormatString("Standard");
 
             // Create Store Cost measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeCostMeasure =
+            SumMeasure storeCostMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             storeCostMeasure.setName("Store Cost");
-            storeCostMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
+            storeCostMeasure.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
             storeCostMeasure.setFormatString("#,###.00");
 
             // Create MeasureGroup using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+            MeasureGroup measureGroup =
                 CubeFactory.eINSTANCE.createMeasureGroup();
             measureGroup.getMeasures().add(unitSalesMeasure);
             measureGroup.getMeasures().add(storeCostMeasure);
 
             // Create TableSource using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+            TableSource tableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            tableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+            tableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("Sales2");
             c.setDefaultMeasure(unitSalesMeasure);
@@ -7879,56 +7884,56 @@ class SchemaTest {
             Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube = Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream().filter(c -> "Sales".equals(c.getName())).findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                PhysicalCube cube = (PhysicalCube) oCube.get();
             // Create MemberProperty objects using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty storeTypeProperty =
+            MemberProperty storeTypeProperty =
                 LevelFactory.eINSTANCE.createMemberProperty();
             storeTypeProperty.setName("Store Type");
-            storeTypeProperty.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_TYPE_STORE_RAGGED);
+            storeTypeProperty.setColumn(CatalogSupplier.COLUMN_STORE_TYPE_STORE_RAGGED);
 
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty storeManagerProperty =
+            MemberProperty storeManagerProperty =
                 LevelFactory.eINSTANCE.createMemberProperty();
             storeManagerProperty.setName("Store Manager");
-            storeManagerProperty.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_MANAGER_STORE_RAGGED);
+            storeManagerProperty.setColumn(CatalogSupplier.COLUMN_STORE_MANAGER_STORE_RAGGED);
 
             // Create Level using RolapMappingFactory
             org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level =
                 LevelFactory.eINSTANCE.createLevel();
             level.setName("Store2");
-            level.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE_RAGGED);
-            level.setCaptionColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_NAME_STORE_RAGGED);
+            level.setColumn(CatalogSupplier.COLUMN_STORE_ID_STORE_RAGGED);
+            level.setCaptionColumn(CatalogSupplier.COLUMN_STORE_NAME_STORE_RAGGED);
             level.setUniqueMembers(true);
             level.getMemberProperties().add(storeTypeProperty);
             level.getMemberProperties().add(storeManagerProperty);
 
             // Create TableSource using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+            TableSource tableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            tableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE_RAGGED);
+            tableQuery.setTable(CatalogSupplier.TABLE_STORE_RAGGED);
             // Create ExplicitHierarchy using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy hierarchy =
+            ExplicitHierarchy hierarchy =
                 HierarchyFactory.eINSTANCE.createExplicitHierarchy();
             hierarchy.setName("Store2");
             hierarchy.setHasAll(true);
             hierarchy.setAllMemberName("All Stores");
-            hierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE_RAGGED);
+            hierarchy.setPrimaryKey(CatalogSupplier.COLUMN_STORE_ID_STORE_RAGGED);
             hierarchy.setSource(tableQuery);
             hierarchy.getLevels().add(level);
 
             // Create StandardDimension using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+            StandardDimension dimension =
                 DimensionFactory.eINSTANCE.createStandardDimension();
             dimension.setName("Store2");
             dimension.getHierarchies().add(hierarchy);
 
             // Create DimensionConnector using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+            DimensionConnector dimensionConnector =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             dimensionConnector.setOverrideDimensionName("Store2");
-            dimensionConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
+            dimensionConnector.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
             dimensionConnector.setDimension(dimension);
             DimensionConnectorImpl dimensionConn = (DimensionConnectorImpl) dimensionConnector;
-            List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+            List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
             dimensionConnectors.add(dimensionConn);
             }
         }
@@ -8018,54 +8023,54 @@ class SchemaTest {
             org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level =
                     LevelFactory.eINSTANCE.createLevel();
                 level.setName("Media Type");
-                level.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_MEDIA_TYPE_PROMOTION);
+                level.setColumn(CatalogSupplier.COLUMN_MEDIA_TYPE_PROMOTION);
                 level.setUniqueMembers(true);
 
                 // Create TableSource using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource promotionTableQuery =
+                TableSource promotionTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                promotionTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PROMOTION);
+                promotionTableQuery.setTable(CatalogSupplier.TABLE_PROMOTION);
                 // Create ExplicitHierarchy using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy h1 =
+                ExplicitHierarchy h1 =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 h1.setHasAll(true);
                 h1.setAllMemberName("All Media");
-                h1.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
+                h1.setPrimaryKey(CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
                 h1.setDefaultMember("All Media");
                 h1.setSource(promotionTableQuery);
                 h1.getLevels().add(level);
 
                 // Create StandardDimension using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+                StandardDimension dimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 dimension.setName("Promotion Media");
                 dimension.getHierarchies().add(h1);
 
                 // Create DimensionConnector using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d1 =
+                DimensionConnector d1 =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 d1.setOverrideDimensionName("Promotion Media");
-                d1.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
+                d1.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 d1.setDimension(dimension);
 
                 // Create Unit Sales measure using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+                SumMeasure unitSalesMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitSalesMeasure.setName("Unit Sales");
-                unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+                unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
                 unitSalesMeasure.setFormatString("Standard");
 
                 // Create MeasureGroup using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+                MeasureGroup measureGroup =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 measureGroup.getMeasures().add(unitSalesMeasure);
 
                 // Create TableSource for fact table using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource factTableQuery =
+                TableSource factTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                factTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+                factTableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
                 // Create PhysicalCube using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+                PhysicalCube c =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 c.setName("OneDim");
                 c.setDefaultMeasure(unitSalesMeasure);
@@ -8139,38 +8144,37 @@ class SchemaTest {
     }
 
     public static class TestCubeWithOneDimensionUsageOneMeasureModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCubeWithOneDimensionUsageOneMeasureModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             catalog = EmfUtil.copy(
-                (org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl) cat);
+                (CatalogImpl) cat);
 
             // Create DimensionConnector for Product using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d1 =
+            DimensionConnector d1 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d1.setOverrideDimensionName("Product");
-            d1.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
-            d1.setDimension((org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension)
-                org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.DIMENSION_PRODUCT);
+            d1.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
+            d1.setDimension(CatalogSupplier.DIMENSION_PRODUCT);
 
             // Create Unit Sales measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+            SumMeasure unitSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             unitSalesMeasure.setName("Unit Sales");
-            unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+            unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             unitSalesMeasure.setFormatString("Standard");
 
             // Create MeasureGroup using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+            MeasureGroup measureGroup =
                 CubeFactory.eINSTANCE.createMeasureGroup();
             measureGroup.getMeasures().add(unitSalesMeasure);
 
             // Create TableSource using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+            TableSource tableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            tableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+            tableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("OneDimUsage");
             c.setDefaultMeasure(unitSalesMeasure);
@@ -8213,14 +8217,14 @@ class SchemaTest {
     }
 
     public static class TestCubeHasFactModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCubeHasFactModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("Cube with caption");
 
@@ -8283,19 +8287,19 @@ class SchemaTest {
     }
 
     public static class TestCubeCaptionModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCubeCaptionModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Create TableSource using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+            TableSource tableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            tableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT));
+            tableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_SALES_FACT));
 
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("Cube with caption");
             c.setSource(tableQuery);
@@ -8310,18 +8314,18 @@ class SchemaTest {
             //    org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.CUBE_SALES));
 
             // Create VirtualCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube vc =
+            VirtualCube vc =
                 CubeFactory.eINSTANCE.createVirtualCube();
             vc.setName("Warehouse and Sales with caption");
-            vc.setDefaultMeasure((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike) copier.get(
-                org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.MEASURE_STORE_SALES));
-            vc.getDimensionConnectors().add((org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector) copier.get(
-                org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.CONNECTOR_CUSTOMER));
+            vc.setDefaultMeasure((MemberLike) copier.get(
+                CatalogSupplier.MEASURE_STORE_SALES));
+            vc.getDimensionConnectors().add((DimensionConnector) copier.get(
+                CatalogSupplier.CONNECTOR_CUSTOMER));
             // the default measure is one the virtual cube takes in, as in Mondrian's original
             // (<VirtualCubeMeasure cubeName="Sales" name="[Measures].[Store Sales]"/>); a cube without a stored
             // measure does not load
-            vc.getReferencedMeasures().add((org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure) copier.get(
-                org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.MEASURE_STORE_SALES));
+            vc.getReferencedMeasures().add((BaseMeasure) copier.get(
+                CatalogSupplier.MEASURE_STORE_SALES));
 
             catalog.getImportedElement().add(c);
             catalog.getImportedElement().add(vc);
@@ -8376,30 +8380,30 @@ class SchemaTest {
     }
 
     public static class TestCubeWithNoDimensionsModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCubeWithNoDimensionsModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             catalog = EmfUtil.copy(
-                (org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl) cat);
+                (CatalogImpl) cat);
 
             // Create Unit Sales measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure m =
+            SumMeasure m =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             m.setName("Unit Sales");
-            m.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+            m.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             m.setFormatString("Standard");
 
             // Create MeasureGroup using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+            MeasureGroup measureGroup =
                 CubeFactory.eINSTANCE.createMeasureGroup();
             measureGroup.getMeasures().add(m);
 
             // Create TableSource using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+            TableSource tableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            tableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+            tableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("NoDim");
             c.setDefaultMeasure(m);
@@ -8482,64 +8486,64 @@ class SchemaTest {
     }
 
     public static class TestCubeWithNoMeasuresFailsModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCubeWithNoMeasuresFailsModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             catalog = EmfUtil.copy(
-                (org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl) cat);
+                (CatalogImpl) cat);
 
             // Create Level using RolapMappingFactory
             org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level =
                 LevelFactory.eINSTANCE.createLevel();
             level.setName("Media Type");
-            level.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_MEDIA_TYPE_PROMOTION);
+            level.setColumn(CatalogSupplier.COLUMN_MEDIA_TYPE_PROMOTION);
             level.setUniqueMembers(true);
 
             // Create TableSource for promotion table using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource promotionTableQuery =
+            TableSource promotionTableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            promotionTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PROMOTION);
+            promotionTableQuery.setTable(CatalogSupplier.TABLE_PROMOTION);
             // Create ExplicitHierarchy using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy h1 =
+            ExplicitHierarchy h1 =
                 HierarchyFactory.eINSTANCE.createExplicitHierarchy();
             h1.setHasAll(true);
             h1.setAllMemberName("All Media");
-            h1.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
+            h1.setPrimaryKey(CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
             h1.setDefaultMember("All Media");
             h1.setSource(promotionTableQuery);
             h1.getLevels().add(level);
 
             // Create StandardDimension using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+            StandardDimension dimension =
                 DimensionFactory.eINSTANCE.createStandardDimension();
             dimension.setName("Promotion Media");
             dimension.getHierarchies().add(h1);
 
             // Create DimensionConnector using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d1 =
+            DimensionConnector d1 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d1.setOverrideDimensionName("Promotion Media");
-            d1.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
+            d1.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
             d1.setDimension(dimension);
 
             // Create Unit Sales measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+            SumMeasure unitSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             unitSalesMeasure.setName("Unit Sales");
-            unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+            unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             unitSalesMeasure.setFormatString("Standard");
 
             // Create MeasureGroup using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+            MeasureGroup measureGroup =
                 CubeFactory.eINSTANCE.createMeasureGroup();
             measureGroup.getMeasures().add(unitSalesMeasure);
 
             // Create TableSource for fact table using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource factTableQuery =
+            TableSource factTableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            factTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+            factTableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("NoMeasures");
             c.setSource(factTableQuery);
@@ -8625,58 +8629,58 @@ class SchemaTest {
     }
 
     public static class TestCubeWithOneCalcMeasureModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCubeWithOneCalcMeasureModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             catalog = EmfUtil.copy(
-                (org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl) cat);
+                (CatalogImpl) cat);
 
             // Create Level using RolapMappingFactory
             org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level =
                 LevelFactory.eINSTANCE.createLevel();
             level.setName("Media Type");
-            level.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_MEDIA_TYPE_PROMOTION);
+            level.setColumn(CatalogSupplier.COLUMN_MEDIA_TYPE_PROMOTION);
             level.setUniqueMembers(true);
 
             // Create TableSource for promotion table using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource promotionTableQuery =
+            TableSource promotionTableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            promotionTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PROMOTION);
+            promotionTableQuery.setTable(CatalogSupplier.TABLE_PROMOTION);
             // Create ExplicitHierarchy using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy h1 =
+            ExplicitHierarchy h1 =
                 HierarchyFactory.eINSTANCE.createExplicitHierarchy();
             h1.setHasAll(true);
             h1.setAllMemberName("All Media");
-            h1.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
+            h1.setPrimaryKey(CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
             h1.setDefaultMember("All Media");
             h1.setSource(promotionTableQuery);
             h1.getLevels().add(level);
 
             // Create StandardDimension using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+            StandardDimension dimension =
                 DimensionFactory.eINSTANCE.createStandardDimension();
             dimension.setName("Promotion Media");
             dimension.getHierarchies().add(h1);
 
             // Create DimensionConnector using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d1 =
+            DimensionConnector d1 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d1.setOverrideDimensionName("Promotion Media");
-            d1.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
+            d1.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
             d1.setDimension(dimension);
 
             // Create CalculatedMember using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember =
+            CalculatedMember calculatedMember =
                 LevelFactory.eINSTANCE.createCalculatedMember();
             calculatedMember.setName("One");
             calculatedMember.setFormula(mdx("1"));
 
             // Create TableSource for fact table using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource factTableQuery =
+            TableSource factTableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            factTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+            factTableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("OneCalcMeasure");
             c.setSource(factTableQuery);
@@ -9133,28 +9137,28 @@ class SchemaTest {
     }
 
     public static class TestCalcMemberInCubeModifier1Emf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCalcMemberInCubeModifier1Emf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                    (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                PhysicalCube cube =
+                    (PhysicalCube) oCube.get();
 
                 // Create CalculatedMember using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember =
+                CalculatedMember calculatedMember =
                     LevelFactory.eINSTANCE.createCalculatedMember();
                 calculatedMember.setName("SF and LA");
                 calculatedMember.setHierarchy((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy) copier.get(
-                    org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.HIERARCHY_STORE));
+                    CatalogSupplier.HIERARCHY_STORE));
                 calculatedMember.setParent("[Store].[Store].[USA].[CA]");
                 calculatedMember.setFormula(mdx("[Store].[Store].[USA].[CA].[San Francisco] + [Store].[Store].[USA].[CA].[Los Angeles]"));
 
@@ -9168,7 +9172,7 @@ class SchemaTest {
     }
 
     public static class TestCalcMemberInCubeModifier2Emf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCalcMemberInCubeModifier2Emf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
@@ -9176,24 +9180,23 @@ class SchemaTest {
 
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                    (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                PhysicalCube cube =
+                    (PhysicalCube) oCube.get();
 
                 // Remove existing "SF and LA" calculated member if exists
                 cube.getCalculatedMembers().removeIf(cm -> "SF and LA".equals(cm.getName()));
 
                 // Create CalculatedMember using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember =
+                CalculatedMember calculatedMember =
                     LevelFactory.eINSTANCE.createCalculatedMember();
                 calculatedMember.setName("SF and LA");
-                calculatedMember.setHierarchy((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy)
-                    org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.HIERARCHY_STORE);
+                calculatedMember.setHierarchy(CatalogSupplier.HIERARCHY_STORE);
                 calculatedMember.setParent("[Store].[Store].[USA].[CA]");
                 calculatedMember.setFormula(mdx("[Store].[Store].[USA].[CA].[San Francisco] + [Store].[Store].[USA].[CA].[Los Angeles]"));
 
@@ -9207,31 +9210,31 @@ class SchemaTest {
     }
 
     public static class TestCalcMemberInCubeModifier3Emf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCalcMemberInCubeModifier3Emf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                    (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                PhysicalCube cube =
+                    (PhysicalCube) oCube.get();
 
                 // Remove existing "SF and LA" calculated member if exists
                 cube.getCalculatedMembers().removeIf(cm -> "SF and LA".equals(cm.getName()));
 
                 // Create CalculatedMember using RolapMappingFactory with wrong hierarchy
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember =
+                CalculatedMember calculatedMember =
                     LevelFactory.eINSTANCE.createCalculatedMember();
                 calculatedMember.setName("SF and LA");
                 calculatedMember.setHierarchy((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy) copier.get(
-                    org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.HIERARCHY_STORE_TYPE));
+                    CatalogSupplier.HIERARCHY_STORE_TYPE));
                 calculatedMember.setParent("[Store].[Store].[USA].[CA]");
                 calculatedMember.setFormula(mdx("[Store].[Store].[USA].[CA].[San Francisco] + [Store].[Store].[USA].[CA].[Los Angeles]"));
 
@@ -9245,31 +9248,31 @@ class SchemaTest {
     }
 
     public static class TestCalcMemberInCubeModifier4Emf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCalcMemberInCubeModifier4Emf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                    (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                PhysicalCube cube =
+                    (PhysicalCube) oCube.get();
 
                 // Remove existing "SF and LA" calculated member if exists
                 cube.getCalculatedMembers().removeIf(cm -> "SF and LA".equals(cm.getName()));
 
                 // Create CalculatedMember using RolapMappingFactory with invalid formula
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember =
+                CalculatedMember calculatedMember =
                     LevelFactory.eINSTANCE.createCalculatedMember();
                 calculatedMember.setName("SF and LA");
                 calculatedMember.setHierarchy((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy) copier.get(
-                    org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.HIERARCHY_STORE));
+                    CatalogSupplier.HIERARCHY_STORE));
                 calculatedMember.setParent("[Store].[Store].[USA].[CA]");
                 calculatedMember.setFormula(mdx("Baconating!"));
 
@@ -9283,31 +9286,31 @@ class SchemaTest {
     }
 
     public static class TestCalcMemberInCubeModifier5Emf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCalcMemberInCubeModifier5Emf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                    (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                PhysicalCube cube =
+                    (PhysicalCube) oCube.get();
 
                 // Remove existing "SF and LA" calculated member if exists
                 cube.getCalculatedMembers().removeIf(cm -> "SF and LA".equals(cm.getName()));
 
                 // Create CalculatedMember using RolapMappingFactory with invalid parent
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember =
+                CalculatedMember calculatedMember =
                     LevelFactory.eINSTANCE.createCalculatedMember();
                 calculatedMember.setName("SF and LA");
                 calculatedMember.setHierarchy((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy)
-                        copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.HIERARCHY_STORE));
+                        copier.get(CatalogSupplier.HIERARCHY_STORE));
                 calculatedMember.setParent("[Store].[USA].[CA].[Baconville]");
                 calculatedMember.setFormula(mdx("[Store].[USA].[CA].[San Francisco] + [Store].[USA].[CA].[Los Angeles]"));
 
@@ -9321,31 +9324,31 @@ class SchemaTest {
     }
 
     public static class TestCalcMemberInCubeModifier6Emf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCalcMemberInCubeModifier6Emf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                    (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                PhysicalCube cube =
+                    (PhysicalCube) oCube.get();
 
                 // Remove existing "SF and LA" calculated member if exists
                 cube.getCalculatedMembers().removeIf(cm -> "SF and LA".equals(cm.getName()));
 
                 // Create CalculatedMember using RolapMappingFactory with parent from different hierarchy
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember =
+                CalculatedMember calculatedMember =
                     LevelFactory.eINSTANCE.createCalculatedMember();
                 calculatedMember.setName("SF and LA");
                 calculatedMember.setHierarchy((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy)
-                        copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.HIERARCHY_STORE_TYPE));
+                        copier.get(CatalogSupplier.HIERARCHY_STORE_TYPE));
                 calculatedMember.setParent("[Store].[Store].[USA].[CA]");
                 calculatedMember.setFormula(mdx("[Store].[Store].[USA].[CA].[San Francisco] + [Store].[Store].[USA].[CA].[Los Angeles]"));
 
@@ -9359,31 +9362,31 @@ class SchemaTest {
     }
 
     public static class TestCalcMemberInCubeModifier7Emf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestCalcMemberInCubeModifier7Emf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                    (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                PhysicalCube cube =
+                    (PhysicalCube) oCube.get();
 
                 // Remove existing "SF and LA" calculated member if exists
                 cube.getCalculatedMembers().removeIf(cm -> "SF and LA".equals(cm.getName()));
 
                 // Create CalculatedMember using RolapMappingFactory with empty formula
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember =
+                CalculatedMember calculatedMember =
                     LevelFactory.eINSTANCE.createCalculatedMember();
                 calculatedMember.setName("SF and LA");
                 calculatedMember.setHierarchy((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy)
-                        copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.HIERARCHY_STORE));
+                        copier.get(CatalogSupplier.HIERARCHY_STORE));
                 calculatedMember.setParent("[Store].[Store].[USA].[CA]");
                 calculatedMember.setFormula(mdx(""));
 
@@ -9397,62 +9400,59 @@ class SchemaTest {
     }
 
     public static class TestAggTableSupportOfSharedDimsModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestAggTableSupportOfSharedDimsModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Create DimensionConnector for Time using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d1 =
+            DimensionConnector d1 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d1.setOverrideDimensionName("Time");
-            d1.setDimension((org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension)
-                org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.DIMENSION_TIME);
-            d1.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
+            d1.setDimension(CatalogSupplier.DIMENSION_TIME);
+            d1.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
 
             // Create DimensionConnector for Time2 (shared dimension) using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d2 =
+            DimensionConnector d2 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d2.setOverrideDimensionName("Time2");
-            d2.setDimension((org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension)
-                org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.DIMENSION_TIME);
-            d2.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
+            d2.setDimension(CatalogSupplier.DIMENSION_TIME);
+            d2.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
 
             // Create DimensionConnector for Store using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d3 =
+            DimensionConnector d3 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d3.setOverrideDimensionName("Store");
-            d3.setDimension((org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension)
-                org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.DIMENSION_STORE);
-            d3.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
+            d3.setDimension(CatalogSupplier.DIMENSION_STORE);
+            d3.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
 
             // Create Unit Sales measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+            SumMeasure unitSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             unitSalesMeasure.setName("Unit Sales");
-            unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+            unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             unitSalesMeasure.setFormatString("Standard");
 
             // Create Store Cost measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeCostMeasure =
+            SumMeasure storeCostMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             storeCostMeasure.setName("Store Cost");
-            storeCostMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
+            storeCostMeasure.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
             storeCostMeasure.setFormatString("#,###.00");
 
             // Create MeasureGroup using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+            MeasureGroup measureGroup =
                 CubeFactory.eINSTANCE.createMeasureGroup();
             measureGroup.getMeasures().add(unitSalesMeasure);
             measureGroup.getMeasures().add(storeCostMeasure);
 
             // Create TableSource using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+            TableSource tableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            tableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+            tableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("Sales Two Dimensions");
             c.setSource(tableQuery);
@@ -9544,32 +9544,32 @@ class SchemaTest {
     }
 
     public static class TestLevelTableAttributeAsViewModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestLevelTableAttributeAsViewModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Create Column for gender using RolapMappingFactory
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.Column genderColumn =
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column genderColumn =
+                RelationalFactory.eINSTANCE.createColumn();
             genderColumn.setName("gender");
             genderColumn.setType(SQLSimpleTypes.varcharType(255));
 
             // Create Column for customer_id using RolapMappingFactory
-            org.eclipse.daanse.cwm.model.cwm.resource.relational.Column customerIdColumn =
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column customerIdColumn =
+                RelationalFactory.eINSTANCE.createColumn();
             customerIdColumn.setName("customer_id");
             customerIdColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
             // Create SqlStatement for generic dialect using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlStatementGeneric =
+            SqlStatement sqlStatementGeneric =
                 SourceFactory.eINSTANCE.createSqlStatement();
             sqlStatementGeneric.setBody("SELECT * FROM customer");
             sqlStatementGeneric.getDialects().add("generic");
 
             // Create SqlStatement for other dialects using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlStatementOther =
+            SqlStatement sqlStatementOther =
                 SourceFactory.eINSTANCE.createSqlStatement();
             sqlStatementOther.setBody("SELECT * FROM \"customer\"");
             sqlStatementOther.getDialects().add("oracle");
@@ -9581,7 +9581,7 @@ class SchemaTest {
             sqlStatementOther.getDialects().add("db2");
 
             // Create SqlSelectSource (View) using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlView =
+            DialectSqlView sqlView =
                     org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
                 sqlView.getFeature().add(genderColumn);
                 sqlView.getFeature().add(customerIdColumn);
@@ -9600,7 +9600,7 @@ class SchemaTest {
             level.setUniqueMembers(true);
 
             // Create ExplicitHierarchy using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy hierarchy =
+            ExplicitHierarchy hierarchy =
                 HierarchyFactory.eINSTANCE.createExplicitHierarchy();
             hierarchy.setHasAll(true);
             hierarchy.setAllMemberName("All Gender");
@@ -9609,51 +9609,51 @@ class SchemaTest {
             hierarchy.getLevels().add(level);
 
             // Create StandardDimension using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+            StandardDimension dimension =
                 DimensionFactory.eINSTANCE.createStandardDimension();
             dimension.setName("Gender2");
             dimension.getHierarchies().add(hierarchy);
 
             // Create DimensionConnector using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d1 =
+            DimensionConnector d1 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d1.setOverrideDimensionName("Gender2");
-            d1.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT);
+            d1.setForeignKey(CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT);
             d1.setDimension(dimension);
 
             // Create Unit Sales measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+            SumMeasure unitSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             unitSalesMeasure.setName("Unit Sales");
-            unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+            unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             unitSalesMeasure.setFormatString("Standard");
 
             // Create Store Cost measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeCostMeasure =
+            SumMeasure storeCostMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             storeCostMeasure.setName("Store Cost");
-            storeCostMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
+            storeCostMeasure.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
             storeCostMeasure.setFormatString("#,###.00");
 
             // Create MeasureGroup using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+            MeasureGroup measureGroup =
                 CubeFactory.eINSTANCE.createMeasureGroup();
             measureGroup.getMeasures().add(unitSalesMeasure);
             measureGroup.getMeasures().add(storeCostMeasure);
 
             // Create AggregationExclude using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude aggExclude =
+            AggregationExclude aggExclude =
                 AggregationFactory.eINSTANCE.createAggregationExclude();
             aggExclude.setPattern("agg_g_ms_pcat_sales_fact_1997");
 
             // Create TableSource using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+            TableSource tableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            tableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+            tableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             tableQuery.getAggregationExcludes().add(aggExclude);
 
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("GenderCube");
             c.setSource(tableQuery);
@@ -9806,14 +9806,14 @@ class SchemaTest {
                 this.catalog = (CatalogImpl) copier.get(cat);
 
                 // Create catalog grant with null access (invalid) using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant catalogGrant =
-                    org.eclipse.daanse.rolap.mapping.model.access.common.CommonFactory.eINSTANCE.createAccessCatalogGrant();
+                AccessCatalogGrant catalogGrant =
+                    CommonFactory.eINSTANCE.createAccessCatalogGrant();
                 catalogGrant.setCatalogAccess(null);
                 // Intentionally not setting access - this will be null and cause an error
 
                 // Create role using RolapMappingFactory
-                org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role =
-                    org.eclipse.daanse.rolap.mapping.model.access.common.CommonFactory.eINSTANCE.createAccessRole();
+                AccessRole role =
+                    CommonFactory.eINSTANCE.createAccessRole();
                 role.setName("Role1");
                 role.getAccessCatalogGrants().add(catalogGrant);
 
@@ -9828,7 +9828,7 @@ class SchemaTest {
         }
 
     public static class TestAllMemberNoStringReplaceModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestAllMemberNoStringReplaceModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
@@ -9838,7 +9838,7 @@ class SchemaTest {
             org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level yearsLevel =
                 LevelFactory.eINSTANCE.createLevel();
             yearsLevel.setName("Years");
-            yearsLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY);
+            yearsLevel.setColumn(CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY);
             yearsLevel.setUniqueMembers(true);
             yearsLevel.setType(LevelDefinition.TIME_YEARS);
 
@@ -9846,7 +9846,7 @@ class SchemaTest {
             org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level quartersLevel =
                 LevelFactory.eINSTANCE.createLevel();
             quartersLevel.setName("Quarters");
-            quartersLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY);
+            quartersLevel.setColumn(CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY);
             quartersLevel.setUniqueMembers(false);
             quartersLevel.setType(LevelDefinition.TIME_QUARTERS);
 
@@ -9854,73 +9854,72 @@ class SchemaTest {
             org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level monthsLevel =
                 LevelFactory.eINSTANCE.createLevel();
             monthsLevel.setName("Months");
-            monthsLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY);
+            monthsLevel.setColumn(CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY);
             monthsLevel.setUniqueMembers(false);
             monthsLevel.setType(LevelDefinition.TIME_MONTHS);
 
             // Create TableSource for time_by_day using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource timeTableQuery =
+            TableSource timeTableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            timeTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_TIME_BY_DAY);
+            timeTableQuery.setTable(CatalogSupplier.TABLE_TIME_BY_DAY);
             // Create ExplicitHierarchy CALENDAR using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy h1 =
+            ExplicitHierarchy h1 =
                 HierarchyFactory.eINSTANCE.createExplicitHierarchy();
             h1.setName("CALENDAR");
             h1.setHasAll(true);
             h1.setAllMemberName("All TIME(CALENDAR)");
-            h1.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY);
+            h1.setPrimaryKey(CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY);
             h1.setSource(timeTableQuery);
             h1.getLevels().add(yearsLevel);
             h1.getLevels().add(quartersLevel);
             h1.getLevels().add(monthsLevel);
 
             // Create TimeDimension using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension timeDimension =
+            TimeDimension timeDimension =
                 DimensionFactory.eINSTANCE.createTimeDimension();
             timeDimension.setName("TIME");
             timeDimension.getHierarchies().add(h1);
 
             // Create DimensionConnector for TIME using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d1 =
+            DimensionConnector d1 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d1.setOverrideDimensionName("TIME");
-            d1.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
+            d1.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
             d1.setDimension(timeDimension);
 
             // Create DimensionConnector for Store using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d2 =
+            DimensionConnector d2 =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             d2.setOverrideDimensionName("Store");
-            d2.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
-            d2.setDimension((org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension)
-                org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.DIMENSION_STORE);
+            d2.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
+            d2.setDimension(CatalogSupplier.DIMENSION_STORE);
 
             // Create Unit Sales measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+            SumMeasure unitSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             unitSalesMeasure.setName("Unit Sales");
-            unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+            unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             unitSalesMeasure.setFormatString("Standard");
 
             // Create Store Cost measure using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeCostMeasure =
+            SumMeasure storeCostMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             storeCostMeasure.setName("Store Cost");
-            storeCostMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
+            storeCostMeasure.setColumn(CatalogSupplier.COLUMN_STORE_COST_SALESFACT);
             storeCostMeasure.setFormatString("#,###.00");
 
             // Create MeasureGroup using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+            MeasureGroup measureGroup =
                 CubeFactory.eINSTANCE.createMeasureGroup();
             measureGroup.getMeasures().add(unitSalesMeasure);
             measureGroup.getMeasures().add(storeCostMeasure);
 
             // Create TableSource for fact table using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource factTableQuery =
+            TableSource factTableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            factTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+            factTableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             // Create PhysicalCube using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c =
+            PhysicalCube c =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             c.setName("Sales Special Time");
             c.setSource(factTableQuery);
@@ -10015,43 +10014,43 @@ class SchemaTest {
     }
 
     public static class TestUnionRoleModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestUnionRoleModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Create AccessCatalogGrant for Role1 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant catalogGrant1 =
+            AccessCatalogGrant catalogGrant1 =
                 CommonFactory.eINSTANCE.createAccessCatalogGrant();
             catalogGrant1.setCatalogAccess(CatalogAccess.ALL);
 
             // Create AccessRole Role1 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role1 =
+            AccessRole role1 =
                 CommonFactory.eINSTANCE.createAccessRole();
             role1.setName("Role1");
             role1.getAccessCatalogGrants().add(catalogGrant1);
 
             // Create AccessCatalogGrant for Role2 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant catalogGrant2 =
+            AccessCatalogGrant catalogGrant2 =
                 CommonFactory.eINSTANCE.createAccessCatalogGrant();
             catalogGrant2.setCatalogAccess(CatalogAccess.ALL);
 
             // Create AccessRole Role2 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role2 =
+            AccessRole role2 =
                 CommonFactory.eINSTANCE.createAccessRole();
             role2.setName("Role2");
             role2.getAccessCatalogGrants().add(catalogGrant2);
 
             // Create AccessRole Role1Plus2 (union of Role1 and Role2) using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role1Plus2 =
+            AccessRole role1Plus2 =
                 CommonFactory.eINSTANCE.createAccessRole();
             role1Plus2.setName("Role1Plus2");
             role1Plus2.getReferencedAccessRoles().add(role1);
             role1Plus2.getReferencedAccessRoles().add(role2);
 
             // Create AccessRole Role1Plus2Plus1 (union of Role1Plus2 and Role1) using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role1Plus2Plus1 =
+            AccessRole role1Plus2Plus1 =
                 CommonFactory.eINSTANCE.createAccessRole();
             role1Plus2Plus1.setName("Role1Plus2Plus1");
             role1Plus2Plus1.getReferencedAccessRoles().add(role1Plus2);
@@ -10116,30 +10115,30 @@ class SchemaTest {
     }
 
     public static class TestUnionRoleContainsGrantsModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestUnionRoleContainsGrantsModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Create AccessCatalogGrant for Role1 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant catalogGrant1 =
+            AccessCatalogGrant catalogGrant1 =
                 CommonFactory.eINSTANCE.createAccessCatalogGrant();
             catalogGrant1.setCatalogAccess(CatalogAccess.ALL);
 
             // Create AccessRole Role1 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role1 =
+            AccessRole role1 =
                 CommonFactory.eINSTANCE.createAccessRole();
             role1.setName("Role1");
             role1.getAccessCatalogGrants().add(catalogGrant1);
 
             // Create AccessCatalogGrant for Role1Plus2 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant catalogGrant2 =
+            AccessCatalogGrant catalogGrant2 =
                 CommonFactory.eINSTANCE.createAccessCatalogGrant();
             catalogGrant2.setCatalogAccess(CatalogAccess.ALL);
 
             // Create AccessRole Role1Plus2 (with grants AND references - invalid) using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role1Plus2 =
+            AccessRole role1Plus2 =
                 CommonFactory.eINSTANCE.createAccessRole();
             role1Plus2.setName("Role1Plus2");
             role1Plus2.getAccessCatalogGrants().add(catalogGrant2);
@@ -10187,41 +10186,41 @@ class SchemaTest {
     }
 
     public static class TestUnionRoleIllegalForwardRefModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestUnionRoleIllegalForwardRefModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Create AccessCatalogGrant for Role1 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant catalogGrant1 =
+            AccessCatalogGrant catalogGrant1 =
                 CommonFactory.eINSTANCE.createAccessCatalogGrant();
             catalogGrant1.setCatalogAccess(CatalogAccess.ALL);
 
             // Create AccessRole Role1 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role1 =
+            AccessRole role1 =
                 CommonFactory.eINSTANCE.createAccessRole();
             role1.setName("Role1");
             role1.getAccessCatalogGrants().add(catalogGrant1);
 
             // Create AccessCatalogGrant for Role2 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant catalogGrant2 =
+            AccessCatalogGrant catalogGrant2 =
                 CommonFactory.eINSTANCE.createAccessCatalogGrant();
             catalogGrant2.setCatalogAccess(CatalogAccess.ALL);
 
             // Create AccessRole Role2 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role2 =
+            AccessRole role2 =
                 CommonFactory.eINSTANCE.createAccessRole();
             role2.setName("Role2");
             role2.getAccessCatalogGrants().add(catalogGrant2);
 
             // Create AccessCatalogGrant for Role1Plus2 using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessCatalogGrant catalogGrant3 =
+            AccessCatalogGrant catalogGrant3 =
                 CommonFactory.eINSTANCE.createAccessCatalogGrant();
             catalogGrant3.setCatalogAccess(CatalogAccess.ALL);
 
             // Create AccessRole Role1Plus2 (with grants AND references - invalid) using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole role1Plus2 =
+            AccessRole role1Plus2 =
                 CommonFactory.eINSTANCE.createAccessRole();
             role1Plus2.setName("Role1Plus2");
             role1Plus2.getAccessCatalogGrants().add(catalogGrant3);
@@ -10275,20 +10274,20 @@ class SchemaTest {
     }
 
     public static class TestVirtualCubeNamedSetSupportInSchemaModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestVirtualCubeNamedSetSupportInSchemaModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Warehouse and Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Warehouse and Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube cube = (VirtualCube) oCube.get();
+                VirtualCube cube = (VirtualCube) oCube.get();
 
                 // Create NamedSet using RolapMappingFactory
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.NamedSet namedSet =
@@ -10371,14 +10370,14 @@ class SchemaTest {
     }
 
     public static class TestVirtualCubeNamedSetSupportInSchemaErrorModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestVirtualCubeNamedSetSupportInSchemaErrorModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Warehouse and Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Warehouse and Sales".equals(c.getName()))
                     .findAny();
@@ -10458,56 +10457,56 @@ class SchemaTest {
     }
 
     public static class TestValidatorFindsNumericLevelModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestValidatorFindsNumericLevelModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                PhysicalCube cube = (PhysicalCube) oCube.get();
 
                 // Create Level with RolapMappingFactory
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level =
                     LevelFactory.eINSTANCE.createLevel();
                 level.setName("Store Sqft");
-                level.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_SQFT_STORE);
-                level.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                level.setColumn(CatalogSupplier.COLUMN_STORE_SQFT_STORE);
+                level.setColumnType(ColumnInternalDataType.NUMERIC);
                 level.setUniqueMembers(true);
 
                 // Create Hierarchy
                 ExplicitHierarchy hierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 hierarchy.setHasAll(true);
-                hierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE);
+                hierarchy.setPrimaryKey(CatalogSupplier.COLUMN_STORE_ID_STORE);
 
                 // Create TableSource
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+                TableSource tableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                tableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE);
+                tableQuery.setTable(CatalogSupplier.TABLE_STORE);
                 hierarchy.setSource(tableQuery);
                 hierarchy.getLevels().add(level);
 
                 // Create StandardDimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension standardDimension =
+                StandardDimension standardDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 standardDimension.setName("Store Size in SQFT");
                 standardDimension.getHierarchies().add(hierarchy);
 
                 // Create DimensionConnector
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                DimensionConnector dimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimensionConnector.setOverrideDimensionName("Store Size in SQFT");
                 dimensionConnector.setDimension(standardDimension);
 
                 // Add to cube
-                List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
                 dimensionConnectors.add(dimensionConnector);
             }
         }
@@ -10574,14 +10573,14 @@ class SchemaTest {
     }
 
     public static class TestInvalidRoleErrorModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestInvalidRoleErrorModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             catalog = EmfUtil.copy(
-                (org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl) cat);
+                (CatalogImpl) cat);
 
             // Create an unknown role using RolapMappingFactory
-            org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole unknownRole =
+            AccessRole unknownRole =
                 CommonFactory.eINSTANCE.createAccessRole();
             unknownRole.setName("Unknown");
 
@@ -10623,104 +10622,104 @@ class SchemaTest {
     }
 
     public static class TestBinaryLevelKeyModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestBinaryLevelKeyModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                PhysicalCube cube = (PhysicalCube) oCube.get();
 
                 // Create columns using RolapMappingFactory
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column idColumn =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column idColumn =
+                    RelationalFactory.eINSTANCE.createColumn();
                 idColumn.setName("id");
                 idColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column binColumn =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column binColumn =
+                    RelationalFactory.eINSTANCE.createColumn();
                 binColumn.setName("bin");
                 binColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column nameColumn =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column nameColumn =
+                    RelationalFactory.eINSTANCE.createColumn();
                 nameColumn.setName("name");
                 nameColumn.setType(SQLSimpleTypes.varcharType(255));
                 // nameColumn.setCharOctetLength(20);
 
                 // Create row values
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue1_1 =
+                DataSlot rowValue1_1 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue1_1.setFeature(idColumn);
                 rowValue1_1.setDataValue("2");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue1_2 =
+                DataSlot rowValue1_2 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue1_2.setFeature(binColumn);
                 rowValue1_2.setDataValue("X'4546'");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue1_3 =
+                DataSlot rowValue1_3 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue1_3.setFeature(nameColumn);
                 rowValue1_3.setDataValue("Ben");
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Row row1 =
+                Row row1 =
                     RelationalFactory.eINSTANCE.createRow();
                 row1.getSlot().add(rowValue1_1);
                 row1.getSlot().add(rowValue1_2);
                 row1.getSlot().add(rowValue1_3);
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue2_1 =
+                DataSlot rowValue2_1 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue2_1.setFeature(idColumn);
                 rowValue2_1.setDataValue("3");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue2_2 =
+                DataSlot rowValue2_2 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue2_2.setFeature(binColumn);
                 rowValue2_2.setDataValue("X'424344'");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue2_3 =
+                DataSlot rowValue2_3 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue2_3.setFeature(nameColumn);
                 rowValue2_3.setDataValue("Bill");
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Row row2 =
+                Row row2 =
                     RelationalFactory.eINSTANCE.createRow();
                 row2.getSlot().add(rowValue2_1);
                 row2.getSlot().add(rowValue2_2);
                 row2.getSlot().add(rowValue2_3);
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue3_1 =
+                DataSlot rowValue3_1 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue3_1.setFeature(idColumn);
                 rowValue3_1.setDataValue("4");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue3_2 =
+                DataSlot rowValue3_2 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue3_2.setFeature(binColumn);
                 rowValue3_2.setDataValue("X'424344'");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue3_3 =
+                DataSlot rowValue3_3 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue3_3.setFeature(nameColumn);
                 rowValue3_3.setDataValue("Bill");
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Row row3 =
+                Row row3 =
                     RelationalFactory.eINSTANCE.createRow();
                 row3.getSlot().add(rowValue3_1);
                 row3.getSlot().add(rowValue3_2);
                 row3.getSlot().add(rowValue3_3);
 
                 // Create InlineTable
-                org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable inlineTable =
+                InlineTable inlineTable =
                     org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createInlineTable();
         inlineTable.setExtent(RelationalFactory.eINSTANCE.createRowSet());
         inlineTable.setExtent(RelationalFactory.eINSTANCE.createRowSet());
@@ -10733,7 +10732,7 @@ class SchemaTest {
                 inlineTable.getExtent().getOwnedElement().add(row3);
 
                 // Create InlineTableSource
-                org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource inlineTableQuery =
+                InlineTableSource inlineTableQuery =
                     SourceFactory.eINSTANCE.createInlineTableSource();
                 inlineTableQuery.setAlias("binary");
                 inlineTableQuery.setTable(inlineTable);
@@ -10763,20 +10762,20 @@ class SchemaTest {
                 hierarchy.getLevels().add(level2);
 
                 // Create StandardDimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension standardDimension =
+                StandardDimension standardDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 standardDimension.setName("Binary");
                 standardDimension.getHierarchies().add(hierarchy);
 
                 // Create DimensionConnector
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                DimensionConnector dimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimensionConnector.setOverrideDimensionName("Binary");
-                dimensionConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
+                dimensionConnector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 dimensionConnector.setDimension(standardDimension);
 
                 // Add to cube
-                List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
                 dimensionConnectors.add(dimensionConnector);
             }
         }
@@ -10941,84 +10940,84 @@ class SchemaTest {
     }
 
     public static class TestLevelInternalTypeModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestLevelInternalTypeModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                PhysicalCube cube = (PhysicalCube) oCube.get();
 
                 // Create columns using RolapMappingFactory
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column idColumn =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column idColumn =
+                    RelationalFactory.eINSTANCE.createColumn();
                 idColumn.setName("id");
                 idColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column bigNumColumn =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column bigNumColumn =
+                    RelationalFactory.eINSTANCE.createColumn();
                 bigNumColumn.setName("big_num");
                 bigNumColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column nameColumn =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column nameColumn =
+                    RelationalFactory.eINSTANCE.createColumn();
                 nameColumn.setName("name");
                 nameColumn.setType(SQLSimpleTypes.varcharType(255));
                 // nameColumn.setCharOctetLength(20);
 
                 // Create row 1
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue1_1 =
+                DataSlot rowValue1_1 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue1_1.setFeature(idColumn);
                 rowValue1_1.setDataValue("0");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue1_2 =
+                DataSlot rowValue1_2 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue1_2.setFeature(bigNumColumn);
                 rowValue1_2.setDataValue("1234");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue1_3 =
+                DataSlot rowValue1_3 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue1_3.setFeature(nameColumn);
                 rowValue1_3.setDataValue("Ben");
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Row row1 =
+                Row row1 =
                     RelationalFactory.eINSTANCE.createRow();
                 row1.getSlot().add(rowValue1_1);
                 row1.getSlot().add(rowValue1_2);
                 row1.getSlot().add(rowValue1_3);
 
                 // Create row 2
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue2_1 =
+                DataSlot rowValue2_1 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue2_1.setFeature(idColumn);
                 rowValue2_1.setDataValue("519");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue2_2 =
+                DataSlot rowValue2_2 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue2_2.setFeature(bigNumColumn);
                 rowValue2_2.setDataValue("1234567890123");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue2_3 =
+                DataSlot rowValue2_3 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue2_3.setFeature(nameColumn);
                 rowValue2_3.setDataValue("Bill");
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Row row2 =
+                Row row2 =
                     RelationalFactory.eINSTANCE.createRow();
                 row2.getSlot().add(rowValue2_1);
                 row2.getSlot().add(rowValue2_2);
                 row2.getSlot().add(rowValue2_3);
 
                 // Create InlineTable
-                org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable inlineTable =
+                InlineTable inlineTable =
                     org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createInlineTable();
                 inlineTable.setExtent(RelationalFactory.eINSTANCE.createRowSet());
                 inlineTable.getFeature().add(idColumn);
@@ -11028,7 +11027,7 @@ class SchemaTest {
                 inlineTable.getExtent().getOwnedElement().add(row2);
 
                 // Create InlineTableSource
-                org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource inlineTableQuery =
+                InlineTableSource inlineTableQuery =
                     SourceFactory.eINSTANCE.createInlineTableSource();
                 inlineTableQuery.setAlias("binary");
                 inlineTableQuery.setTable(inlineTable);
@@ -11037,7 +11036,7 @@ class SchemaTest {
                     LevelFactory.eINSTANCE.createLevel();
                 level1.setName("Level1");
                 level1.setColumn(bigNumColumn);
-                level1.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.INTEGER);
+                level1.setColumnType(ColumnInternalDataType.INTEGER);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level2 =
                     LevelFactory.eINSTANCE.createLevel();
@@ -11054,20 +11053,20 @@ class SchemaTest {
                 hierarchy.getLevels().add(level2);
 
                 // Create StandardDimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension standardDimension =
+                StandardDimension standardDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 standardDimension.setName("Big numbers");
                 standardDimension.getHierarchies().add(hierarchy);
 
                 // Create DimensionConnector
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                DimensionConnector dimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimensionConnector.setOverrideDimensionName("Big numbers");
-                dimensionConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
+                dimensionConnector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 dimensionConnector.setDimension(standardDimension);
 
                 // Add to cube
-                List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
                 dimensionConnectors.add(dimensionConnector);
             }
         }
@@ -11197,62 +11196,62 @@ class SchemaTest {
     }
 
     public static class TestLevelInternalTypeErrModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestLevelInternalTypeErrModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                PhysicalCube cube = (PhysicalCube) oCube.get();
 
                 // Create columns using RolapMappingFactory
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column idColumn =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column idColumn =
+                    RelationalFactory.eINSTANCE.createColumn();
                 idColumn.setName("id");
                 idColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column bigNumColumn =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column bigNumColumn =
+                    RelationalFactory.eINSTANCE.createColumn();
                 bigNumColumn.setName("big_num");
                 bigNumColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column nameColumn =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column nameColumn =
+                    RelationalFactory.eINSTANCE.createColumn();
                 nameColumn.setName("name");
                 nameColumn.setType(SQLSimpleTypes.varcharType(255));
                 // nameColumn.setCharOctetLength(20);
 
                 // Create row values
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue1_1 =
+                DataSlot rowValue1_1 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue1_1.setFeature(idColumn);
                 rowValue1_1.setDataValue("0");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue1_2 =
+                DataSlot rowValue1_2 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue1_2.setFeature(bigNumColumn);
                 rowValue1_2.setDataValue("1234");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot rowValue1_3 =
+                DataSlot rowValue1_3 =
                     InstanceFactory.eINSTANCE.createDataSlot();
                 rowValue1_3.setFeature(nameColumn);
                 rowValue1_3.setDataValue("Ben");
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Row row1 =
+                Row row1 =
                     RelationalFactory.eINSTANCE.createRow();
                 row1.getSlot().add(rowValue1_1);
                 row1.getSlot().add(rowValue1_2);
                 row1.getSlot().add(rowValue1_3);
 
                 // Create InlineTable
-                org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable inlineTable =
+                InlineTable inlineTable =
                     org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createInlineTable();
                 inlineTable.setExtent(RelationalFactory.eINSTANCE.createRowSet());
                 inlineTable.getFeature().add(idColumn);
@@ -11261,7 +11260,7 @@ class SchemaTest {
                 inlineTable.getExtent().getOwnedElement().add(row1);
 
                 // Create InlineTableSource
-                org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource inlineTableQuery =
+                InlineTableSource inlineTableQuery =
                     SourceFactory.eINSTANCE.createInlineTableSource();
                 inlineTableQuery.setAlias("binary");
                 inlineTableQuery.setTable(inlineTable);
@@ -11270,7 +11269,7 @@ class SchemaTest {
                     LevelFactory.eINSTANCE.createLevel();
                 level1.setName("Level1");
                 level1.setColumn(bigNumColumn);
-                level1.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.INTEGER);
+                level1.setColumnType(ColumnInternalDataType.INTEGER);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level2 =
                     LevelFactory.eINSTANCE.createLevel();
@@ -11287,20 +11286,20 @@ class SchemaTest {
                 hierarchy.getLevels().add(level2);
 
                 // Create StandardDimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension standardDimension =
+                StandardDimension standardDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 standardDimension.setName("Big numbers");
                 standardDimension.getHierarchies().add(hierarchy);
 
                 // Create DimensionConnector
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                DimensionConnector dimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimensionConnector.setOverrideDimensionName("Big numbers");
-                dimensionConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
+                dimensionConnector.setForeignKey(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT);
                 dimensionConnector.setDimension(standardDimension);
 
                 // Add to cube
-                List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
                 dimensionConnectors.add(dimensionConnector);
             }
         }
@@ -11447,45 +11446,45 @@ class SchemaTest {
     }
 
     public static class TestScdJoinModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestScdJoinModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                PhysicalCube cube = (PhysicalCube) oCube.get();
 
                 // Create TableSource for product table
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productTableQuery =
+                TableSource productTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                productTableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT));
+                productTableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_PRODUCT));
 
                 // Create left JoinedQueryElement
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement leftElement =
+                JoinedQueryElement leftElement =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                leftElement.setKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT));
+                leftElement.setKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT));
                 leftElement.setSource(productTableQuery);
 
                 // Create TableSource for product_class table
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productClassTableQuery =
+                TableSource productClassTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                productClassTableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT_CLASS));
+                productClassTableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_PRODUCT_CLASS));
 
                 // Create right JoinedQueryElement
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement rightElement =
+                JoinedQueryElement rightElement =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                rightElement.setKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS));
+                rightElement.setKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS));
                 rightElement.setSource(productClassTableQuery);
 
                 // Create JoinSource
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource joinQuery =
+                JoinSource joinQuery =
                     SourceFactory.eINSTANCE.createJoinSource();
                 joinQuery.setLeft(leftElement);
                 joinQuery.setRight(rightElement);
@@ -11494,34 +11493,34 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level =
                     LevelFactory.eINSTANCE.createLevel();
                 level.setName("Product Class");
-                level.setNameColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS));
-                level.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS));
-                level.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                level.setNameColumn((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS));
+                level.setColumn((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS));
+                level.setColumnType(ColumnInternalDataType.NUMERIC);
                 level.setUniqueMembers(true);
 
                 // Create Hierarchy
                 ExplicitHierarchy hierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 hierarchy.setHasAll(true);
-                hierarchy.setPrimaryKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT));
+                hierarchy.setPrimaryKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT));
                 hierarchy.setSource(joinQuery);
                 hierarchy.getLevels().add(level);
 
                 // Create StandardDimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension standardDimension =
+                StandardDimension standardDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 standardDimension.setName("Product truncated");
                 standardDimension.getHierarchies().add(hierarchy);
 
                 // Create DimensionConnector
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                DimensionConnector dimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimensionConnector.setOverrideDimensionName("Product truncated");
-                dimensionConnector.setForeignKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
+                dimensionConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
                 dimensionConnector.setDimension(standardDimension);
 
                 // Add to cube
-                List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
                 dimensionConnectors.add(dimensionConnector);
             }
         }
@@ -11610,45 +11609,45 @@ class SchemaTest {
     }
 
     public static class TestNonUniqueAliasModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestNonUniqueAliasModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Find Sales cube
-            java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+            Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                 Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                     .filter(c -> "Sales".equals(c.getName()))
                     .findAny();
 
             if (oCube.isPresent()) {
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                PhysicalCube cube = (PhysicalCube) oCube.get();
 
                 // Create TableSource for product table with alias "product_class"
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productTableQuery =
+                TableSource productTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                productTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT);
+                productTableQuery.setTable(CatalogSupplier.TABLE_PRODUCT);
                 productTableQuery.setAlias("product_class");
 
                 // Create left JoinedQueryElement
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement leftElement =
+                JoinedQueryElement leftElement =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                leftElement.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
+                leftElement.setKey(CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
                 leftElement.setSource(productTableQuery);
 
                 // Create TableSource for product_class table
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productClassTableQuery =
+                TableSource productClassTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                productClassTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT_CLASS);
+                productClassTableQuery.setTable(CatalogSupplier.TABLE_PRODUCT_CLASS);
                 // Create right JoinedQueryElement
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement rightElement =
+                JoinedQueryElement rightElement =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                rightElement.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS);
+                rightElement.setKey(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS);
                 rightElement.setSource(productClassTableQuery);
 
                 // Create JoinSource
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource joinQuery =
+                JoinSource joinQuery =
                     SourceFactory.eINSTANCE.createJoinSource();
                 joinQuery.setLeft(leftElement);
                 joinQuery.setRight(rightElement);
@@ -11657,34 +11656,34 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level =
                     LevelFactory.eINSTANCE.createLevel();
                 level.setName("Product Class");
-                level.setNameColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS);
-                level.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS);
-                level.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                level.setNameColumn(CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS);
+                level.setColumn(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS);
+                level.setColumnType(ColumnInternalDataType.NUMERIC);
                 level.setUniqueMembers(true);
 
                 // Create Hierarchy
                 ExplicitHierarchy hierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 hierarchy.setHasAll(true);
-                hierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
+                hierarchy.setPrimaryKey(CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
                 hierarchy.setSource(joinQuery);
                 hierarchy.getLevels().add(level);
 
                 // Create StandardDimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension standardDimension =
+                StandardDimension standardDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 standardDimension.setName("Product truncated");
                 standardDimension.getHierarchies().add(hierarchy);
 
                 // Create DimensionConnector
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                DimensionConnector dimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimensionConnector.setOverrideDimensionName("Product truncated");
-                dimensionConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
+                dimensionConnector.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
                 dimensionConnector.setDimension(standardDimension);
 
                 // Add to cube
-                List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
                 dimensionConnectors.add(dimensionConnector);
             }
         }
@@ -11776,60 +11775,60 @@ class SchemaTest {
      * MONDRIAN-482, "ClassCastException when obtaining RolapCubeLevel"</a>.
      */
     public static class TestBugMondrian482ModifierEmf implements CatalogMappingSupplier {
-        private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+        private CatalogImpl catalog;
 
         public TestBugMondrian482ModifierEmf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
             EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
             this.catalog = (CatalogImpl) copier.get(cat);
 
             // Create SqlStatement for table filter
-            org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlStatement =
+            SqlStatement sqlStatement =
                 SourceFactory.eINSTANCE.createSqlStatement();
             sqlStatement.setBody("`sales_fact_1997`.`store_id` in (select distinct `store_id` from `store` where `store`.`store_state` = \"CA\")");
             sqlStatement.getDialects().add("generic");
 
             // Create TableSource with SQL filter
-            org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+            TableSource tableQuery =
                 SourceFactory.eINSTANCE.createTableSource();
-            tableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
+            tableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
             tableQuery.setSqlWhereExpression(sqlStatement);
 
             // Create Store dimension connector
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector storeConnector =
+            DimensionConnector storeConnector =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             storeConnector.setOverrideDimensionName("Store");
-            storeConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
-            storeConnector.setDimension(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.DIMENSION_STORE);
+            storeConnector.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
+            storeConnector.setDimension(CatalogSupplier.DIMENSION_STORE);
 
             // Create Product dimension connector
-            org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector productConnector =
+            DimensionConnector productConnector =
                 DimensionFactory.eINSTANCE.createDimensionConnector();
             productConnector.setOverrideDimensionName("Product");
-            productConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
-            productConnector.setDimension(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.DIMENSION_PRODUCT);
+            productConnector.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
+            productConnector.setDimension(CatalogSupplier.DIMENSION_PRODUCT);
 
             // Create Unit Sales measure
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+            SumMeasure unitSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             unitSalesMeasure.setName("Unit Sales");
-            unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+            unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
             unitSalesMeasure.setFormatString("Standard");
 
             // Create Store Sales measure
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeSalesMeasure =
+            SumMeasure storeSalesMeasure =
                 MeasureFactory.eINSTANCE.createSumMeasure();
             storeSalesMeasure.setName("Store Sales");
-            storeSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_SALES_SALESFACT);
+            storeSalesMeasure.setColumn(CatalogSupplier.COLUMN_STORE_SALES_SALESFACT);
             storeSalesMeasure.setFormatString("Standard");
 
             // Create MeasureGroup
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+            MeasureGroup measureGroup =
                 CubeFactory.eINSTANCE.createMeasureGroup();
             measureGroup.getMeasures().add(unitSalesMeasure);
             measureGroup.getMeasures().add(storeSalesMeasure);
 
             // Create Sales2 cube
-            org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube sales2Cube =
+            PhysicalCube sales2Cube =
                 CubeFactory.eINSTANCE.createPhysicalCube();
             sales2Cube.setName("Sales2");
             sales2Cube.setDefaultMeasure(unitSalesMeasure);
@@ -12012,31 +12011,31 @@ class SchemaTest {
          */
         // a regular level in a time dimension is allowed: Mondrian refused the catalog, Daanse loads it and
         // the level is regular
-        assertEquals("266,773", org.eclipse.daanse.rolap.testkit.assertions.Mdx.executeQuery(
+        assertEquals("266,773", Mdx.executeQuery(
             context.getConnectionWithDefaultRole(), "select from [Sales]").getCell(new int[0]).getFormattedValue());
         Level quarterHours = context.getConnectionWithDefaultRole().getCatalogReader().getCubes().stream()
             .filter(c -> c.getName().equals("Sales")).findFirst().orElseThrow()
             .getDimensions().stream().filter(d -> d.getName().equals("Time2")).findFirst().orElseThrow()
             .getHierarchies().getFirst().getLevels().stream().filter(l -> l.getName().equals("Quarter hours"))
             .findFirst().orElseThrow();
-        assertEquals(org.eclipse.daanse.olap.api.element.LevelType.REGULAR, quarterHours.getLevelType());
+        assertEquals(LevelType.REGULAR, quarterHours.getLevelType());
     }
 
     public static class CheckBugMondrian355Modifier1Emf implements CatalogMappingSupplier {
-            private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+            private CatalogImpl catalog;
 
             public CheckBugMondrian355Modifier1Emf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
-                EcoreUtil.Copier copier = EmfUtil.copier((org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl) cat);
+                EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
                 this.catalog = (CatalogImpl) copier.get(cat);
 
                 // Find Sales cube
-                java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+                Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                     Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName()))
                         .findAny();
 
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
 
                     // Remove existing Time2 dimension connector if present
                     cube.getDimensionConnectors().removeIf(dc -> "Time2".equals(dc.getOverrideDimensionName()));
@@ -12045,44 +12044,44 @@ class SchemaTest {
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level1 =
                         LevelFactory.eINSTANCE.createLevel();
                     level1.setName("Years");
-                    level1.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY));
+                    level1.setColumn((Column) copier.get(CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY));
                     level1.setUniqueMembers(true);
-                    level1.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                    level1.setColumnType(ColumnInternalDataType.NUMERIC);
                     level1.setType(LevelDefinition.TIME_YEARS);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level2 =
                         LevelFactory.eINSTANCE.createLevel();
                     level2.setName("Half year");
-                    level2.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY));
+                    level2.setColumn((Column) copier.get(CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY));
                     level2.setUniqueMembers(false);
                     level2.setType(LevelDefinition.getByName("TIME_HALF_YEARS"));
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level3 =
                         LevelFactory.eINSTANCE.createLevel();
                     level3.setName("Hours");
-                    level3.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY));
+                    level3.setColumn((Column) copier.get(CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY));
                     level3.setUniqueMembers(false);
-                    level3.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                    level3.setColumnType(ColumnInternalDataType.NUMERIC);
                     level3.setType(LevelDefinition.TIME_HOURS);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level level4 =
                         LevelFactory.eINSTANCE.createLevel();
                     level4.setName("Quarter hours");
-                    level4.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY));
+                    level4.setColumn((Column) copier.get(CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY));
                     level4.setUniqueMembers(false);
-                    level4.setColumnType(org.eclipse.daanse.rolap.mapping.model.database.relational.ColumnInternalDataType.NUMERIC);
+                    level4.setColumnType(ColumnInternalDataType.NUMERIC);
                     level4.setType(LevelDefinition.TIME_UNDEFINED);
 
                     // Create TableSource
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+                    TableSource tableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    tableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_TIME_BY_DAY));
+                    tableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_TIME_BY_DAY));
 
                     // Create Hierarchy
                     ExplicitHierarchy hierarchy =
                         HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                     hierarchy.setHasAll(true);
-                    hierarchy.setPrimaryKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY));
+                    hierarchy.setPrimaryKey((Column) copier.get(CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY));
                     hierarchy.setSource(tableQuery);
                     hierarchy.getLevels().add(level1);
                     hierarchy.getLevels().add(level2);
@@ -12090,20 +12089,20 @@ class SchemaTest {
                     hierarchy.getLevels().add(level4);
 
                     // Create TimeDimension
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension timeDimension =
+                    TimeDimension timeDimension =
                         DimensionFactory.eINSTANCE.createTimeDimension();
                     timeDimension.setName("Time2");
                     timeDimension.getHierarchies().add(hierarchy);
 
                     // Create DimensionConnector
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                    DimensionConnector dimensionConnector =
                         DimensionFactory.eINSTANCE.createDimensionConnector();
                     dimensionConnector.setOverrideDimensionName("Time2");
-                    dimensionConnector.setForeignKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_SALESFACT));
+                    dimensionConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_TIME_ID_SALESFACT));
                     dimensionConnector.setDimension(timeDimension);
 
                     // Add to cube
-                    List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                    List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
                     dimensionConnectors.add(dimensionConnector);
 
                 }
@@ -12115,19 +12114,19 @@ class SchemaTest {
         }
 
     public static class CheckBugMondrian355Modifier2Emf implements CatalogMappingSupplier {
-            private org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl catalog;
+            private CatalogImpl catalog;
 
             public CheckBugMondrian355Modifier2Emf(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog cat) {
-                EcoreUtil.Copier copier = EmfUtil.copier((org.eclipse.daanse.rolap.mapping.model.catalog.impl.CatalogImpl) cat);
+                EcoreUtil.Copier copier = EmfUtil.copier((CatalogImpl) cat);
                 this.catalog = (CatalogImpl) copier.get(cat);
                 // Find Sales cube
-                java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+                Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                     Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream()
                         .filter(c -> "Sales".equals(c.getName()))
                         .findAny();
 
                 if (oCube.isPresent()) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube = (PhysicalCube) oCube.get();
+                    PhysicalCube cube = (PhysicalCube) oCube.get();
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l1 = LevelFactory.eINSTANCE.createLevel();
                     l1.setName("Years");
                     l1.setColumn(CatalogSupplier.COLUMN_THE_DATE_TIME_BY_DAY);
@@ -12172,7 +12171,7 @@ class SchemaTest {
                     dimensionConnector.setDimension(timeDimension);
 
                     // Add to cube
-                    List<DimensionConnector> dimensionConnectors = (List<DimensionConnector>) cube.getDimensionConnectors();
+                    List<DimensionConnector> dimensionConnectors = cube.getDimensionConnectors();
                     dimensionConnectors.add(dimensionConnector);
 
                 }
@@ -12839,56 +12838,56 @@ class SchemaTest {
 
 
                 // Create physical columns using RolapMappingFactory
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column region_id =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column region_id =
+                    RelationalFactory.eINSTANCE.createColumn();
                 region_id.setName("region_id");
                 region_id.setType(SQLSimpleTypes.Sql99.integerType());
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column sales_region =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column sales_region =
+                    RelationalFactory.eINSTANCE.createColumn();
                 sales_region.setName("sales_region");
                 sales_region.setType(SQLSimpleTypes.varcharType(255));
                 // sales_region.setCharOctetLength(30);
 
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column sales_district_id =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column sales_district_id =
+                    RelationalFactory.eINSTANCE.createColumn();
                 sales_district_id.setName("sales_district_id");
                 sales_district_id.setType(SQLSimpleTypes.Sql99.integerType());
 
                 // Create physical table "region"
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Table region =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+                Table region =
+                    RelationalFactory.eINSTANCE.createTable();
                 region.setName("region");
                 region.getFeature().add(region_id);
                 region.getFeature().add(sales_region);
                 region.getFeature().add(sales_district_id);
 
                 // Create Time dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension sd1 =
+                TimeDimension sd1 =
                     DimensionFactory.eINSTANCE.createTimeDimension();
                 sd1.setName("Time");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue timeAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue timeAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
                 timeAnnotation.setTag("a");
                 timeAnnotation.setValue("Time shared");
                 sd1.getTaggedValue().add(timeAnnotation);
 
                 // Create Time hierarchy
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy timeHierarchy =
+                ExplicitHierarchy timeHierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 timeHierarchy.setHasAll(false);
-                timeHierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_TIME);
+                timeHierarchy.setPrimaryKey(CatalogSupplier.COLUMN_TIME_ID_TIME);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource timeTableQuery =
+                TableSource timeTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                timeTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_TIME_BY_DAY);
+                timeTableQuery.setTable(CatalogSupplier.TABLE_TIME_BY_DAY);
                 timeHierarchy.setSource(timeTableQuery);
 
                 // Create Time levels
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level yearLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 yearLevel.setName("Year");
-                yearLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY);
+                yearLevel.setColumn(CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY);
                 yearLevel.setColumnType(ColumnInternalDataType.NUMERIC);
                 yearLevel.setUniqueMembers(true);
                 yearLevel.setType(LevelDefinition.TIME_YEARS);
@@ -12896,14 +12895,14 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level quarterLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 quarterLevel.setName("Quarter");
-                quarterLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY);
+                quarterLevel.setColumn(CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY);
                 quarterLevel.setUniqueMembers(true);
                 quarterLevel.setType(LevelDefinition.TIME_QUARTERS);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level monthLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 monthLevel.setName("Month");
-                monthLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY);
+                monthLevel.setColumn(CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY);
                 monthLevel.setUniqueMembers(false);
                 monthLevel.setColumnType(ColumnInternalDataType.NUMERIC);
                 monthLevel.setType(LevelDefinition.TIME_MONTHS);
@@ -12914,43 +12913,43 @@ class SchemaTest {
                 sd1.getHierarchies().add(timeHierarchy);
 
                 // Create Warehouse dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension sd2 =
+                StandardDimension sd2 =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 sd2.setName("Warehouse");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy warehouseHierarchy =
+                ExplicitHierarchy warehouseHierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 warehouseHierarchy.setHasAll(false);
-                warehouseHierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_WAREHOUSE_ID_WAREHOUSE);
+                warehouseHierarchy.setPrimaryKey(CatalogSupplier.COLUMN_WAREHOUSE_ID_WAREHOUSE);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource warehouseTableQuery =
+                TableSource warehouseTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                warehouseTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_WAREHOUSE);
+                warehouseTableQuery.setTable(CatalogSupplier.TABLE_WAREHOUSE);
                 warehouseHierarchy.setSource(warehouseTableQuery);
 
                 // Create Warehouse levels
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level countryLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 countryLevel.setName("Country");
-                countryLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_WAREHOUSE_COUNTRY_WAREHOUSE);
+                countryLevel.setColumn(CatalogSupplier.COLUMN_WAREHOUSE_COUNTRY_WAREHOUSE);
                 countryLevel.setUniqueMembers(true);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level stateProvinceLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 stateProvinceLevel.setName("State Province");
-                stateProvinceLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_WAREHOUSE_STATE_PROVINCE_WAREHOUSE);
+                stateProvinceLevel.setColumn(CatalogSupplier.COLUMN_WAREHOUSE_STATE_PROVINCE_WAREHOUSE);
                 stateProvinceLevel.setUniqueMembers(true);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level cityLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 cityLevel.setName("City");
-                cityLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_WAREHOUSE_CITY_WAREHOUSE);
+                cityLevel.setColumn(CatalogSupplier.COLUMN_WAREHOUSE_CITY_WAREHOUSE);
                 cityLevel.setUniqueMembers(false);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level warehouseNameLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 warehouseNameLevel.setName("Warehouse Name");
-                warehouseNameLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_WAREHOUSE_NAME_WAREHOUSE);
+                warehouseNameLevel.setColumn(CatalogSupplier.COLUMN_WAREHOUSE_NAME_WAREHOUSE);
                 warehouseNameLevel.setUniqueMembers(true);
 
                 warehouseHierarchy.getLevels().add(countryLevel);
@@ -12960,52 +12959,52 @@ class SchemaTest {
                 sd2.getHierarchies().add(warehouseHierarchy);
 
                 // Create joins for Store dimension
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource regionTableQuery =
+                TableSource regionTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
                 regionTableQuery.setTable(region);
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource promotionTableQuery =
+                TableSource promotionTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                promotionTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PROMOTION);
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j111Left =
+                promotionTableQuery.setTable(CatalogSupplier.TABLE_PROMOTION);
+                JoinedQueryElement j111Left =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
                 j111Left.setKey(sales_district_id);
                 j111Left.setSource(regionTableQuery);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j111Right =
+                JoinedQueryElement j111Right =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                j111Right.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
+                j111Right.setKey(CatalogSupplier.COLUMN_PROMOTION_ID_PROMOTION);
                 j111Right.setSource(promotionTableQuery);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j111 =
+                JoinSource j111 =
                     SourceFactory.eINSTANCE.createJoinSource();
                 j111.setLeft(j111Left);
                 j111.setRight(j111Right);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource storeTableQuery =
+                TableSource storeTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                storeTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE);
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j11Left =
+                storeTableQuery.setTable(CatalogSupplier.TABLE_STORE);
+                JoinedQueryElement j11Left =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                j11Left.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_REGION_ID_STORE);
+                j11Left.setKey(CatalogSupplier.COLUMN_REGION_ID_STORE);
                 j11Left.setSource(storeTableQuery);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j11Right =
+                JoinedQueryElement j11Right =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
                 j11Right.setKey(region_id);
                 j11Right.setSource(j111);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j11 =
+                JoinSource j11 =
                     SourceFactory.eINSTANCE.createJoinSource();
                 j11.setLeft(j11Left);
                 j11.setRight(j11Right);
 
                 // Create Store hierarchy with annotations
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy h11 =
+                ExplicitHierarchy h11 =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 h11.setHasAll(true);
-                h11.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE);
+                h11.setPrimaryKey(CatalogSupplier.COLUMN_STORE_ID_STORE);
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue hierarchyAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue hierarchyAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
                 hierarchyAnnotation.setTag("a");
                 hierarchyAnnotation.setValue("Hierarchy");
                 h11.getTaggedValue().add(hierarchyAnnotation);
@@ -13015,9 +13014,9 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level storeCountryLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 storeCountryLevel.setName("Store Country");
-                storeCountryLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_COUNTRY_STORE);
+                storeCountryLevel.setColumn(CatalogSupplier.COLUMN_STORE_COUNTRY_STORE);
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue levelAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue levelAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
                 levelAnnotation.setTag("a");
                 levelAnnotation.setValue("Level");
                 storeCountryLevel.getTaggedValue().add(levelAnnotation);
@@ -13030,86 +13029,86 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level storeNameLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 storeNameLevel.setName("Store Name");
-                storeNameLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_NAME_STORE);
+                storeNameLevel.setColumn(CatalogSupplier.COLUMN_STORE_NAME_STORE);
 
                 h11.getLevels().add(storeCountryLevel);
                 h11.getLevels().add(storeRegionLevel);
                 h11.getLevels().add(storeNameLevel);
 
                 // Create Store dimension with annotations
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension storeDimension =
+                StandardDimension storeDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 storeDimension.setName("Store");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue dimensionAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue dimensionAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
                 dimensionAnnotation.setTag("a");
                 dimensionAnnotation.setValue("Dimension");
                 storeDimension.getTaggedValue().add(dimensionAnnotation);
                 storeDimension.getHierarchies().add(h11);
 
                 // Create dimension connectors
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d1 =
+                DimensionConnector d1 =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 d1.setOverrideDimensionName("Store");
-                d1.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
+                d1.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
                 d1.setDimension(storeDimension);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d2 =
+                DimensionConnector d2 =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 d2.setOverrideDimensionName("Time1");
-                d2.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
+                d2.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
                 d2.setDimension(sd1);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector d3 =
+                DimensionConnector d3 =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 d3.setOverrideDimensionName("Time2");
-                d3.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
+                d3.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
                 d3.setDimension(sd1);
 
                 // Create measure with annotations
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+                SumMeasure unitSalesMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitSalesMeasure.setName("Unit Sales");
-                unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+                unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
                 unitSalesMeasure.setFormatString("Standard");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue measureAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue measureAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
                 measureAnnotation.setTag("a");
                 measureAnnotation.setValue("Measure");
                 unitSalesMeasure.getTaggedValue().add(measureAnnotation);
 
                 // Create calculated member with annotations
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calcMember =
+                CalculatedMember calcMember =
                     LevelFactory.eINSTANCE.createCalculatedMember();
                 calcMember.setName("Foo");
                 //calcMember.setDimension("Measures");
                 calcMember.setFormula(mdx("[Measures].[Unit Sales] + 1"));
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue calcMemberAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue calcMemberAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
                 calcMemberAnnotation.setTag("a");
                 calcMemberAnnotation.setValue("Calc member");
                 calcMember.getTaggedValue().add(calcMemberAnnotation);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty calcMemberProperty =
+                CalculatedMemberProperty calcMemberProperty =
                         LevelFactory.eINSTANCE.createCalculatedMemberProperty();
                 calcMemberProperty.setName("FORMAT_STRING");
                 calcMemberProperty.setValue("$#,##0.00");
                 calcMember.getCalculatedMemberProperties().add(calcMemberProperty);
 
                 // Create measure group
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+                MeasureGroup measureGroup =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 measureGroup.getMeasures().add(unitSalesMeasure);
 
                 // Create Sales cube with annotations
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource salesTableQuery =
+                TableSource salesTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                salesTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c1 =
+                salesTableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
+                PhysicalCube c1 =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 c1.setName(salesCubeName);
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue cubeAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue cubeAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
                 cubeAnnotation.setTag("a");
                 cubeAnnotation.setValue("Cube");
                 c1.getTaggedValue().add(cubeAnnotation);
@@ -13127,39 +13126,39 @@ class SchemaTest {
                 namedSet.setName("Top Periods");
                 namedSet.setFormula(mdx("TopCount([Time1].MEMBERS, 5, [Measures].[Foo])"));
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue namedSetAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue namedSetAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
                 namedSetAnnotation.setTag("a");
                 namedSetAnnotation.setValue("Named set");
                 namedSet.getTaggedValue().add(namedSetAnnotation);
                 c1.getNamedSets().add(namedSet);
 
                 // Create Warehouse cube
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitsShippedMeasure =
+                SumMeasure unitsShippedMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitsShippedMeasure.setName("Units Shipped");
-                unitsShippedMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNITS_SHIPPED_INVENTORY_FACT);
+                unitsShippedMeasure.setColumn(CatalogSupplier.COLUMN_UNITS_SHIPPED_INVENTORY_FACT);
                 unitsShippedMeasure.setFormatString("#.0");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup warehouseMeasureGroup =
+                MeasureGroup warehouseMeasureGroup =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 warehouseMeasureGroup.getMeasures().add(unitsShippedMeasure);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector warehouseTimeConnector =
+                DimensionConnector warehouseTimeConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 warehouseTimeConnector.setOverrideDimensionName("Time");
                 warehouseTimeConnector.setDimension(sd1);
-                warehouseTimeConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_INVENTORY_FACT);
+                warehouseTimeConnector.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_INVENTORY_FACT);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector warehouseConnector =
+                DimensionConnector warehouseConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 warehouseConnector.setOverrideDimensionName("Warehouse");
                 warehouseConnector.setDimension(sd2);
-                warehouseConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_WAREHOUSE_ID_INVENTORY_FACT);
+                warehouseConnector.setForeignKey(CatalogSupplier.COLUMN_WAREHOUSE_ID_INVENTORY_FACT);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource inventoryTableQuery =
+                TableSource inventoryTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                inventoryTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_INVENTORY_FACT);
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c2 =
+                inventoryTableQuery.setTable(CatalogSupplier.TABLE_INVENTORY_FACT);
+                PhysicalCube c2 =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 c2.setName(warehouseCubeName);
                 c2.setSource(inventoryTableQuery);
@@ -13168,19 +13167,19 @@ class SchemaTest {
                 c2.getMeasureGroups().add(warehouseMeasureGroup);
 
                 // Create virtual cube with annotations
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeConnector cc1 =
+                CubeConnector cc1 =
                     CubeFactory.eINSTANCE.createCubeConnector();
                 cc1.setCube(c1);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.CubeConnector cc2 =
+                CubeConnector cc2 =
                     CubeFactory.eINSTANCE.createCubeConnector();
                 cc2.setCube(c2);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube vc1 =
+                VirtualCube vc1 =
                     CubeFactory.eINSTANCE.createVirtualCube();
                 vc1.setName(virtualCubeName);
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue virtualCubeAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue virtualCubeAnnotation = CoreFactory.eINSTANCE.createTaggedValue();
                 virtualCubeAnnotation.setTag("a");
                 virtualCubeAnnotation.setValue("Virtual cube");
                 vc1.getTaggedValue().add(virtualCubeAnnotation);
@@ -13193,7 +13192,7 @@ class SchemaTest {
                 vc1.getReferencedMeasures().add(unitsShippedMeasure);
 
                 // Create virtual cube calculated member
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember vcCalcMember =
+                CalculatedMember vcCalcMember =
                     LevelFactory.eINSTANCE.createCalculatedMember();
                 vcCalcMember.setName("Profit Per Unit Shipped");
                 //vcCalcMember.setDimension("Measures");
@@ -13204,11 +13203,11 @@ class SchemaTest {
                 catalog.setName(schemaName);
                 catalog.getImportedElement().addAll(Packages.available(cat, Schema.class));
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue schemaAnnotation1 = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue schemaAnnotation1 = CoreFactory.eINSTANCE.createTaggedValue();
                 schemaAnnotation1.setTag("a");
                 schemaAnnotation1.setValue("Schema");
 
-                org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue schemaAnnotation2 = CoreFactory.eINSTANCE.createTaggedValue();
+                TaggedValue schemaAnnotation2 = CoreFactory.eINSTANCE.createTaggedValue();
                 schemaAnnotation2.setTag("b");
                 schemaAnnotation2.setValue("Xyz");
 
@@ -13341,19 +13340,19 @@ class SchemaTest {
 
 
                 // Find Sales cube
-                java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+                Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                     Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream().filter(c -> "Sales".equals(c.getName())).findAny();
 
-                if (oCube.isPresent() && oCube.get() instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                        (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                if (oCube.isPresent() && oCube.get() instanceof PhysicalCube) {
+                    PhysicalCube cube =
+                        (PhysicalCube) oCube.get();
 
                     // Create SQL expression column for caption
-                    org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn captionColumn =
+                    ExpressionColumn captionColumn =
                         org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createExpressionColumn();
                     captionColumn.setType(SQLSimpleTypes.varcharType(255));
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlStatement =
+                    SqlStatement sqlStatement =
                         SourceFactory.eINSTANCE.createSqlStatement();
                     sqlStatement.setBody("'foobar'");
                     sqlStatement.getDialects().add("generic");
@@ -13363,33 +13362,33 @@ class SchemaTest {
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level genderLevel =
                         LevelFactory.eINSTANCE.createLevel();
                     genderLevel.setName("Gender");
-                    genderLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_GENDER_CUSTOMER);
+                    genderLevel.setColumn(CatalogSupplier.COLUMN_GENDER_CUSTOMER);
                     genderLevel.setUniqueMembers(true);
                     genderLevel.setCaptionColumn(captionColumn);
 
                     // Create hierarchy
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy hierarchy =
+                    ExplicitHierarchy hierarchy =
                         HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                     hierarchy.setHasAll(true);
-                    hierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_CUSTOMER_ID_CUSTOMER);
+                    hierarchy.setPrimaryKey(CatalogSupplier.COLUMN_CUSTOMER_ID_CUSTOMER);
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+                    TableSource tableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    tableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_CUSTOMER);
+                    tableQuery.setTable(CatalogSupplier.TABLE_CUSTOMER);
                     hierarchy.setSource(tableQuery);
                     hierarchy.getLevels().add(genderLevel);
 
                     // Create dimension
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+                    StandardDimension dimension =
                         DimensionFactory.eINSTANCE.createStandardDimension();
                     dimension.setName("Gender2");
                     dimension.getHierarchies().add(hierarchy);
 
                     // Create dimension connector
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                    DimensionConnector dimensionConnector =
                         DimensionFactory.eINSTANCE.createDimensionConnector();
                     dimensionConnector.setOverrideDimensionName("Gender2");
-                    dimensionConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT);
+                    dimensionConnector.setForeignKey(CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT);
                     dimensionConnector.setDimension(dimension);
 
                     // Add dimension connector to cube
@@ -13833,25 +13832,25 @@ class SchemaTest {
 
 
                 // Create Store dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension sd1 =
+                StandardDimension sd1 =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 sd1.setName("Store");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy storeHierarchy =
+                ExplicitHierarchy storeHierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 storeHierarchy.setHasAll(true);
-                storeHierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE);
+                storeHierarchy.setPrimaryKey(CatalogSupplier.COLUMN_STORE_ID_STORE);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource storeTableQuery =
+                TableSource storeTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                storeTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE);
+                storeTableQuery.setTable(CatalogSupplier.TABLE_STORE);
                 storeHierarchy.setSource(storeTableQuery);
 
                 // Create Store levels
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level countryLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 countryLevel.setName("country");
-                countryLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_COUNTRY_STORE);
+                countryLevel.setColumn(CatalogSupplier.COLUMN_STORE_COUNTRY_STORE);
                 countryLevel.setColumnType(ColumnInternalDataType.STRING);
                 countryLevel.setUniqueMembers(false);
                 countryLevel.setType(LevelDefinition.REGULAR);
@@ -13860,7 +13859,7 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level stateLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 stateLevel.setName("state");
-                stateLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_STATE_STORE);
+                stateLevel.setColumn(CatalogSupplier.COLUMN_STORE_STATE_STORE);
                 stateLevel.setColumnType(ColumnInternalDataType.STRING);
                 stateLevel.setUniqueMembers(false);
                 stateLevel.setType(LevelDefinition.REGULAR);
@@ -13869,7 +13868,7 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level cityLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 cityLevel.setName("city");
-                cityLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_CITY_STORE);
+                cityLevel.setColumn(CatalogSupplier.COLUMN_STORE_CITY_STORE);
                 cityLevel.setColumnType(ColumnInternalDataType.STRING);
                 cityLevel.setUniqueMembers(false);
                 cityLevel.setType(LevelDefinition.REGULAR);
@@ -13881,25 +13880,25 @@ class SchemaTest {
                 sd1.getHierarchies().add(storeHierarchy);
 
                 // Create Product dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension sd2 =
+                StandardDimension sd2 =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 sd2.setName("Product");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy productHierarchy =
+                ExplicitHierarchy productHierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 productHierarchy.setName("New Hierarchy 0");
                 productHierarchy.setHasAll(true);
-                productHierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
+                productHierarchy.setPrimaryKey(CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productTableQuery =
+                TableSource productTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                productTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT);
+                productTableQuery.setTable(CatalogSupplier.TABLE_PRODUCT);
                 productHierarchy.setSource(productTableQuery);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level productNameLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 productNameLevel.setName("product_name");
-                productNameLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_NAME_PRODUCT);
+                productNameLevel.setColumn(CatalogSupplier.COLUMN_PRODUCT_NAME_PRODUCT);
                 productNameLevel.setColumnType(ColumnInternalDataType.STRING);
                 productNameLevel.setUniqueMembers(false);
                 productNameLevel.setType(LevelDefinition.REGULAR);
@@ -13909,33 +13908,33 @@ class SchemaTest {
                 sd2.getHierarchies().add(productHierarchy);
 
                 // Create cube1
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitsales1Measure =
+                SumMeasure unitsales1Measure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitsales1Measure.setName("unitsales1");
-                unitsales1Measure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+                unitsales1Measure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
                 unitsales1Measure.setDataType(ColumnInternalDataType.NUMERIC);
                 unitsales1Measure.setVisible(true);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup1 =
+                MeasureGroup measureGroup1 =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 measureGroup1.getMeasures().add(unitsales1Measure);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dc1Store =
+                DimensionConnector dc1Store =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dc1Store.setDimension(sd1);
                 dc1Store.setOverrideDimensionName("Store");
-                dc1Store.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
+                dc1Store.setForeignKey(CatalogSupplier.COLUMN_STORE_ID_SALESFACT);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dc1Product =
+                DimensionConnector dc1Product =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dc1Product.setDimension(sd2);
                 dc1Product.setOverrideDimensionName("Product");
-                dc1Product.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
+                dc1Product.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource cube1TableQuery =
+                TableSource cube1TableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                cube1TableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c1 =
+                cube1TableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
+                PhysicalCube c1 =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 c1.setName("cube1");
                 c1.setCache(true);
@@ -13946,23 +13945,23 @@ class SchemaTest {
                 c1.getMeasureGroups().add(measureGroup1);
 
                 // Create cube2 with SQL view
-                org.eclipse.daanse.cwm.model.cwm.resource.relational.Column salesStateProvince =
-                    org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+                Column salesStateProvince =
+                    RelationalFactory.eINSTANCE.createColumn();
                 salesStateProvince.setName("sales_state_province");
 
-                org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView sqlView =
+                DialectSqlView sqlView =
                     org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createDialectSqlView();
-                sqlView.getFeature().add((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
-                sqlView.getFeature().add((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_SALESFACT));
-                sqlView.getFeature().add((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT));
-                sqlView.getFeature().add((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT));
-                sqlView.getFeature().add((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_SALESFACT));
-                sqlView.getFeature().add((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_SALES_SALESFACT));
-                sqlView.getFeature().add((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_COST_SALESFACT));
-                sqlView.getFeature().add((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT));
+                sqlView.getFeature().add((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
+                sqlView.getFeature().add((Column) copier.get(CatalogSupplier.COLUMN_TIME_ID_SALESFACT));
+                sqlView.getFeature().add((Column) copier.get(CatalogSupplier.COLUMN_CUSTOMER_ID_SALESFACT));
+                sqlView.getFeature().add((Column) copier.get(CatalogSupplier.COLUMN_PROMOTION_ID_SALESFACT));
+                sqlView.getFeature().add((Column) copier.get(CatalogSupplier.COLUMN_STORE_ID_SALESFACT));
+                sqlView.getFeature().add((Column) copier.get(CatalogSupplier.COLUMN_STORE_SALES_SALESFACT));
+                sqlView.getFeature().add((Column) copier.get(CatalogSupplier.COLUMN_STORE_COST_SALESFACT));
+                sqlView.getFeature().add((Column) copier.get(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT));
                 sqlView.getFeature().add(salesStateProvince);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlStatement =
+                SqlStatement sqlStatement =
                     SourceFactory.eINSTANCE.createSqlStatement();
                 sqlStatement.setBody("select \"product_id\", \"time_id\", \"customer_id\", \"promotion_id\", " +
                     "\"store_id\", \"store_sales\", \"store_cost\", \"unit_sales\", (select \"store_state\" " +
@@ -13971,36 +13970,36 @@ class SchemaTest {
                 sqlStatement.getDialects().add("generic");
                 sqlView.getDialectStatements().add(sqlStatement);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource vv =
+                SqlSelectSource vv =
                     SourceFactory.eINSTANCE.createSqlSelectSource();
                 vv.setAlias("sales_fact_1997_test");
                 vv.setSql(sqlView);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitsales2Measure =
+                SumMeasure unitsales2Measure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitsales2Measure.setName("unitsales2");
-                unitsales2Measure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+                unitsales2Measure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
                 unitsales2Measure.setDataType(ColumnInternalDataType.NUMERIC);
                 unitsales2Measure.setVisible(true);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup2 =
+                MeasureGroup measureGroup2 =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 measureGroup2.getMeasures().add(unitsales2Measure);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dc2Store =
+                DimensionConnector dc2Store =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dc2Store.setDimension(sd1);
                 dc2Store.setOverrideDimensionName("Store");
                 dc2Store.setForeignKey(salesStateProvince);
                 dc2Store.setLevel(stateLevel);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dc2Product =
+                DimensionConnector dc2Product =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dc2Product.setDimension(sd2);
                 dc2Product.setOverrideDimensionName("Product");
-                dc2Product.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
+                dc2Product.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube c2 =
+                PhysicalCube c2 =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 c2.setName("cube2");
                 c2.setCache(true);
@@ -14011,15 +14010,15 @@ class SchemaTest {
                 c2.getMeasureGroups().add(measureGroup2);
 
                 // Create virtual cube
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector vcStoreConnector =
+                DimensionConnector vcStoreConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 vcStoreConnector.setOverrideDimensionName("Store");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector vcProductConnector =
+                DimensionConnector vcProductConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 vcProductConnector.setOverrideDimensionName("Product");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube vc =
+                VirtualCube vc =
                     CubeFactory.eINSTANCE.createVirtualCube();
                 vc.setEnabled(true);
                 vc.setName("virtual_cube");
@@ -14096,104 +14095,104 @@ class SchemaTest {
                 catalog = (CatalogImpl) copier.get(cat);
 
                 // Find Sales cube
-                java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+                Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                     Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream().filter(c -> "Sales".equals(c.getName())).findAny();
 
-                if (oCube.isPresent() && oCube.get() instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                        (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                if (oCube.isPresent() && oCube.get() instanceof PhysicalCube) {
+                    PhysicalCube cube =
+                        (PhysicalCube) oCube.get();
 
                     // Create levels
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l1 =
                         LevelFactory.eINSTANCE.createLevel();
                     l1.setName("Product Family");
-                    l1.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_FAMILY_PRODUCT_CLASS));
+                    l1.setColumn((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_FAMILY_PRODUCT_CLASS));
                     l1.setUniqueMembers(true);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l2 =
                         LevelFactory.eINSTANCE.createLevel();
                     l2.setName("Product Department");
-                    l2.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_DEPARTMENT_PRODUCT_CLASS));
+                    l2.setColumn((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_DEPARTMENT_PRODUCT_CLASS));
                     l2.setUniqueMembers(false);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l3 =
                         LevelFactory.eINSTANCE.createLevel();
                     l3.setName("Product Category");
-                    l3.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CATEGORY_PRODUCT_CLASS));
+                    l3.setColumn((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_CATEGORY_PRODUCT_CLASS));
                     l3.setUniqueMembers(false);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l4 =
                         LevelFactory.eINSTANCE.createLevel();
                     l4.setName("Product Subcategory");
-                    l4.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS));
+                    l4.setColumn((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS));
                     l4.setUniqueMembers(false);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l5 =
                         LevelFactory.eINSTANCE.createLevel();
                     l5.setName("Product Class");
-                    l5.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE));
+                    l5.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_ID_STORE));
                     l5.setColumnType(ColumnInternalDataType.NUMERIC);
                     l5.setUniqueMembers(true);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l6 =
                         LevelFactory.eINSTANCE.createLevel();
                     l6.setName("Brand Name");
-                    l6.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_BRAND_NAME_PRODUCT);
+                    l6.setColumn(CatalogSupplier.COLUMN_BRAND_NAME_PRODUCT);
                     l6.setUniqueMembers(false);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l7 =
                         LevelFactory.eINSTANCE.createLevel();
                     l7.setName("Product Name");
-                    l7.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_NAME_PRODUCT));
+                    l7.setColumn((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_NAME_PRODUCT));
                     l7.setUniqueMembers(true);
 
                     // Create 3-way snowflake join: product -> store -> product_class
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource storeTableQuery =
+                    TableSource storeTableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    storeTableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE));
+                    storeTableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_STORE));
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productClassTableQuery =
+                    TableSource productClassTableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    productClassTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT_CLASS);
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j1Left =
+                    productClassTableQuery.setTable(CatalogSupplier.TABLE_PRODUCT_CLASS);
+                    JoinedQueryElement j1Left =
                         SourceFactory.eINSTANCE.createJoinedQueryElement();
-                    j1Left.setKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_REGION_ID_STORE));
+                    j1Left.setKey((Column) copier.get(CatalogSupplier.COLUMN_REGION_ID_STORE));
                     j1Left.setSource(storeTableQuery);
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j1Right =
+                    JoinedQueryElement j1Right =
                         SourceFactory.eINSTANCE.createJoinedQueryElement();
-                    j1Right.setKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS));
+                    j1Right.setKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS));
                     j1Right.setSource(productClassTableQuery);
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j1 =
+                    JoinSource j1 =
                         SourceFactory.eINSTANCE.createJoinSource();
                     j1.setLeft(j1Left);
                     j1.setRight(j1Right);
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productTableQuery =
+                    TableSource productTableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    productTableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT));
+                    productTableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_PRODUCT));
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement jLeft =
+                    JoinedQueryElement jLeft =
                         SourceFactory.eINSTANCE.createJoinedQueryElement();
-                    jLeft.setKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT));
+                    jLeft.setKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT));
                     jLeft.setSource(productTableQuery);
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement jRight =
+                    JoinedQueryElement jRight =
                         SourceFactory.eINSTANCE.createJoinedQueryElement();
-                    jRight.setKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE));
+                    jRight.setKey((Column) copier.get(CatalogSupplier.COLUMN_STORE_ID_STORE));
                     jRight.setSource(j1);
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j =
+                    JoinSource j =
                         SourceFactory.eINSTANCE.createJoinSource();
                     j.setLeft(jLeft);
                     j.setRight(jRight);
 
                     // Create hierarchy
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy hierarchy =
+                    ExplicitHierarchy hierarchy =
                         HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                     hierarchy.setHasAll(true);
-                    hierarchy.setPrimaryKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT));
+                    hierarchy.setPrimaryKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT));
                     hierarchy.setSource(j);
                     hierarchy.getLevels().add(l1);
                     hierarchy.getLevels().add(l2);
@@ -14204,16 +14203,16 @@ class SchemaTest {
                     hierarchy.getLevels().add(l7);
 
                     // Create dimension
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+                    StandardDimension dimension =
                         DimensionFactory.eINSTANCE.createStandardDimension();
                     dimension.setName("Product3");
                     dimension.getHierarchies().add(hierarchy);
 
                     // Create dimension connector
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                    DimensionConnector dimensionConnector =
                         DimensionFactory.eINSTANCE.createDimensionConnector();
                     dimensionConnector.setOverrideDimensionName("Product3");
-                    dimensionConnector.setForeignKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
+                    dimensionConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT));
                     dimensionConnector.setDimension(dimension);
 
                     // Add dimension connector to cube
@@ -14238,91 +14237,91 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l1 =
                     LevelFactory.eINSTANCE.createLevel();
                 l1.setName("Product Family");
-                l1.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_FAMILY_PRODUCT_CLASS);
+                l1.setColumn(CatalogSupplier.COLUMN_PRODUCT_FAMILY_PRODUCT_CLASS);
                 l1.setUniqueMembers(true);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l2 =
                     LevelFactory.eINSTANCE.createLevel();
                 l2.setName("Product Department");
-                l2.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_DEPARTMENT_PRODUCT_CLASS);
+                l2.setColumn(CatalogSupplier.COLUMN_PRODUCT_DEPARTMENT_PRODUCT_CLASS);
                 l2.setUniqueMembers(false);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l3 =
                     LevelFactory.eINSTANCE.createLevel();
                 l3.setName("Product Category");
-                l3.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CATEGORY_PRODUCT_CLASS);
+                l3.setColumn(CatalogSupplier.COLUMN_PRODUCT_CATEGORY_PRODUCT_CLASS);
                 l3.setUniqueMembers(false);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l4 =
                     LevelFactory.eINSTANCE.createLevel();
                 l4.setName("Product Subcategory");
-                l4.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS);
+                l4.setColumn(CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS);
                 l4.setUniqueMembers(false);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l5 =
                     LevelFactory.eINSTANCE.createLevel();
                 l5.setName("Product Class");
-                l5.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE);
+                l5.setColumn(CatalogSupplier.COLUMN_STORE_ID_STORE);
                 l5.setColumnType(ColumnInternalDataType.NUMERIC);
                 l5.setUniqueMembers(true);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l6 =
                     LevelFactory.eINSTANCE.createLevel();
                 l6.setName("Brand Name");
-                l6.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_BRAND_NAME_PRODUCT);
+                l6.setColumn(CatalogSupplier.COLUMN_BRAND_NAME_PRODUCT);
                 l6.setUniqueMembers(false);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l7 =
                     LevelFactory.eINSTANCE.createLevel();
                 l7.setName("Product Name");
-                l7.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_NAME_PRODUCT);
+                l7.setColumn(CatalogSupplier.COLUMN_PRODUCT_NAME_PRODUCT);
                 l7.setUniqueMembers(true);
 
                 // Create 3-way snowflake join
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource storeTableQuery =
+                TableSource storeTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                storeTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE);
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productClassTableQuery =
+                storeTableQuery.setTable(CatalogSupplier.TABLE_STORE);
+                TableSource productClassTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                productClassTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT_CLASS);
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j1Left =
+                productClassTableQuery.setTable(CatalogSupplier.TABLE_PRODUCT_CLASS);
+                JoinedQueryElement j1Left =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                j1Left.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_REGION_ID_STORE);
+                j1Left.setKey(CatalogSupplier.COLUMN_REGION_ID_STORE);
                 j1Left.setSource(storeTableQuery);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j1Right =
+                JoinedQueryElement j1Right =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                j1Right.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS);
+                j1Right.setKey(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS);
                 j1Right.setSource(productClassTableQuery);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j1 =
+                JoinSource j1 =
                     SourceFactory.eINSTANCE.createJoinSource();
                 j1.setLeft(j1Left);
                 j1.setRight(j1Right);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productTableQuery =
+                TableSource productTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                productTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT);
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement jLeft =
+                productTableQuery.setTable(CatalogSupplier.TABLE_PRODUCT);
+                JoinedQueryElement jLeft =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                jLeft.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT);
+                jLeft.setKey(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT);
                 jLeft.setSource(productTableQuery);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement jRight =
+                JoinedQueryElement jRight =
                     SourceFactory.eINSTANCE.createJoinedQueryElement();
-                jRight.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE);
+                jRight.setKey(CatalogSupplier.COLUMN_STORE_ID_STORE);
                 jRight.setSource(j1);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j =
+                JoinSource j =
                     SourceFactory.eINSTANCE.createJoinSource();
                 j.setLeft(jLeft);
                 j.setRight(jRight);
 
                 // Create Product3 hierarchy
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy h1 =
+                ExplicitHierarchy h1 =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 h1.setHasAll(true);
-                h1.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
+                h1.setPrimaryKey(CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
                 h1.setSource(j);
                 h1.getLevels().add(l1);
                 h1.getLevels().add(l2);
@@ -14333,30 +14332,30 @@ class SchemaTest {
                 h1.getLevels().add(l7);
 
                 // Create Product3 dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension product3Dimension =
+                StandardDimension product3Dimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 product3Dimension.setName("Product3");
                 product3Dimension.getHierarchies().add(h1);
 
                 // Create Time dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension timeDimension =
+                TimeDimension timeDimension =
                     DimensionFactory.eINSTANCE.createTimeDimension();
                 timeDimension.setName("Time");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy timeHierarchy =
+                ExplicitHierarchy timeHierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 timeHierarchy.setHasAll(false);
-                timeHierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY);
+                timeHierarchy.setPrimaryKey(CatalogSupplier.COLUMN_TIME_ID_TIME_BY_DAY);
 
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource timeTableQuery =
+                TableSource timeTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                timeTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_TIME_BY_DAY);
+                timeTableQuery.setTable(CatalogSupplier.TABLE_TIME_BY_DAY);
                 timeHierarchy.setSource(timeTableQuery);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level yearLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 yearLevel.setName("Year");
-                yearLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY);
+                yearLevel.setColumn(CatalogSupplier.COLUMN_THE_YEAR_TIME_BY_DAY);
                 yearLevel.setColumnType(ColumnInternalDataType.NUMERIC);
                 yearLevel.setUniqueMembers(true);
                 yearLevel.setType(LevelDefinition.TIME_YEARS);
@@ -14364,14 +14363,14 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level quarterLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 quarterLevel.setName("Quarter");
-                quarterLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY);
+                quarterLevel.setColumn(CatalogSupplier.COLUMN_QUARTER_TIME_BY_DAY);
                 quarterLevel.setUniqueMembers(false);
                 quarterLevel.setType(LevelDefinition.TIME_QUARTERS);
 
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level monthLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 monthLevel.setName("Month");
-                monthLevel.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY);
+                monthLevel.setColumn(CatalogSupplier.COLUMN_MONTH_OF_YEAR_TIME_BY_DAY);
                 monthLevel.setUniqueMembers(false);
                 monthLevel.setColumnType(ColumnInternalDataType.NUMERIC);
                 monthLevel.setType(LevelDefinition.TIME_MONTHS);
@@ -14382,32 +14381,32 @@ class SchemaTest {
                 timeDimension.getHierarchies().add(timeHierarchy);
 
                 // Create Sales cube
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource salesTableQuery =
+                TableSource salesTableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                salesTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_SALES_FACT);
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector timeConnector =
+                salesTableQuery.setTable(CatalogSupplier.TABLE_SALES_FACT);
+                DimensionConnector timeConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 timeConnector.setOverrideDimensionName("Time");
-                timeConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
+                timeConnector.setForeignKey(CatalogSupplier.COLUMN_TIME_ID_SALESFACT);
                 timeConnector.setDimension(timeDimension);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector product3Connector =
+                DimensionConnector product3Connector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 product3Connector.setOverrideDimensionName("Product3");
-                product3Connector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
+                product3Connector.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
                 product3Connector.setDimension(product3Dimension);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure unitSalesMeasure =
+                SumMeasure unitSalesMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 unitSalesMeasure.setName("Unit Sales");
-                unitSalesMeasure.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
+                unitSalesMeasure.setColumn(CatalogSupplier.COLUMN_UNIT_SALES_SALESFACT);
                 unitSalesMeasure.setFormatString("#,###");
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+                MeasureGroup measureGroup =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 measureGroup.getMeasures().add(unitSalesMeasure);
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube salesCube =
+                PhysicalCube salesCube =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 salesCube.setName("Sales");
                 salesCube.setSource(salesTableQuery);
@@ -14584,105 +14583,105 @@ class SchemaTest {
 
 
                 // Find Sales cube
-                java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+                Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                     Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream().filter(c -> "Sales".equals(c.getName())).findAny();
 
-                if (oCube.isPresent() && oCube.get() instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                        (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                if (oCube.isPresent() && oCube.get() instanceof PhysicalCube) {
+                    PhysicalCube cube =
+                        (PhysicalCube) oCube.get();
 
                     // Create levels
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l1 =
                         LevelFactory.eINSTANCE.createLevel();
                     l1.setName("Product Family");
-                    l1.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_FAMILY_PRODUCT_CLASS);
+                    l1.setColumn(CatalogSupplier.COLUMN_PRODUCT_FAMILY_PRODUCT_CLASS);
                     l1.setUniqueMembers(true);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l2 =
                         LevelFactory.eINSTANCE.createLevel();
                     l2.setName("Product Department");
-                    l2.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_DEPARTMENT_PRODUCT_CLASS);
+                    l2.setColumn(CatalogSupplier.COLUMN_PRODUCT_DEPARTMENT_PRODUCT_CLASS);
                     l2.setUniqueMembers(false);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l3 =
                         LevelFactory.eINSTANCE.createLevel();
                     l3.setName("Product Category");
-                    l3.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CATEGORY_PRODUCT_CLASS);
+                    l3.setColumn(CatalogSupplier.COLUMN_PRODUCT_CATEGORY_PRODUCT_CLASS);
                     l3.setUniqueMembers(false);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l4 =
                         LevelFactory.eINSTANCE.createLevel();
                     l4.setName("Product Subcategory");
-                    l4.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS);
+                    l4.setColumn(CatalogSupplier.COLUMN_PRODUCT_SUBCATEGORY_PRODUCT_CLASS);
                     l4.setUniqueMembers(false);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l5 =
                         LevelFactory.eINSTANCE.createLevel();
                     l5.setName("Product Class");
-                    l5.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE);
+                    l5.setColumn(CatalogSupplier.COLUMN_STORE_ID_STORE);
                     l5.setColumnType(ColumnInternalDataType.NUMERIC);
                     l5.setUniqueMembers(true);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l6 =
                         LevelFactory.eINSTANCE.createLevel();
                     l6.setName("Brand Name");
-                    l6.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_BRAND_NAME_PRODUCT);
+                    l6.setColumn(CatalogSupplier.COLUMN_BRAND_NAME_PRODUCT);
                     l6.setUniqueMembers(false);
 
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level l7 =
                         LevelFactory.eINSTANCE.createLevel();
                     l7.setName("Product Name");
-                    l7.setColumn(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_NAME_PRODUCT);
+                    l7.setColumn(CatalogSupplier.COLUMN_PRODUCT_NAME_PRODUCT);
                     l7.setUniqueMembers(true);
 
                     // Create LEFT-DEEP join (which should fail): (product -> store) -> product_class
                     // This is different from right-deep join
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productTableQuery =
+                    TableSource productTableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    productTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT);
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource storeTableQuery =
+                    productTableQuery.setTable(CatalogSupplier.TABLE_PRODUCT);
+                    TableSource storeTableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    storeTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE);
+                    storeTableQuery.setTable(CatalogSupplier.TABLE_STORE);
                     // First join: product -> store
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j1Left =
+                    JoinedQueryElement j1Left =
                         SourceFactory.eINSTANCE.createJoinedQueryElement();
-                    j1Left.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT);
+                    j1Left.setKey(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT);
                     j1Left.setSource(productTableQuery);
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement j1Right =
+                    JoinedQueryElement j1Right =
                         SourceFactory.eINSTANCE.createJoinedQueryElement();
-                    j1Right.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_REGION_ID_STORE);
+                    j1Right.setKey(CatalogSupplier.COLUMN_REGION_ID_STORE);
                     j1Right.setSource(storeTableQuery);
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j1 =
+                    JoinSource j1 =
                         SourceFactory.eINSTANCE.createJoinSource();
                     j1.setLeft(j1Left);
                     j1.setRight(j1Right);
 
                     // Second join (LEFT-DEEP!): (product -> store) -> product_class
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource productClassTableQuery =
+                    TableSource productClassTableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    productClassTableQuery.setTable(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_PRODUCT_CLASS);
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement jLeft =
+                    productClassTableQuery.setTable(CatalogSupplier.TABLE_PRODUCT_CLASS);
+                    JoinedQueryElement jLeft =
                         SourceFactory.eINSTANCE.createJoinedQueryElement();
-                    jLeft.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_ID_STORE);
+                    jLeft.setKey(CatalogSupplier.COLUMN_STORE_ID_STORE);
                     jLeft.setSource(j1);  // LEFT side is a JOIN - this should cause error!
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement jRight =
+                    JoinedQueryElement jRight =
                         SourceFactory.eINSTANCE.createJoinedQueryElement();
-                    jRight.setKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS);
+                    jRight.setKey(CatalogSupplier.COLUMN_PRODUCT_CLASS_ID_PRODUCT_CLASS);
                     jRight.setSource(productClassTableQuery);
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource j =
+                    JoinSource j =
                         SourceFactory.eINSTANCE.createJoinSource();
                     j.setLeft(jLeft);
                     j.setRight(jRight);
 
                     // Create hierarchy
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy hierarchy =
+                    ExplicitHierarchy hierarchy =
                         HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                     hierarchy.setHasAll(true);
-                    hierarchy.setPrimaryKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
+                    hierarchy.setPrimaryKey(CatalogSupplier.COLUMN_PRODUCT_ID_PRODUCT);
                     hierarchy.setSource(j);
                     hierarchy.getLevels().add(l1);
                     hierarchy.getLevels().add(l2);
@@ -14693,16 +14692,16 @@ class SchemaTest {
                     hierarchy.getLevels().add(l7);
 
                     // Create dimension
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+                    StandardDimension dimension =
                         DimensionFactory.eINSTANCE.createStandardDimension();
                     dimension.setName("Product3");
                     dimension.getHierarchies().add(hierarchy);
 
                     // Create dimension connector
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                    DimensionConnector dimensionConnector =
                         DimensionFactory.eINSTANCE.createDimensionConnector();
                     dimensionConnector.setOverrideDimensionName("Product3");
-                    dimensionConnector.setForeignKey(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
+                    dimensionConnector.setForeignKey(CatalogSupplier.COLUMN_PRODUCT_ID_SALESFACT);
                     dimensionConnector.setDimension(dimension);
 
                     // Add dimension connector to cube
@@ -14809,58 +14808,58 @@ class SchemaTest {
 
 
                 // Find HR cube
-                java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+                Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                     Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream().filter(c -> "HR".equals(c.getName())).findAny();
 
-                if (oCube.isPresent() && oCube.get() instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube =
-                        (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) oCube.get();
+                if (oCube.isPresent() && oCube.get() instanceof PhysicalCube) {
+                    PhysicalCube cube =
+                        (PhysicalCube) oCube.get();
 
                     // Create Management Role level
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level managementRoleLevel =
                         LevelFactory.eINSTANCE.createLevel();
                     managementRoleLevel.setName("Management Role");
                     managementRoleLevel.setUniqueMembers(true);
-                    managementRoleLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_MANAGEMENT_ROLE_EMPLOYEE));
+                    managementRoleLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_MANAGEMENT_ROLE_EMPLOYEE));
 
                     OrderedColumn oc1 = org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory.eINSTANCE.createOrderedColumn();
-                    oc1.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_POSITION_ID_EMPLOYEE));
+                    oc1.setColumn((Column) copier.get(CatalogSupplier.COLUMN_POSITION_ID_EMPLOYEE));
 
                     // Create Position Title level with ordinalColumn and captionColumn
                     org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level positionTitleLevel =
                         LevelFactory.eINSTANCE.createLevel();
                     positionTitleLevel.setName("Position Title");
                     positionTitleLevel.setUniqueMembers(false);
-                    positionTitleLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_POSITION_TITLE_EMPLOYEE));
+                    positionTitleLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_POSITION_TITLE_EMPLOYEE));
                     positionTitleLevel.getOrdinalColumns().add(oc1);
-                    positionTitleLevel.setCaptionColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_POSITION_TITLE_EMPLOYEE));
+                    positionTitleLevel.setCaptionColumn((Column) copier.get(CatalogSupplier.COLUMN_POSITION_TITLE_EMPLOYEE));
 
                     // Create hierarchy
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy hierarchy =
+                    ExplicitHierarchy hierarchy =
                         HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                     hierarchy.setHasAll(true);
                     hierarchy.setAllMemberName("All Position");
-                    hierarchy.setPrimaryKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_EMPLOYEE_ID_EMPLOYEE));
+                    hierarchy.setPrimaryKey((Column) copier.get(CatalogSupplier.COLUMN_EMPLOYEE_ID_EMPLOYEE));
 
-                    org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+                    TableSource tableQuery =
                         SourceFactory.eINSTANCE.createTableSource();
-                    tableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_EMPLOYEE));
+                    tableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_EMPLOYEE));
                     hierarchy.setSource(tableQuery);
 
                     hierarchy.getLevels().add(managementRoleLevel);
                     hierarchy.getLevels().add(positionTitleLevel);
 
                     // Create dimension
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+                    StandardDimension dimension =
                         DimensionFactory.eINSTANCE.createStandardDimension();
                     dimension.setName("Position");
                     dimension.getHierarchies().add(hierarchy);
 
                     // Create dimension connector
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                    DimensionConnector dimensionConnector =
                         DimensionFactory.eINSTANCE.createDimensionConnector();
                     dimensionConnector.setOverrideDimensionName("Position");
-                    dimensionConnector.setForeignKey((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_EMPLOYEE_ID_SALARY));
+                    dimensionConnector.setForeignKey((Column) copier.get(CatalogSupplier.COLUMN_EMPLOYEE_ID_SALARY));
                     dimensionConnector.setDimension(dimension);
 
                     // Add dimension connector to cube
@@ -14988,47 +14987,47 @@ class SchemaTest {
                 catalog = EmfUtil.copy((CatalogImpl) cat);
 
                 // Find "Warehouse and Sales" virtual cube
-                java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
+                Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> oCube =
                     Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream().filter(c -> "Warehouse and Sales".equals(c.getName())).findAny();
 
-                if (oCube.isPresent() && oCube.get() instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube virtualCube =
-                        (org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube) oCube.get();
+                if (oCube.isPresent() && oCube.get() instanceof VirtualCube) {
+                    VirtualCube virtualCube =
+                        (VirtualCube) oCube.get();
 
                     // Create "Image Unit Sales" calculated member
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember imageUnitSales =
+                    CalculatedMember imageUnitSales =
                         LevelFactory.eINSTANCE.createCalculatedMember();
                     imageUnitSales.setName("Image Unit Sales");
                     //imageUnitSales.setDimension("Measures");
                     imageUnitSales.setFormula(mdx("[Measures].[Unit Sales]"));
 
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty imageProperty =
+                    CalculatedMemberProperty imageProperty =
                         LevelFactory.eINSTANCE.createCalculatedMemberProperty();
                     imageProperty.setName("FORMAT_STRING");
                     imageProperty.setValue("|$#,###.00|image=icon_chart\\.gif|link=http://www\\.pentaho\\.com");
                     imageUnitSales.getCalculatedMemberProperties().add(imageProperty);
 
                     // Create "Arrow Unit Sales" calculated member
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember arrowUnitSales =
+                    CalculatedMember arrowUnitSales =
                         LevelFactory.eINSTANCE.createCalculatedMember();
                     arrowUnitSales.setName("Arrow Unit Sales");
                     //arrowUnitSales.setDimension("Measures");
                     arrowUnitSales.setFormula(mdx("[Measures].[Unit Sales]"));
 
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty arrowProperty =
+                    CalculatedMemberProperty arrowProperty =
                         LevelFactory.eINSTANCE.createCalculatedMemberProperty();
                     arrowProperty.setName("FORMAT_STRING");
                     arrowProperty.setValue("IIf([Measures].[Unit Sales] > 10000,'|#,###|arrow=up',IIf([Measures].[Unit Sales] > 5000,'|#,###|arrow=down','|#,###|arrow=none'))");
                     arrowUnitSales.getCalculatedMemberProperties().add(arrowProperty);
 
                     // Create "Style Unit Sales" calculated member
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember styleUnitSales =
+                    CalculatedMember styleUnitSales =
                         LevelFactory.eINSTANCE.createCalculatedMember();
                     styleUnitSales.setName("Style Unit Sales");
                     //styleUnitSales.setDimension("Measures");
                     styleUnitSales.setFormula(mdx("[Measures].[Unit Sales]"));
 
-                    org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty styleProperty =
+                    CalculatedMemberProperty styleProperty =
                         LevelFactory.eINSTANCE.createCalculatedMemberProperty();
                     styleProperty.setName("FORMAT_STRING");
                     styleProperty.setValue("IIf([Measures].[Unit Sales] > 100000,'|#,###|style=green',IIf([Measures].[Unit Sales] > 50000,'|#,###|style=yellow','|#,###|style=red'))");
@@ -15094,45 +15093,45 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level storeTypeLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 storeTypeLevel.setName("Store Type");
-                storeTypeLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_TYPE_STORE));
+                storeTypeLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_TYPE_STORE));
                 storeTypeLevel.setUniqueMembers(true);
 
                 // Create hierarchy
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy hierarchy =
+                ExplicitHierarchy hierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 hierarchy.setHasAll(true);
                 hierarchy.getLevels().add(storeTypeLevel);
 
                 // Create dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension dimension =
+                StandardDimension dimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 dimension.setName("Store Type");
                 dimension.getHierarchies().add(hierarchy);
 
                 // Create dimension connector
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                DimensionConnector dimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimensionConnector.setOverrideDimensionName("Store Type");
                 dimensionConnector.setDimension(dimension);
 
                 // Create measure
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeSqftMeasure =
+                SumMeasure storeSqftMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 storeSqftMeasure.setName("Store Sqft");
-                storeSqftMeasure.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_SQFT_STORE));
+                storeSqftMeasure.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_SQFT_STORE));
                 storeSqftMeasure.setFormatString("#,###");
 
                 // Create measure group
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+                MeasureGroup measureGroup =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 measureGroup.getMeasures().add(storeSqftMeasure);
 
                 // Create Foo cube with visibility
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+                TableSource tableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                tableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE));
+                tableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_STORE));
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube fooCube =
+                PhysicalCube fooCube =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 fooCube.setName("Foo");
                 fooCube.setVisible(testValue);
@@ -15194,22 +15193,22 @@ class SchemaTest {
                 catalog.getImportedElement().removeIf(e -> e instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube c && "Foo".equals(c.getName()));
 
                 // Find Sales cube for reference
-                java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> salesCubeOpt =
+                Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> salesCubeOpt =
                     Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream().filter(c -> "Sales".equals(c.getName())).findAny();
 
-                if (salesCubeOpt.isPresent() && salesCubeOpt.get() instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube salesCube =
-                        (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) salesCubeOpt.get();
+                if (salesCubeOpt.isPresent() && salesCubeOpt.get() instanceof PhysicalCube) {
+                    PhysicalCube salesCube =
+                        (PhysicalCube) salesCubeOpt.get();
 
                     // Find Customers dimension in Sales cube
-                    java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector> customersDimConnOpt =
+                    Optional<DimensionConnector> customersDimConnOpt =
                         salesCube.getDimensionConnectors().stream()
                             .filter(dc -> "Customers".equals(dc.getOverrideDimensionName()))
                             .findAny();
 
                     // Find Store Sales measure in Sales cube
                     BaseMeasure storeSalesMeasure = null;
-                    for (org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup mg : salesCube.getMeasureGroups()) {
+                    for (MeasureGroup mg : salesCube.getMeasureGroups()) {
                         for (BaseMeasure m : mg.getMeasures()) {
                             if ("Store Sales".equals(m.getName())) {
                                 storeSalesMeasure = m;
@@ -15221,7 +15220,7 @@ class SchemaTest {
 
                     if (customersDimConnOpt.isPresent() && storeSalesMeasure != null) {
                         // Create virtual cube "Foo" with visibility
-                        org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube fooVirtualCube =
+                        VirtualCube fooVirtualCube =
                             CubeFactory.eINSTANCE.createVirtualCube();
                         fooVirtualCube.setName("Foo");
                         fooVirtualCube.setVisible(testValue);
@@ -15301,45 +15300,45 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level storeTypeLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 storeTypeLevel.setName("Store Type");
-                storeTypeLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_TYPE_STORE));
+                storeTypeLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_TYPE_STORE));
                 storeTypeLevel.setUniqueMembers(true);
 
                 // Create hierarchy
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy hierarchy =
+                ExplicitHierarchy hierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 hierarchy.setHasAll(true);
                 hierarchy.getLevels().add(storeTypeLevel);
 
                 // Create Bar dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension barDimension =
+                StandardDimension barDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 barDimension.setName("Bar");
                 barDimension.getHierarchies().add(hierarchy);
 
                 // Create dimension connector with visibility
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                DimensionConnector dimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimensionConnector.setOverrideDimensionName("Bar");
                 dimensionConnector.setVisible(testValue);
                 dimensionConnector.setDimension(barDimension);
 
                 // Create measure
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeSqftMeasure =
+                SumMeasure storeSqftMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 storeSqftMeasure.setName("Store Sqft");
-                storeSqftMeasure.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_SQFT_STORE));
+                storeSqftMeasure.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_SQFT_STORE));
                 storeSqftMeasure.setFormatString("#,###");
 
                 // Create measure group
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+                MeasureGroup measureGroup =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 measureGroup.getMeasures().add(storeSqftMeasure);
 
                 // Create Foo cube
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+                TableSource tableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                tableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE));
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube fooCube =
+                tableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_STORE));
+                PhysicalCube fooCube =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 fooCube.setName("Foo");
                 fooCube.setSource(tableQuery);
@@ -15414,16 +15413,16 @@ class SchemaTest {
                 catalog.getImportedElement().removeIf(e -> e instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube c && "Foo".equals(c.getName()));
 
                 // Find Sales cube for reference
-                java.util.Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> salesCubeOpt =
+                Optional<org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube> salesCubeOpt =
                     Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream().filter(c -> "Sales".equals(c.getName())).findAny();
 
-                if (salesCubeOpt.isPresent() && salesCubeOpt.get() instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) {
-                    org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube salesCube =
-                        (org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube) salesCubeOpt.get();
+                if (salesCubeOpt.isPresent() && salesCubeOpt.get() instanceof PhysicalCube) {
+                    PhysicalCube salesCube =
+                        (PhysicalCube) salesCubeOpt.get();
 
                     // Find Store Sales measure in Sales cube
                     BaseMeasure storeSalesMeasure = null;
-                    for (org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup mg : salesCube.getMeasureGroups()) {
+                    for (MeasureGroup mg : salesCube.getMeasureGroups()) {
                         for (BaseMeasure m : mg.getMeasures()) {
                             if ("Store Sales".equals(m.getName())) {
                                 storeSalesMeasure = m;
@@ -15435,9 +15434,9 @@ class SchemaTest {
 
                     if (storeSalesMeasure != null) {
                         // Create virtual cube "Foo"
-                        org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector vcDimensionConnector = (DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_CUSTOMER);
+                        DimensionConnector vcDimensionConnector = (DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_CUSTOMER);
                         vcDimensionConnector.setVisible(testValue);
-                        org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube fooVirtualCube =
+                        VirtualCube fooVirtualCube =
                             CubeFactory.eINSTANCE.createVirtualCube();
                         fooVirtualCube.setName("Foo");
                         fooVirtualCube.getDimensionConnectors().add(vcDimensionConnector);
@@ -15516,9 +15515,9 @@ class SchemaTest {
                 // Find Time dimension for shared usage
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension timeDimension = null;
                 for (org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cube : Packages.available(catalog, org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class)) {
-                    if (cube instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube physCube) {
-                        for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dc : physCube.getDimensionConnectors()) {
-                            if (dc.getDimension() instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension) {
+                    if (cube instanceof PhysicalCube physCube) {
+                        for (DimensionConnector dc : physCube.getDimensionConnectors()) {
+                            if (dc.getDimension() instanceof TimeDimension) {
                                 timeDimension = dc.getDimension();
                                 break;
                             }
@@ -15531,29 +15530,29 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level storeTypeLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 storeTypeLevel.setName("Store Type");
-                storeTypeLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_TYPE_STORE));
+                storeTypeLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_TYPE_STORE));
                 storeTypeLevel.setUniqueMembers(true);
 
                 // Create hierarchy for Bacon dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy baconHierarchy =
+                ExplicitHierarchy baconHierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 baconHierarchy.setHasAll(true);
                 baconHierarchy.getLevels().add(storeTypeLevel);
 
                 // Create Bacon dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension baconDimension =
+                StandardDimension baconDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 baconDimension.setName("Bacon");
                 baconDimension.getHierarchies().add(baconHierarchy);
 
                 // Create dimension connector for Bacon
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector baconDimensionConnector =
+                DimensionConnector baconDimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 baconDimensionConnector.setOverrideDimensionName("Bacon");
                 baconDimensionConnector.setDimension(baconDimension);
 
                 // Create dimension connector for Bar (shared Time dimension) with visibility
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector barDimensionConnector =
+                DimensionConnector barDimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 barDimensionConnector.setOverrideDimensionName("Bar");
                 if (timeDimension != null) {
@@ -15563,28 +15562,28 @@ class SchemaTest {
                 // test asks for the usage's visibility only, never for data, so which store column does not matter.
                 // Mondrian's original named time_id, which store does not have; Mondrian did not check it.
                 Column barForeignKey = (Column) copier.get(
-                    org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_NUMBER_STORE);
+                    CatalogSupplier.COLUMN_STORE_NUMBER_STORE);
                 barDimensionConnector.setForeignKey(barForeignKey);
                 barDimensionConnector.setVisible(value);
 
                 // Create measure
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeSqftMeasure =
+                SumMeasure storeSqftMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 storeSqftMeasure.setName("Store Sqft");
-                storeSqftMeasure.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_SQFT_STORE));
+                storeSqftMeasure.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_SQFT_STORE));
                 storeSqftMeasure.setFormatString("#,###");
 
                 // Create measure group
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+                MeasureGroup measureGroup =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 measureGroup.getMeasures().add(storeSqftMeasure);
 
                 // Create Foo cube
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+                TableSource tableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                tableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE));
+                tableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_STORE));
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube fooCube =
+                PhysicalCube fooCube =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 fooCube.setName("Foo");
                 fooCube.setSource(tableQuery);
@@ -15671,11 +15670,11 @@ class SchemaTest {
                 org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level storeTypeLevel =
                     LevelFactory.eINSTANCE.createLevel();
                 storeTypeLevel.setName("Store Type");
-                storeTypeLevel.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_TYPE_STORE));
+                storeTypeLevel.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_TYPE_STORE));
                 storeTypeLevel.setUniqueMembers(true);
 
                 // Create hierarchy "Bacon" with visibility
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy baconHierarchy =
+                ExplicitHierarchy baconHierarchy =
                     HierarchyFactory.eINSTANCE.createExplicitHierarchy();
                 baconHierarchy.setName("Bacon");
                 baconHierarchy.setHasAll(true);
@@ -15683,35 +15682,35 @@ class SchemaTest {
                 baconHierarchy.getLevels().add(storeTypeLevel);
 
                 // Create Bar dimension
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension barDimension =
+                StandardDimension barDimension =
                     DimensionFactory.eINSTANCE.createStandardDimension();
                 barDimension.setName("Bar");
                 barDimension.getHierarchies().add(baconHierarchy);
 
                 // Create dimension connector
-                org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector dimensionConnector =
+                DimensionConnector dimensionConnector =
                     DimensionFactory.eINSTANCE.createDimensionConnector();
                 dimensionConnector.setOverrideDimensionName("Bar");
                 dimensionConnector.setDimension(barDimension);
 
                 // Create measure
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure storeSqftMeasure =
+                SumMeasure storeSqftMeasure =
                     MeasureFactory.eINSTANCE.createSumMeasure();
                 storeSqftMeasure.setName("Store Sqft");
-                storeSqftMeasure.setColumn((Column) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.COLUMN_STORE_SQFT_STORE));
+                storeSqftMeasure.setColumn((Column) copier.get(CatalogSupplier.COLUMN_STORE_SQFT_STORE));
                 storeSqftMeasure.setFormatString("#,###");
 
                 // Create measure group
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup measureGroup =
+                MeasureGroup measureGroup =
                     CubeFactory.eINSTANCE.createMeasureGroup();
                 measureGroup.getMeasures().add(storeSqftMeasure);
 
                 // Create Foo cube
-                org.eclipse.daanse.rolap.mapping.model.database.source.TableSource tableQuery =
+                TableSource tableQuery =
                     SourceFactory.eINSTANCE.createTableSource();
-                tableQuery.setTable((Table) copier.get(org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier.TABLE_STORE));
+                tableQuery.setTable((Table) copier.get(CatalogSupplier.TABLE_STORE));
 
-                org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube fooCube =
+                PhysicalCube fooCube =
                     CubeFactory.eINSTANCE.createPhysicalCube();
                 fooCube.setName("Foo");
                 fooCube.setSource(tableQuery);
@@ -16530,29 +16529,29 @@ class SchemaTest {
             catalog = (CatalogImpl) copier.get(cat);
 
             // Create columns for inline table
-            lvl1IdColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            lvl1IdColumn = RelationalFactory.eINSTANCE.createColumn();
             lvl1IdColumn.setName("lvl_1_id");
             lvl1IdColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-            lvl1NameColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            lvl1NameColumn = RelationalFactory.eINSTANCE.createColumn();
             lvl1NameColumn.setName("lvl_1_name");
             lvl1NameColumn.setType(SQLSimpleTypes.varcharType(255));
             // lvl1NameColumn.setCharOctetLength(20);
 
-            lvl2IdColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            lvl2IdColumn = RelationalFactory.eINSTANCE.createColumn();
             lvl2IdColumn.setName("lvl_2_id");
             lvl2IdColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-            lvl2NameColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            lvl2NameColumn = RelationalFactory.eINSTANCE.createColumn();
             lvl2NameColumn.setName("lvl_2_name");
             lvl2NameColumn.setType(SQLSimpleTypes.varcharType(255));
             // lvl2NameColumn.setCharOctetLength(20);
 
-            lvl3IdColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            lvl3IdColumn = RelationalFactory.eINSTANCE.createColumn();
             lvl3IdColumn.setName("lvl_3_id");
             lvl3IdColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-            lvl3NameColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            lvl3NameColumn = RelationalFactory.eINSTANCE.createColumn();
             lvl3NameColumn.setName("lvl_3_name");
             lvl3NameColumn.setType(SQLSimpleTypes.varcharType(255));
             // lvl3NameColumn.setCharOctetLength(20);
@@ -16913,11 +16912,11 @@ class SchemaTest {
             org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level storeLevel2 = LevelFactory.eINSTANCE.createLevel();
 
             // Region table and columns
-            Column regionIdColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-            Column salesRegionColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-            Column salesCityColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-            Column salesDistrictIdColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
-            Table regionTable = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createTable();
+            Column regionIdColumn = RelationalFactory.eINSTANCE.createColumn();
+            Column salesRegionColumn = RelationalFactory.eINSTANCE.createColumn();
+            Column salesCityColumn = RelationalFactory.eINSTANCE.createColumn();
+            Column salesDistrictIdColumn = RelationalFactory.eINSTANCE.createColumn();
+            Table regionTable = RelationalFactory.eINSTANCE.createTable();
 
             // Product join query
             JoinedQueryElement productJoinLeft = SourceFactory.eINSTANCE.createJoinedQueryElement();
@@ -19408,7 +19407,7 @@ class SchemaTest {
                                         + "</Cube>\n"
                                         + "</Schema>\n");
         */
-        final Connection rolapConn = (Connection) context.getConnectionWithDefaultRole();
+        final Connection rolapConn = context.getConnectionWithDefaultRole();
         final CatalogReader schemaReader = rolapConn.getCatalogReader();
         final Catalog schema = schemaReader.getCatalog();
         for (Cube cube : schema.getCubes()) {
@@ -19424,15 +19423,15 @@ class SchemaTest {
      * root into the catalog if needed.
      */
     private static void describe(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog,
-            org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement element, String text) {
+            ModelElement element, String text) {
         try {
-            org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions.describe(element,
-                    org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_DOCUMENTATION, null, text);
+            Descriptions.describe(element,
+                    CwmHelper.TYPE_DOCUMENTATION, null, text);
         } catch (IllegalStateException detached) {
-            catalog.getOwnedElement().add((org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement)
-                    org.eclipse.emf.ecore.util.EcoreUtil.getRootContainer(element));
-            org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions.describe(element,
-                    org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper.TYPE_DOCUMENTATION, null, text);
+            catalog.getOwnedElement().add((ModelElement)
+                    EcoreUtil.getRootContainer(element));
+            Descriptions.describe(element,
+                    CwmHelper.TYPE_DOCUMENTATION, null, text);
         }
     }
 

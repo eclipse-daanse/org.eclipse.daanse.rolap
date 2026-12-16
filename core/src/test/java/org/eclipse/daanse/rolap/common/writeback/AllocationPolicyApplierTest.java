@@ -24,6 +24,9 @@ import java.util.Map;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.result.AllocationPolicy;
+
+import org.assertj.core.data.Offset;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -73,7 +76,7 @@ class AllocationPolicyApplierTest {
             AllocationPolicy.EQUAL_ALLOCATION, table);
 
         // -(0 + 2 + 3.5) cancelled, +12 allocated
-        assertThat(total(rows)).isCloseTo(12.0 - 5.5, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(total(rows)).isCloseTo(12.0 - 5.5, Offset.offset(1e-9));
     }
 
     /** A zero-weight denominator produces no NaN rows in the writeback table. */
@@ -88,7 +91,7 @@ class AllocationPolicyApplierTest {
             double v = ((Number) row.get("AMOUNT").getValue()).doubleValue();
             assertThat(Double.isFinite(v)).as("no NaN/Infinity rows").isTrue();
         });
-        assertThat(total(rows)).isCloseTo(9.0, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(total(rows)).isCloseTo(9.0, Offset.offset(1e-9));
     }
 
     @Test
@@ -98,7 +101,7 @@ class AllocationPolicyApplierTest {
             cells(0d, 0d), MEASURE, 5.0,
             AllocationPolicy.WEIGHTED_INCREMENT, table);
 
-        assertThat(total(rows)).isCloseTo(5.0, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(total(rows)).isCloseTo(5.0, Offset.offset(1e-9));
     }
 
     /** Rounded per-row allocations sum to the requested total. */
@@ -119,7 +122,7 @@ class AllocationPolicyApplierTest {
     @Test
     void emptyTargetSetIsRefusedWithAClearMessage() {
         tableWithMeasureColumn(DataTypeJdbc.NUMERIC);
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        Assertions.assertThrows(IllegalArgumentException.class,
             () -> AllocationPolicyApplier.allocateData(
                 Map.of(), MEASURE, 1.0, AllocationPolicy.EQUAL_ALLOCATION, table));
     }

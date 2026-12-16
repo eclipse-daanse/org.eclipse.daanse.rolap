@@ -35,6 +35,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.eclipse.daanse.rolap.testkit.assertions.FlushSchemaCacheModifier.flushSchemaCache;
 
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Collection;
 import java.util.List;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
@@ -79,6 +81,7 @@ import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.HideMemberIf;
 import org.eclipse.daanse.rolap.testkit.assertions.NativeVerify;
 import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
@@ -2301,7 +2304,7 @@ class NonEmptyTest extends BatchTestCase {
    * when Mondrian parses a string like "[Store].[All Stores].[USA].[CA].[San Francisco]" it shall not lookup additional
    * members.
    */
-  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+  @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
       disabledReason = "inspects the ROLAP member reader's constraint-keyed cache (MemberCacheImpl), which the bound tree"
           + " has not; it falls with the reader")
   @Test
@@ -2414,7 +2417,7 @@ class NonEmptyTest extends BatchTestCase {
     assertEquals( "10,281", c.getFormattedValue() );
   }
 
-  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+  @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
       disabledReason = "inspects the ROLAP member reader's constraint-keyed cache (MemberCacheImpl), which the bound tree"
           + " has not; it falls with the reader")
   @Test
@@ -2485,7 +2488,7 @@ class NonEmptyTest extends BatchTestCase {
     assertTrue( list.contains( member ) );
   }
 
-  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+  @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
       disabledReason = "inspects the ROLAP member reader's constraint-keyed cache (MemberCacheImpl), which the bound tree"
           + " has not; it falls with the reader")
   @Test
@@ -2702,7 +2705,7 @@ class NonEmptyTest extends BatchTestCase {
    * Ensures that NON EMPTY Descendants is optimized. Ensures that Descendants as a side effect collects MemberChildren
    * that may be looked up in the cache.
    */
-  @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
+  @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
       disabledReason = "inspects the ROLAP member reader's constraint-keyed cache (MemberCacheImpl), which the bound tree"
           + " has not; it falls with the reader")
   @Test
@@ -5929,9 +5932,9 @@ class NonEmptyTest extends BatchTestCase {
 
   private static void setDuckDbDisabledOptimizers(Context<?> context, String value) {
     try (java.sql.Connection connection = RelationalContext.of(context).getDataSource().getConnection();
-        java.sql.Statement statement = connection.createStatement()) {
+        Statement statement = connection.createStatement()) {
       statement.execute("SET GLOBAL disabled_optimizers='" + value + "'");
-    } catch (java.sql.SQLException e) {
+    } catch (SQLException e) {
       throw new IllegalStateException("could not set duckdb's disabled_optimizers", e);
     }
   }

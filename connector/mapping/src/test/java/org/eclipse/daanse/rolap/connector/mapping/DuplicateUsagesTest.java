@@ -31,6 +31,10 @@ import org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MeasureFactory;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SumMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.HierarchyFactory;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
+
 import org.junit.jupiter.api.Test;
 
 /**
@@ -65,15 +69,15 @@ class DuplicateUsagesTest {
         TableSource source = SourceFactory.eINSTANCE.createTableSource();
         source.setTable(fact);
 
-        var level = org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory.eINSTANCE.createLevel();
+        var level = LevelFactory.eINSTANCE.createLevel();
         level.setName("Type");
         level.setColumn(type);
-        var hierarchy = org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.HierarchyFactory.eINSTANCE
+        var hierarchy = HierarchyFactory.eINSTANCE
                 .createExplicitHierarchy();
         hierarchy.setHasAll(true);
         hierarchy.setSource(source);
         hierarchy.getLevels().add(level);
-        var dimension = org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory.eINSTANCE
+        var dimension = DimensionFactory.eINSTANCE
                 .createStandardDimension();
         dimension.setName("Store Type");
         dimension.getHierarchies().add(hierarchy);
@@ -89,7 +93,7 @@ class DuplicateUsagesTest {
         cube.setSource(source);
         cube.getMeasureGroups().add(group);
         for (Column foreignKey : List.of(first, second)) {
-            var connector = org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionFactory.eINSTANCE
+            var connector = DimensionFactory.eINSTANCE
                     .createDimensionConnector();
             connector.setOverrideDimensionName("Store Type");
             connector.setDimension(dimension);

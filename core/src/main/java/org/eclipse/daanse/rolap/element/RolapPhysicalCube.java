@@ -38,7 +38,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
-
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.CoreFactory;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.element.Dimension;
@@ -49,6 +51,7 @@ import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.PhysicalCube;
 import org.eclipse.daanse.olap.api.element.Property;
 import org.eclipse.daanse.olap.api.formatter.CellFormatter;
+import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.common.BadMeasureSourceException;
@@ -66,12 +69,29 @@ import org.eclipse.daanse.rolap.common.writeback.RolapWritebackAttribute;
 import org.eclipse.daanse.rolap.common.writeback.RolapWritebackColumn;
 import org.eclipse.daanse.rolap.common.writeback.RolapWritebackMeasure;
 import org.eclipse.daanse.rolap.common.writeback.RolapWritebackTable;
+import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
+import org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn;
+import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.rolap.mapping.model.database.writeback.WritebackAttribute;
+import org.eclipse.daanse.rolap.mapping.model.database.writeback.WritebackTable;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.action.Action;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.action.DrillThroughAction;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.action.DrillThroughAttribute;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.ColumnBaseMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CountMeasure;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.MeasureFactory;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SQLExpressionBaseMeasure;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.WritebackMeasure;
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
 import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
+
 public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
 
     private final static String measureOrdinalsNotUnique = "Cube ''{0}'': Ordinal {1} is not unique: ''{2}'' and ''{3}''";
@@ -80,10 +100,10 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
     /**
      * Creates a RolapCube from a regular cube.
      */
-    RolapPhysicalCube(RolapCatalog catalog, org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping, org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cubeMapping,
+    RolapPhysicalCube(RolapCatalog catalog, Catalog catalogMapping, org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cubeMapping,
             Context context) {
         super(catalog, catalogMapping, cubeMapping,
-                (org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource) cubeMapping.getSource(), context);
+                (RelationalSource) cubeMapping.getSource(), context);
 
         if (!cubeMapping.isCache()) {
             applyCellsOffAlias();
@@ -136,14 +156,14 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
     private List<RolapMember> initMeasures(org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cubeMapping) {
         RolapLevel measuresLevel = this.getMeasuresHierarchy().newMeasuresLevel();
 
-        List<? extends org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure> measureMappings = cubeMapping.getMeasureGroups().stream()
-                .map(org.eclipse.daanse.rolap.mapping.model.olap.cube.MeasureGroup::getMeasures).flatMap(Collection::stream).toList();
+        List<? extends BaseMeasure> measureMappings = cubeMapping.getMeasureGroups().stream()
+                .map(MeasureGroup::getMeasures).flatMap(Collection::stream).toList();
 
         List<RolapMember> measureList = new ArrayList<>(measureMappings.size());
 
         AtomicInteger ai = new AtomicInteger();
         Member defaultMeasure = null;
-        for (org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure measureMapping : measureMappings) {
+        for (BaseMeasure measureMapping : measureMappings) {
             RolapBaseCubeMeasure measure = createMeasure(cubeMapping, measuresLevel, ai.getAndIncrement(),
                     measureMapping);
             measureList.add(measure);
@@ -161,13 +181,13 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
         // Ensure that cube has an atomic cell count
         // measure even if the schema does not contain one.
         if (factCountMeasure == null) {
-            org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue internalUsage =
-                    org.eclipse.daanse.cwm.model.cwm.objectmodel.core.CoreFactory.eINSTANCE.createTaggedValue();
+            TaggedValue internalUsage =
+                    CoreFactory.eINSTANCE.createTaggedValue();
             internalUsage.setTag("Internal Use");
             internalUsage.setValue("For internal use");
-            List<org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue> annotations = new ArrayList<>();
+            List<TaggedValue> annotations = new ArrayList<>();
             annotations.add(internalUsage);
-            final org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CountMeasure mappingMeasure = MeasureFactory.eINSTANCE.createCountMeasure();
+            final CountMeasure mappingMeasure = MeasureFactory.eINSTANCE.createCountMeasure();
             mappingMeasure.setName("Fact Count");
             mappingMeasure.setVisible(false);
             mappingMeasure.getTaggedValue().addAll(annotations);
@@ -184,14 +204,14 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
 
     private void initWritebackTables(org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cubeMapping) {
         if (cubeMapping.getWritebackTable() != null) {
-        	org.eclipse.daanse.rolap.mapping.model.database.writeback.WritebackTable writebackTable = cubeMapping.getWritebackTable();
+        	WritebackTable writebackTable = cubeMapping.getWritebackTable();
             LOGGER.debug("Writeback[init] cube='{}' writebackTable='{}' attributes={} measures={}",
                     this.getName(), writebackTable.getName(),
                     writebackTable.getWritebackAttribute().size(),
                     writebackTable.getWritebackMeasure().size());
             List<RolapWritebackColumn> columns = new ArrayList<>();
 
-            for (org.eclipse.daanse.rolap.mapping.model.database.writeback.WritebackAttribute writebackAttribute : writebackTable.getWritebackAttribute()) {
+            for (WritebackAttribute writebackAttribute : writebackTable.getWritebackAttribute()) {
 
                 Dimension dimension = null;
                 for (Dimension currentDimension : this.getDimensions()) {
@@ -212,7 +232,7 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
                 columns.add(new RolapWritebackAttribute(dimension, writebackAttribute.getColumn()));
 
             }
-            for (org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.WritebackMeasure writebackMeasure : writebackTable.getWritebackMeasure()) {
+            for (WritebackMeasure writebackMeasure : writebackTable.getWritebackMeasure()) {
                 Member measure = null;
                 Datatype datatype = Datatype.NUMERIC;
                 for (Member currentMeasure : this.getMeasures()) {
@@ -249,11 +269,11 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
     }
 
     private void initActions(org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cubeMapping) {
-        for (org.eclipse.daanse.rolap.mapping.model.olap.cube.action.Action mappingAction : cubeMapping.getAction()) {
-            if (mappingAction instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.action.DrillThroughAction mappingDrillThroughAction) {
+        for (Action mappingAction : cubeMapping.getAction()) {
+            if (mappingAction instanceof DrillThroughAction mappingDrillThroughAction) {
                 List<DrillThroughColumn> columns = new ArrayList<>();
 
-                for (org.eclipse.daanse.rolap.mapping.model.olap.cube.action.DrillThroughAttribute mappingDrillThroughAttribute : mappingDrillThroughAction
+                for (DrillThroughAttribute mappingDrillThroughAttribute : mappingDrillThroughAction
                         .getDrillThroughAttribute()) {
                     Dimension dimension = null;
                     Hierarchy hierarchy = null;
@@ -320,7 +340,7 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
                     columns.add(new RolapDrillThroughAttribute(dimension, hierarchy, level, property));
 
                 }
-                for (org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure drillThroughMeasure : mappingDrillThroughAction.getDrillThroughMeasure()) {
+                for (BaseMeasure drillThroughMeasure : mappingDrillThroughAction.getDrillThroughMeasure()) {
                     Member measure = null;
                     for (Member currntMeasure : this.getMeasures()) {
                         if (currntMeasure.getName().equals(drillThroughMeasure.getName())) {
@@ -352,24 +372,24 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
      * @param measureMapping XML measure
      * @return Measure
      */
-    private RolapBaseCubeMeasure createMeasure(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube cubeMapping, RolapLevel measuresLevel, int ordinal,
-            final org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure measureMapping) {
-    	org.eclipse.daanse.cwm.model.cwm.resource.relational.Column columnMapping;
+    private RolapBaseCubeMeasure createMeasure(Cube cubeMapping, RolapLevel measuresLevel, int ordinal,
+            final BaseMeasure measureMapping) {
+    	Column columnMapping;
         RolapSqlExpression measureExp = null;
-        if (measureMapping instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.ColumnBaseMeasure cmm) {
+        if (measureMapping instanceof ColumnBaseMeasure cmm) {
             columnMapping = cmm.getColumn();
-            if (columnMapping instanceof org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn scm) {
+            if (columnMapping instanceof ExpressionColumn scm) {
                 measureExp = new RolapSqlExpression(scm);
-            } else if (columnMapping instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.Column pc) {
+            } else if (columnMapping instanceof Column pc) {
                 measureExp = new RolapColumn(getAlias(getFact()), pc.getName());
-            } else if (measureMapping instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.CountMeasure) {
+            } else if (measureMapping instanceof CountMeasure) {
                 // it's ok if count has no expression; it means 'count(*)'
                 measureExp = null;
             } else {
                 throw new BadMeasureSourceException(cubeMapping.getName(), measureMapping.getName());
             }
         }
-        if (measureMapping instanceof org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.SQLExpressionBaseMeasure cmm) {
+        if (measureMapping instanceof SQLExpressionBaseMeasure cmm) {
             if (cmm.getColumn() != null) {
                 measureExp = new RolapSqlExpression(cmm.getColumn());
             } else {
@@ -378,7 +398,7 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
         }
         // Validate aggregator name. Substitute deprecated "distinct count"
         // with modern "distinct-count".
-        Aggregator aggregator = org.eclipse.daanse.olap.api.relational.RelationalContext
+        Aggregator aggregator = RelationalContext
                 .of(this.getContext()).getAggregationFactory().getAggregator(measureMapping);
         final RolapBaseCubeMeasure measure = new RolapBaseCubeMeasure(this, null, measuresLevel,
                 measureMapping.getName(), measureMapping.getName(), Descriptions.localizedBody(measureMapping, CwmHelper.TYPE_DOCUMENTATION, null).orElse(null),
@@ -433,7 +453,7 @@ public class RolapPhysicalCube extends RolapCube implements PhysicalCube {
     /**
      * Post-initialization, doing things which cannot be done in the constructor.
      */
-    private void init(org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube mappingCube, final List<RolapMember> memberList) {
+    private void init(Cube mappingCube, final List<RolapMember> memberList) {
         // Load calculated members and named sets.
         // (We cannot do this in the constructor, because
         // cannot parse the generated query, because the schema has not been

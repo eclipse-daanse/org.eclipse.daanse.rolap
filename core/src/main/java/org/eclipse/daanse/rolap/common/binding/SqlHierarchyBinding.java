@@ -17,6 +17,7 @@ import java.util.Map;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.rolap.common.member.MemberReader;
 
 /**
  * A hierarchy's binding in the SQL family for the tree the binder builds: the relation its members are
@@ -75,7 +76,7 @@ public final class SqlHierarchyBinding implements StarHierarchyBinding {
     }
 
     @Override
-    public org.eclipse.daanse.rolap.common.member.MemberReader memberReader() {
+    public MemberReader memberReader() {
         throw new UnsupportedOperationException("The tree the binder builds has no member reader: hierarchy "
                 + hierarchy.getUniqueName() + " is read through its loader");
     }

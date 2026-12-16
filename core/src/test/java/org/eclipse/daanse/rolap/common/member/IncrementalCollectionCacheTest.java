@@ -14,6 +14,7 @@ package org.eclipse.daanse.rolap.common.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.TreeSet;
@@ -54,7 +55,7 @@ class IncrementalCollectionCacheTest {
                 new IncrementalCollectionCache<>(BoundedCache.ofEntries(10), TreeSet::new);
         // seed a non-TreeSet entry directly through the backing cache -
         // the incremental facade itself only writes through addToEntry
-        cache.getCache().put("k", new java.util.ArrayList<>(List.of("b", "a")));
+        cache.getCache().put("k", new ArrayList<>(List.of("b", "a")));
 
         cache.addToEntry("k", new TreeSet<>(List.of("a", "c")));
 

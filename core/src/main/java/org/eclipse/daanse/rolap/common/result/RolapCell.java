@@ -50,13 +50,13 @@ import org.eclipse.daanse.olap.api.execution.Execution.Purpose;
 import org.eclipse.daanse.olap.api.execution.ExecutionContext;
 import org.eclipse.daanse.olap.api.execution.ExecutionMetadata;
 import org.eclipse.daanse.olap.api.execution.Statement;
-import org.eclipse.daanse.olap.api.query.component.Literal;
 import org.eclipse.daanse.olap.api.relational.RelationalCell;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.api.relational.SqlStatementI;
+import org.eclipse.daanse.olap.api.result.AllocationPolicy;
 import org.eclipse.daanse.olap.api.result.Axis;
-import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.result.Position;
+import org.eclipse.daanse.olap.api.result.Scenario;
 import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
 import org.eclipse.daanse.olap.result.DrillThroughExpressionCheck;
 import org.eclipse.daanse.olap.result.ResultCell;
@@ -74,7 +74,6 @@ import org.eclipse.daanse.rolap.common.agg.MemberColumnPredicate;
 import org.eclipse.daanse.rolap.common.agg.OrPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.common.writeback.ScenarioImpl;
 import org.eclipse.daanse.rolap.element.RolapCube;
 import org.eclipse.daanse.rolap.element.RolapCubeMember;
 import org.eclipse.daanse.rolap.element.RolapHierarchy;
@@ -116,7 +115,7 @@ public class RolapCell extends ResultCell implements RelationalCell {
         boolean extendedContext)
     {
         return getDrillThroughSQL(
-            new ArrayList<OlapElement>(), extendedContext, 0);
+            new ArrayList<>(), extendedContext, 0);
     }
 
     public String getDrillThroughSQL(
@@ -192,7 +191,7 @@ public class RolapCell extends ResultCell implements RelationalCell {
             aggMgr.getDrillThroughSql(
                 cellRequest,
                 starPredicateSlicer,
-                new ArrayList<OlapElement>(),
+                new ArrayList<>(),
                 true);
 
         ExecutionImpl execution = new ExecutionImpl(connection.getInternalStatement(), ExecuteDurationUtil.executeDurationValue(connection.getContext()));
@@ -491,9 +490,9 @@ public class RolapCell extends ResultCell implements RelationalCell {
 
     @Override
     public void setValue(
-        org.eclipse.daanse.olap.api.result.Scenario scenario,
+        Scenario scenario,
         Object newValue,
-        org.eclipse.daanse.olap.api.result.AllocationPolicy allocationPolicy,
+        AllocationPolicy allocationPolicy,
         Object... allocationArgs)
     {
         if (allocationPolicy == null) {
@@ -502,7 +501,7 @@ public class RolapCell extends ResultCell implements RelationalCell {
                 "Allocation policy must not be null");
         }
         final Member[] members = rolapResult.getCellMembers(pos);
-        org.eclipse.daanse.olap.api.result.Scenario named = prepareForWriteback(members);
+        Scenario named = prepareForWriteback(members);
         if (named != null) {
             scenario = named;
         }

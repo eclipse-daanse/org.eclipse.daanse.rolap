@@ -22,6 +22,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.cube.VirtualCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 
@@ -55,7 +56,7 @@ public class TestCalculatedMeasureAsDefaultMeasureInVCModifier implements Catalo
         VIRTUAL_CUBE_SALES_VS_WAREHOUSE.setName("Sales vs Warehouse");
 
         // Set Profit as default measure
-        VIRTUAL_CUBE_SALES_VS_WAREHOUSE.setDefaultMeasure((org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike) copier.get(CatalogSupplier.CALCULATED_MEMBER_PROFIT));
+        VIRTUAL_CUBE_SALES_VS_WAREHOUSE.setDefaultMeasure((MemberLike) copier.get(CatalogSupplier.CALCULATED_MEMBER_PROFIT));
 
         // Add dimension connector
         VIRTUAL_CUBE_SALES_VS_WAREHOUSE.getDimensionConnectors().add((DimensionConnector) copier.get(CatalogSupplier.CONNECTOR_PRODUCT));

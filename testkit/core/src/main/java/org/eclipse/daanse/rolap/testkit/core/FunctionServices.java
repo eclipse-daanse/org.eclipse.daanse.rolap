@@ -13,6 +13,7 @@
 package org.eclipse.daanse.rolap.testkit.core;
 
 import org.eclipse.daanse.olap.api.function.FunctionService;
+import org.eclipse.daanse.olap.function.services.standard.StandardFunctions;
 
 /**
  * The standard function registry, as the test kit hands it out.
@@ -23,7 +24,7 @@ public final class FunctionServices {
     }
 
     public static FunctionService standard() {
-        FunctionService svc = org.eclipse.daanse.olap.function.services.standard.StandardFunctions.standard();
+        FunctionService svc = StandardFunctions.standard();
         return svc;
     }
 }

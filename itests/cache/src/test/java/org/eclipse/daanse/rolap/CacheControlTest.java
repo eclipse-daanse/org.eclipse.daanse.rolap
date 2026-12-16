@@ -263,7 +263,7 @@ class CacheControlTest {
     void testCreateCellRegion(Context<?> context) {
         // Execute a query.
         final Connection connection =
-            ((Connection) context.getConnectionWithDefaultRole());
+            context.getConnectionWithDefaultRole();
         final CacheControl cacheControl = new CacheControlImpl(connection);
         final CellRegion region =
             createCellRegion(connection, cacheControl);

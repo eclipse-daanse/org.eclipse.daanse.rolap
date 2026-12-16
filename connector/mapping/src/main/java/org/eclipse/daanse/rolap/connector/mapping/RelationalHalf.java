@@ -13,16 +13,31 @@
 package org.eclipse.daanse.rolap.connector.mapping;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
 
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.Classifier;
+import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.Feature;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.ModelElement;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.View;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.RowSets;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.Rows;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
+import org.eclipse.daanse.olap.metadata.relational.AggregationExcludeDef;
+import org.eclipse.daanse.olap.metadata.relational.AggregationTableDef;
 import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.CubeFacts;
 import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
 import org.eclipse.daanse.olap.metadata.relational.InlineTableDef;
 import org.eclipse.daanse.olap.metadata.relational.OrderedColumnDef;
@@ -31,6 +46,11 @@ import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.olap.metadata.relational.SqlExpressionColumnDef;
 import org.eclipse.daanse.olap.metadata.relational.SqlStatement;
 import org.eclipse.daanse.olap.metadata.relational.TableDef;
+import org.eclipse.daanse.olap.metadata.relational.WritebackTableDef;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable;
+import org.eclipse.daanse.rolap.mapping.model.database.aggregation.PatternAggregationTable;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.OrderedColumn;
@@ -39,6 +59,8 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 
 /**
  * The relational half of a mapping as the description's own types: each schema, table and column of the
@@ -116,7 +138,7 @@ public final class RelationalHalf {
         // catalog and still names columns of the original): its tables and columns are those of that name, as
         // ROLAP reads them by name -- one database, one description
         for (Map.Entry<Schema, DatabaseSchemaDef> met : schemas.entrySet()) {
-            if (java.util.Objects.equals(met.getKey().getName(), schema.getName())) {
+            if (Objects.equals(met.getKey().getName(), schema.getName())) {
                 DatabaseSchemaDef same = met.getValue();
                 schemas.put(schema, same);
                 for (ModelElement element : schema.getOwnedElement() == null ? List.<ModelElement>of()
@@ -131,12 +153,12 @@ public final class RelationalHalf {
         }
         // a mapping may hold two tables of one name in a schema (tests add the same aggregation table again);
         // the database knows one, and ROLAP finds the first by name -- so does the description
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        Set<String> seen = new HashSet<>();
         DatabaseSchemaDef built = DatabaseSchemaDef.build(schema.getName(), s -> {
             for (ModelElement element : schema.getOwnedElement() == null ? List.<ModelElement>of() : schema.getOwnedElement()) {
                 if (element instanceof NamedColumnSet member
-                        && seen.add(member.getName().toLowerCase(java.util.Locale.ROOT))) {
-                    s.add(member.getName(), member instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.View
+                        && seen.add(member.getName().toLowerCase(Locale.ROOT))) {
+                    s.add(member.getName(), member instanceof View
                             ? TableDef.Kind.VIEW : TableDef.Kind.TABLE, null, t -> columnsOf(member, t));
                 }
             }
@@ -154,10 +176,10 @@ public final class RelationalHalf {
      * A cube's facts: its source, the aggregation tables and excludes the mapping keeps on the fact table, and the
      * writeback table. The description hangs them on the cube (CubeFacts), not on the source, which is a value.
      */
-    public org.eclipse.daanse.olap.metadata.relational.CubeFacts facts(org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube cube,
-            java.util.function.Function<org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector, String> usageName) {
-        List<org.eclipse.daanse.olap.metadata.relational.AggregationTableDef> aggregationTables = new ArrayList<>();
-        List<org.eclipse.daanse.olap.metadata.relational.AggregationExcludeDef> excludes = new ArrayList<>();
+    public CubeFacts facts(PhysicalCube cube,
+            Function<DimensionConnector, String> usageName) {
+        List<AggregationTableDef> aggregationTables = new ArrayList<>();
+        List<AggregationExcludeDef> excludes = new ArrayList<>();
         if (cube.getSource() instanceof TableSource facts) {
             for (var table : facts.getAggregationTables()) {
                 aggregationTables.add(aggregationTable(table));
@@ -165,41 +187,41 @@ public final class RelationalHalf {
             excludes.addAll(excludes(facts.getAggregationExcludes()));
         }
         var writeback = cube.getWritebackTable();
-        return new org.eclipse.daanse.olap.metadata.relational.CubeFacts(source(cube.getSource()), aggregationTables, excludes, writeback == null ? null
-                : new org.eclipse.daanse.olap.metadata.relational.WritebackTableDef(writeback.getName(), writeback.getSchema(),
-                        writeback.getWritebackAttribute().stream().map(a -> new org.eclipse.daanse.olap.metadata.relational.WritebackTableDef.Attribute(
+        return new CubeFacts(source(cube.getSource()), aggregationTables, excludes, writeback == null ? null
+                : new WritebackTableDef(writeback.getName(), writeback.getSchema(),
+                        writeback.getWritebackAttribute().stream().map(a -> new WritebackTableDef.Attribute(
                                 usageName.apply(a.getDimensionConnector()), column(a.getColumn()))).toList(),
-                        writeback.getWritebackMeasure().stream().map(m -> new org.eclipse.daanse.olap.metadata.relational.WritebackTableDef.Measure(
+                        writeback.getWritebackMeasure().stream().map(m -> new WritebackTableDef.Measure(
                                 m.getName(), column(m.getColumn()), m.isEditable())).toList()));
     }
 
-    private org.eclipse.daanse.olap.metadata.relational.AggregationTableDef aggregationTable(org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationTable table) {
-        var columns = new org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.Columns(
+    private AggregationTableDef aggregationTable(AggregationTable table) {
+        var columns = new AggregationTableDef.Columns(
                 table.getAggregationFactCount() == null ? null : column(table.getAggregationFactCount().getColumn()),
                 table.getAggregationIgnoreColumns().stream().map(c -> column(c.getColumn())).toList(),
-                table.getAggregationForeignKeys().stream().map(k -> new org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.ForeignKey(
+                table.getAggregationForeignKeys().stream().map(k -> new AggregationTableDef.ForeignKey(
                         column(k.getFactColumn()), column(k.getAggregationColumn()))).toList(),
-                table.getAggregationMeasures().stream().map(m -> new org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.Measure(m.getName(),
+                table.getAggregationMeasures().stream().map(m -> new AggregationTableDef.Measure(m.getName(),
                         column(m.getColumn()), m.getRollupType())).toList(),
-                table.getAggregationLevels().stream().map(l -> new org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.Level(l.getName(),
+                table.getAggregationLevels().stream().map(l -> new AggregationTableDef.Level(l.getName(),
                         column(l.getColumn()), column(l.getNameColumn()), column(l.getCaptionColumn()),
                         l.getOrdinalColumns().stream().map(this::column).toList(), l.isCollapsed(),
-                        l.getAggregationLevelProperties().stream().map(p -> new org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.LevelProperty(
+                        l.getAggregationLevelProperties().stream().map(p -> new AggregationTableDef.LevelProperty(
                                 p.getName(), column(p.getColumn()))).toList())).toList(),
-                table.getAggregationMeasureFactCounts().stream().map(f -> new org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.MeasureFactCount(
+                table.getAggregationMeasureFactCounts().stream().map(f -> new AggregationTableDef.MeasureFactCount(
                         column(f.getFactColumn()), column(f.getColumn()))).toList());
         return switch (table) {
-        case org.eclipse.daanse.rolap.mapping.model.database.aggregation.ExplicitAggregationTable named -> new org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.ByName(
+        case ExplicitAggregationTable named -> new AggregationTableDef.ByName(
                 named.getTable() == null ? null : table(named.getTable()), rowCount(named.getApproxRowCount()), columns, named.isIgnorecase());
-        case org.eclipse.daanse.rolap.mapping.model.database.aggregation.PatternAggregationTable pattern -> new org.eclipse.daanse.olap.metadata.relational.AggregationTableDef.ByPattern(
+        case PatternAggregationTable pattern -> new AggregationTableDef.ByPattern(
                 pattern.getPattern(), excludes(pattern.getExcludes()), columns, pattern.isIgnorecase());
         default -> throw new UnsupportedOperationException(
                 "The mapping connector does not translate this yet: an aggregation table " + table.eClass().getName());
         };
     }
 
-    private static List<org.eclipse.daanse.olap.metadata.relational.AggregationExcludeDef> excludes(List<org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude> excludes) {
-        return excludes.stream().map(e -> new org.eclipse.daanse.olap.metadata.relational.AggregationExcludeDef(e.getName(), e.getPattern(), e.isIgnorecase()))
+    private static List<AggregationExcludeDef> excludes(List<AggregationExclude> excludes) {
+        return excludes.stream().map(e -> new AggregationExcludeDef(e.getName(), e.getPattern(), e.isIgnorecase()))
                 .toList();
     }
 
@@ -221,26 +243,26 @@ public final class RelationalHalf {
         return table;
     }
 
-    private static void columnsOf(org.eclipse.daanse.cwm.model.cwm.objectmodel.core.Classifier owner,
+    private static void columnsOf(Classifier owner,
             DatabaseSchemaDef.TableBuilder table) {
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        Set<String> seen = new HashSet<>();
         // a partial model (a test double of a table) may hold no feature list at all
-        for (var feature : owner.getFeature() == null ? List.<org.eclipse.daanse.cwm.model.cwm.objectmodel.core.Feature>of() : owner.getFeature()) {
+        for (var feature : owner.getFeature() == null ? List.<Feature>of() : owner.getFeature()) {
             // a column named twice is one column of the database, the first
             if (feature instanceof Column column && !(column instanceof ExpressionColumn)
-                    && seen.add(column.getName().toLowerCase(java.util.Locale.ROOT))) {
+                    && seen.add(column.getName().toLowerCase(Locale.ROOT))) {
                 // the type the database declares, as SQL names it (an inline table hands it to its VALUES SQL) and as
                 // JDBC codes it (the SQL family types a level's key by it, as RolapLevel does from the CWM type)
                 // its size, scale and whether it takes NULL, as DBSCHEMA_COLUMNS shows them (RolapCatalog)
-                var simple = column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType st
+                var simple = column.getType() instanceof SQLSimpleType st
                         ? st : null;
                 table.column(column.getName(), null,
                         simple == null ? null : (int) simple.getCharacterMaximumLength(),
                         simple == null ? null : (int) simple.getNumericScale(),
                         column.getIsNullable() == null || column.getIsNullable().getValue() == 1,
                         column.getType() == null ? null : column.getType().getName(),
-                        column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType st
-                                ? org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes.jdbcType(st)
+                        column.getType() instanceof SQLSimpleType st
+                                ? SQLSimpleTypes.jdbcType(st)
                                 : null);
             }
         }
@@ -254,15 +276,15 @@ public final class RelationalHalf {
     private static PhysicalColumnDef typed(Column column, TableDef table) {
         return new PhysicalColumnDef(column.getName(), table, null, null, null, true,
                 column.getType() == null ? null : column.getType().getName(),
-                column.getType() instanceof org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType st
-                        ? org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes.jdbcType(st)
+                column.getType() instanceof SQLSimpleType st
+                        ? SQLSimpleTypes.jdbcType(st)
                         : null);
     }
 
-    private void register(org.eclipse.daanse.cwm.model.cwm.objectmodel.core.Classifier owner, TableDef table) {
+    private void register(Classifier owner, TableDef table) {
         tables.put(owner, table);
         // a partial model (a test double of a table) may hold no feature list at all
-        for (var feature : owner.getFeature() == null ? List.<org.eclipse.daanse.cwm.model.cwm.objectmodel.core.Feature>of() : owner.getFeature()) {
+        for (var feature : owner.getFeature() == null ? List.<Feature>of() : owner.getFeature()) {
             if (feature instanceof Column column && !(column instanceof ExpressionColumn)) {
                 // a table of a name met before maps onto the first; a column only it names stands beside it
                 ColumnDef described = table.column(column.getName()).<ColumnDef>map(c -> c).orElse(null);
@@ -322,9 +344,9 @@ public final class RelationalHalf {
         TableDef table = inlineTable(inline);
         List<List<Object>> rows = new ArrayList<>();
         if (inline.getExtent() != null) {
-            for (var row : org.eclipse.daanse.cwm.model.cwm.resource.relational.util.RowSets.rows(inline.getExtent())) {
+            for (var row : RowSets.rows(inline.getExtent())) {
                 Map<String, Object> byName = new LinkedHashMap<>();
-                for (var slot : org.eclipse.daanse.cwm.model.cwm.resource.relational.util.Rows.slots(row)) {
+                for (var slot : Rows.slots(row)) {
                     byName.put(((Column) slot.getFeature()).getName(), slot.getDataValue());
                 }
                 List<Object> values = new ArrayList<>();

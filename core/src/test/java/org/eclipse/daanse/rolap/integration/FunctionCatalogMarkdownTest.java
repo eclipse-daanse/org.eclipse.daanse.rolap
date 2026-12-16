@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -198,7 +199,7 @@ class FunctionCatalogMarkdownTest {
         if (types == null || types.length == 0) {
             return "—";
         }
-        return String.join(", ", java.util.Arrays.stream(types).map(String::valueOf).toList());
+        return String.join(", ", Arrays.stream(types).map(String::valueOf).toList());
     }
 
     private String atomKind(OperationAtom atom) {

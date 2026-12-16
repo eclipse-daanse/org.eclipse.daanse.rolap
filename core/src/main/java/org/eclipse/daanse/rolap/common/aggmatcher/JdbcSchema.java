@@ -41,11 +41,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
-
+import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
+import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
+import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
+import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.olap.metadata.relational.TableDef;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.slf4j.Logger;
@@ -176,7 +181,7 @@ public class JdbcSchema {
                 public RolapStar.Measure rMeasure;
 
                 // hierarchy stuff
-                public org.eclipse.daanse.olap.metadata.relational.RelationalSource relation;
+                public RelationalSource relation;
                 public SqlExpression joinExp;
                 public String levelColumnName;
 
@@ -188,7 +193,7 @@ public class JdbcSchema {
 
                 // agg stuff
                 public boolean collapsed = false;
-                public org.eclipse.daanse.olap.api.element.Level level = null;
+                public Level level = null;
 
                 // for subtables
                 public RolapStar.Table rTable;
@@ -244,10 +249,10 @@ public class JdbcSchema {
                 }
 
                 public List<RolapSqlExpression> getOrdinalExps() {
-                    List<RolapSqlExpression> ordinalExps = new ArrayList<RolapSqlExpression>();
+                    List<RolapSqlExpression> ordinalExps = new ArrayList<>();
                     if (ordinalColumns != null && !ordinalColumns.isEmpty()) {
                     	for (Column ordinalColumn : ordinalColumns) {
-                            ordinalExps.add(new org.eclipse.daanse.rolap.element.RolapColumn(
+                            ordinalExps.add(new RolapColumn(
                                     getTable().getName(), ordinalColumn.getName()));
                     	}
                     }
@@ -258,7 +263,7 @@ public class JdbcSchema {
                     RolapSqlExpression captionExp = null;
                     if (captionColumn != null) {
                         captionExp =
-                            new org.eclipse.daanse.rolap.element.RolapColumn(
+                            new RolapColumn(
                                 getTable().getName(), captionColumn.getName());
                     }
                     return captionExp;
@@ -275,7 +280,7 @@ public class JdbcSchema {
                     {
                         map.put(
                             entry.getKey(),
-                            new org.eclipse.daanse.rolap.element.RolapColumn(
+                            new RolapColumn(
                                 getTable().getName(),
                                 entry.getValue().getName()));
                     }
@@ -350,7 +355,7 @@ public class JdbcSchema {
              */
             private boolean isNullable;
 
-            public final org.eclipse.daanse.rolap.element.RolapColumn column;
+            public final RolapColumn column;
 
             private final List<JdbcSchema.Table.Column.Usage> usages;
 
@@ -363,7 +368,7 @@ public class JdbcSchema {
             public Column(final String name) {
                 this.name = name;
                 this.column =
-                    new org.eclipse.daanse.rolap.element.RolapColumn(
+                    new RolapColumn(
                         JdbcSchema.Table.this.getName(),
                         name);
                 this.usages = new ArrayList<>();
@@ -657,20 +662,20 @@ public class JdbcSchema {
         private final String tableType;
 
         /** The table as the description has it. */
-        private final org.eclipse.daanse.olap.metadata.relational.TableDef modelTable;
+        private final TableDef modelTable;
 
         /** The table as a relation of the star reads it, once it is the fact or an aggregate of a star. */
-        public org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table;
+        public RelationalSource.Table table;
 
         private Table(final String name, String tableType,
-                List<org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef> list,
-                org.eclipse.daanse.olap.metadata.relational.TableDef modelTable) {
+                List<PhysicalColumnDef> list,
+                TableDef modelTable) {
             this.name = name;
             this.tableUsageType = TableUsageType.UNKNOWN;
             this.tableType = tableType;
             this.modelTable = modelTable;
 
-            for (org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef described : list) {
+            for (PhysicalColumnDef described : list) {
                 String typeName = described.sqlType().orElse(null);
                 int type = described.jdbcType().orElse(0);
                 Integer columnSize = described.size().orElse(0);
@@ -678,7 +683,7 @@ public class JdbcSchema {
                 // the description keeps neither the radix nor the octet length JDBC reports; only the generator of
                 // aggregate-table scripts prints them (AggGen): the radix of every SQL number is 10, and an octet
                 // per character
-                boolean numeric = type == java.sql.Types.NUMERIC || type == java.sql.Types.DECIMAL;
+                boolean numeric = type == Types.NUMERIC || type == Types.DECIMAL;
                 int numPrecRadix = numeric ? 10 : 0;
                 int charOctetLength = columnSize;
 
@@ -814,7 +819,7 @@ public class JdbcSchema {
             return tableType;
         }
 
-        public org.eclipse.daanse.olap.metadata.relational.TableDef getModelTable() {
+        public TableDef getModelTable() {
             return modelTable;
         }
 
@@ -864,7 +869,7 @@ public class JdbcSchema {
         }
     }
 
-    private final org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef databaseSchema;
+    private final DatabaseSchemaDef databaseSchema;
 
     /**
      * Tables by name. We use a sorted map so {@link #getTables()}'s output
@@ -874,7 +879,7 @@ public class JdbcSchema {
         new TreeMap<>();
 
 	/** The tables and views of a database schema as the catalog describes them. */
-	public JdbcSchema(final org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef databaseSchema) {
+	public JdbcSchema(final DatabaseSchemaDef databaseSchema) {
 		this.databaseSchema = databaseSchema;
 		loadTables();
 	}
@@ -923,7 +928,7 @@ public class JdbcSchema {
      * Gets all of the tables (and views) in the database.
      */
 	protected void loadTables() {
-		for (org.eclipse.daanse.olap.metadata.relational.TableDef described : databaseSchema.tables()) {
+		for (TableDef described : databaseSchema.tables()) {
 			Table table = new Table(described.name(), described.kind().name(), described.columns(), described);
 			getLogger().debug("Adding table {}", described.name());
 			tables.put(table.getName(), table);

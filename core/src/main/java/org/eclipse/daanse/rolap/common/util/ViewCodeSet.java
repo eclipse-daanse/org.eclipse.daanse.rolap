@@ -17,6 +17,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
+
 /**
  * Holds the per-dialect SQL variants of a view or inline source as a {@code dialect-name -> SQL}
  * map. The live dialect is picked at render time by {@code DialectSqlRenderer} (via a
@@ -27,9 +29,9 @@ public class ViewCodeSet {
 
     /** The per-dialect variants of a mapping-model view/table SQL definition. */
     public static ViewCodeSet fromMappingSqlStatement(
-            List<? extends org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement> sqls) {
+            List<? extends SqlStatement> sqls) {
         ViewCodeSet codeSet = new ViewCodeSet();
-        for (org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sql : sqls) {
+        for (SqlStatement sql : sqls) {
             for (String dialect : sql.getDialects()) {
                 codeSet.put(dialect, sql.getBody());
             }

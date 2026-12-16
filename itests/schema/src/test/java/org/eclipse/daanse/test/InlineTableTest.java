@@ -63,13 +63,11 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
-import org.eclipse.daanse.rolap.testkit.junit.api.DbScope;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.junit.jupiter.api.Test;
 
 import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
-import org.eclipse.daanse.test.FoodmartData;
 /**
  * Unit test for the InlineTable element, defining tables whose values are held
  * in the Mondrian schema file, not in the database.
@@ -193,11 +191,11 @@ class InlineTableTest {
             catalog = EmfUtil.copy((CatalogImpl) cat);
 
             // Create columns for inline table
-            Column promoIdColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column promoIdColumn = RelationalFactory.eINSTANCE.createColumn();
             promoIdColumn.setName("promo_id");
             promoIdColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-            Column promoNameColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column promoNameColumn = RelationalFactory.eINSTANCE.createColumn();
             promoNameColumn.setName("promo_name");
             promoNameColumn.setType(SQLSimpleTypes.varcharType(255));
             // promoNameColumn.setCharOctetLength(20);
@@ -437,11 +435,11 @@ class InlineTableTest {
             StandardDimension SHARED_DIMENSION;
 
             // Create columns for inline table
-            PROMO_ID_COLUMN = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            PROMO_ID_COLUMN = RelationalFactory.eINSTANCE.createColumn();
             PROMO_ID_COLUMN.setName("promo_id");
             PROMO_ID_COLUMN.setType(SQLSimpleTypes.Sql99.integerType());
 
-            PROMO_NAME_COLUMN = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            PROMO_NAME_COLUMN = RelationalFactory.eINSTANCE.createColumn();
             PROMO_NAME_COLUMN.setName("promo_name");
             PROMO_NAME_COLUMN.setType(SQLSimpleTypes.varcharType(255));
             // PROMO_NAME_COLUMN.setCharOctetLength(20);
@@ -709,12 +707,12 @@ class InlineTableTest {
             catalog = EmfUtil.copy((CatalogImpl) cat);
 
             // Create columns for nation inline table
-            Column nationNameColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column nationNameColumn = RelationalFactory.eINSTANCE.createColumn();
             nationNameColumn.setName("nation_name");
             nationNameColumn.setType(SQLSimpleTypes.varcharType(255));
             // nationNameColumn.setCharOctetLength(20);
 
-            Column nationShortcodeColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column nationShortcodeColumn = RelationalFactory.eINSTANCE.createColumn();
             nationShortcodeColumn.setName("nation_shortcode");
             nationShortcodeColumn.setType(SQLSimpleTypes.varcharType(255));
             // nationShortcodeColumn.setCharOctetLength(20);
@@ -1031,11 +1029,11 @@ class InlineTableTest {
             catalog = EmfUtil.copy((CatalogImpl) cat);
 
             // Create columns for inline promo table
-            Column idColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column idColumn = RelationalFactory.eINSTANCE.createColumn();
             idColumn.setName("id");
             idColumn.setType(SQLSimpleTypes.Sql99.integerType());
 
-            Column dateColumn = org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory.eINSTANCE.createColumn();
+            Column dateColumn = RelationalFactory.eINSTANCE.createColumn();
             dateColumn.setName("date");
             dateColumn.setType(SQLSimpleTypes.Sql99.dateType());
 

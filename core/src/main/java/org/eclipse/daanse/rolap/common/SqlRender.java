@@ -13,12 +13,18 @@
  */
 package org.eclipse.daanse.rolap.common;
 
+import org.eclipse.daanse.rolap.common.sqlbuild.CommentedSqlLog;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
+import org.eclipse.daanse.sql.statement.api.model.Statement;
 import org.eclipse.daanse.sql.statement.api.render.RenderOptions;
 import org.eclipse.daanse.sql.statement.api.render.RenderedSql;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The single entry point for rendering a dialect-free statement/predicate to dialect SQL. Producers build
@@ -31,8 +37,8 @@ public final class SqlRender {
     /** Diagnostic channel for the commented-SQL double-render (see {@link #logCommented}); enabled purely by
      *  logback configuration — no system property needed. Distinct from the file log in {@code CommentedSqlLog}
      *  (which is gated on {@code -Ddaanse.sql.commentlog.dir}). */
-    private static final org.slf4j.Logger COMMENTED_SQL_LOGGER =
-            org.slf4j.LoggerFactory.getLogger("org.eclipse.daanse.rolap.sql.CommentedSql");
+    private static final Logger COMMENTED_SQL_LOGGER =
+            LoggerFactory.getLogger("org.eclipse.daanse.rolap.sql.CommentedSql");
 
     /** Multi-line, comments-on options for the diagnostic commented copy (readable regardless of the executed
      *  query's formatting). */
@@ -47,14 +53,14 @@ public final class SqlRender {
      * As {@link #render(SelectStatement, Dialect)} for any {@code Statement} — the writeback view
      * renders a {@code SetOperation} (fact UNION ALL writeback UNION ALL session rows) directly.
      */
-    public static RenderedSql render(org.eclipse.daanse.sql.statement.api.model.Statement statement,
+    public static RenderedSql render(Statement statement,
             Dialect dialect) {
-        return new org.eclipse.daanse.sql.statement.render.DialectSqlRenderer(dialect)
-            .render(statement, org.eclipse.daanse.sql.statement.api.render.RenderOptions.compact());
+        return new DialectSqlRenderer(dialect)
+            .render(statement, RenderOptions.compact());
     }
 
     public static RenderedSql render(SelectStatement statement, Dialect dialect) {
-        org.eclipse.daanse.rolap.common.sqlbuild.CommentedSqlLog.append(statement, dialect);
+        CommentedSqlLog.append(statement, dialect);
         DialectSqlRenderer renderer = new DialectSqlRenderer(dialect);
         logCommented(renderer, statement);
         return renderer.render(statement);
@@ -62,7 +68,7 @@ public final class SqlRender {
 
     /** Renders a statement with explicit render options. */
     public static RenderedSql render(SelectStatement statement, Dialect dialect, RenderOptions options) {
-        org.eclipse.daanse.rolap.common.sqlbuild.CommentedSqlLog.append(statement, dialect);
+        CommentedSqlLog.append(statement, dialect);
         DialectSqlRenderer renderer = new DialectSqlRenderer(dialect);
         logCommented(renderer, statement);
         return renderer.render(statement, options);
@@ -92,7 +98,7 @@ public final class SqlRender {
 
     /** Renders a single scalar expression to its dialect SQL fragment (e.g. a native-SQL column). */
     public static String renderExpression(
-            org.eclipse.daanse.sql.statement.api.expression.SqlExpression expression, Dialect dialect) {
+            SqlExpression expression, Dialect dialect) {
         return new DialectSqlRenderer(dialect).renderExpression(expression);
     }
 }

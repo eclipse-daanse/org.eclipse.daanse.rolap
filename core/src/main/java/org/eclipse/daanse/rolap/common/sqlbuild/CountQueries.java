@@ -12,14 +12,22 @@
  *   Stefan Bischof (bipolis.org) - initial
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
-
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.sql.statement.api.Expressions;
+import org.eclipse.daanse.sql.statement.api.From;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
+import org.eclipse.daanse.sql.statement.api.model.FromClause;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
+import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 
 /**
  * The cardinality/count SELECTs (split out of {@link TupleSqlMapper}, pure code motion): the
@@ -45,7 +53,7 @@ public final class CountQueries {
      */
     public static boolean countSupports(Level targetLevel) {
         Hierarchy hierarchy = targetLevel.getHierarchy();
-        org.eclipse.daanse.olap.metadata.relational.RelationalSource relation = Star.of(hierarchy).relation();
+        RelationalSource relation = Star.of(hierarchy).relation();
         if (relation == null) {
             return false;
         }
@@ -72,8 +80,8 @@ public final class CountQueries {
         Hierarchy hierarchy = targetLevel.getHierarchy();
         List<? extends Level> levels = hierarchy.getLevels();
 
-        List<Level> keyLevels = new java.util.ArrayList<>();
-        java.util.Set<String> keyTables = new java.util.LinkedHashSet<>();
+        List<Level> keyLevels = new ArrayList<>();
+        Set<String> keyTables = new LinkedHashSet<>();
         for (int i = targetLevel.getDepth(); i >= 0; i--) {
             Level level = levels.get(i);
             if (level.isAll()) {
@@ -86,8 +94,8 @@ public final class CountQueries {
             }
         }
 
-        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), keyTables);
-        org.eclipse.daanse.sql.statement.api.model.FromClause from =
+        Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), keyTables);
+        FromClause from =
                 DescribedRelations.fromReferenced(Star.of(hierarchy).relation(), fromTables);
         if (from == null) {
             from = DescribedRelations.from(Star.of(hierarchy).relation());
@@ -98,9 +106,9 @@ public final class CountQueries {
         // comments only in the formatted diagnostic mode; the executed SQL is unchanged).
         inner.header("distinct level keys");
         inner.distinct(true);
-        inner.from(org.eclipse.daanse.sql.statement.api.From.commentBase(from,
+        inner.from(From.commentBase(from,
                 TupleSqlMapper.baseTableComment(targetLevel,
-                        org.eclipse.daanse.sql.statement.api.From.baseAlias(from))));
+                        From.baseAlias(from))));
         for (Level level : keyLevels) {
             inner.project(JoinPlanner.expressionFor(Star.of(level).keyExp()), null, null,
                     "level key " + level.getUniqueName());
@@ -111,10 +119,10 @@ public final class CountQueries {
         outer.footerComment("cardinality probe (count distinct keys)");
         // Structured node that renders exactly as lower-case "count(*)": the renderer's Call
         // branch emits the aggregate NAME verbatim (no dialect consulted), and Raw("*") verbatim.
-        outer.project(org.eclipse.daanse.sql.statement.api.Expressions.aggregate(
-                "count", org.eclipse.daanse.sql.statement.api.Expressions.star()), null);
-        outer.from(org.eclipse.daanse.sql.statement.api.From.subquery(inner.build(),
-                org.eclipse.daanse.sql.statement.api.model.TableAlias.of("init")));
+        outer.project(Expressions.aggregate(
+                "count", Expressions.star()), null);
+        outer.from(From.subquery(inner.build(),
+                TableAlias.of("init")));
         return outer.build();
     }
 
@@ -138,10 +146,10 @@ public final class CountQueries {
      */
     public static SelectStatement leafCountSql(Level level) {
         Hierarchy hierarchy = level.getHierarchy();
-        java.util.Set<String> keyTables = new java.util.LinkedHashSet<>();
+        Set<String> keyTables = new LinkedHashSet<>();
         TupleSqlMapper.addAlias(keyTables, Star.of(level).keyExp());
-        java.util.Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), keyTables);
-        org.eclipse.daanse.sql.statement.api.model.FromClause from =
+        Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), keyTables);
+        FromClause from =
                 DescribedRelations.fromReferenced(Star.of(hierarchy).relation(), fromTables);
         if (from == null) {
             from = DescribedRelations.from(Star.of(hierarchy).relation());
@@ -151,10 +159,10 @@ public final class CountQueries {
         b.header("level cardinality " + level.getUniqueName());
         b.footerComment("cardinality probe (count rows)");
         // Structured node that renders exactly as lower-case "count(*)" (see levelMemberCountSql).
-        b.project(org.eclipse.daanse.sql.statement.api.Expressions.aggregate(
-                "count", org.eclipse.daanse.sql.statement.api.Expressions.star()), null);
-        b.from(org.eclipse.daanse.sql.statement.api.From.commentBase(from,
-                TupleSqlMapper.baseTableComment(level, org.eclipse.daanse.sql.statement.api.From.baseAlias(from))));
+        b.project(Expressions.aggregate(
+                "count", Expressions.star()), null);
+        b.from(From.commentBase(from,
+                TupleSqlMapper.baseTableComment(level, From.baseAlias(from))));
         return b.build();
     }
 
@@ -170,24 +178,24 @@ public final class CountQueries {
      * {@code TableSource} (a view / inline aggregate fact is outside this trivial builder's scope).
      */
     public static SelectStatement aggTableCountSql(
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource relation,
+            RelationalSource relation,
             String alias) {
-        if (!(relation instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table ts)
+        if (!(relation instanceof RelationalSource.Table ts)
                 || ts.table() == null
                 || ts.table().name() == null || ts.table().name().isBlank()) {
             return null;
         }
         String schema = DescribedRelations.schemaOf(ts);
-        org.eclipse.daanse.sql.statement.api.model.TableAlias tableAlias =
-                org.eclipse.daanse.sql.statement.api.model.TableAlias.of(alias);
-        org.eclipse.daanse.sql.statement.api.model.FromClause from = schema == null
-                ? org.eclipse.daanse.sql.statement.api.From.table(ts.table().name(), tableAlias)
-                : org.eclipse.daanse.sql.statement.api.From.table(schema, ts.table().name(), tableAlias);
+        TableAlias tableAlias =
+                TableAlias.of(alias);
+        FromClause from = schema == null
+                ? From.table(ts.table().name(), tableAlias)
+                : From.table(schema, ts.table().name(), tableAlias);
         SelectStatementBuilder b = SelectStatementBuilder.create();
         // Structured node that renders exactly as lower-case "count(*)" (see levelMemberCountSql):
         // the aggregate NAME is emitted verbatim and Raw("*") verbatim, no dialect consulted.
-        b.project(org.eclipse.daanse.sql.statement.api.Expressions.aggregate(
-                "count", org.eclipse.daanse.sql.statement.api.Expressions.star()), null);
+        b.project(Expressions.aggregate(
+                "count", Expressions.star()), null);
         b.from(from);
         return b.build();
     }

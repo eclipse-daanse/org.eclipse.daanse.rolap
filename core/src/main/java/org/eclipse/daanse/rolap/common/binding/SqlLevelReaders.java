@@ -12,11 +12,20 @@
  */
 package org.eclipse.daanse.rolap.common.binding;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.LevelType;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.key.BitKey;
+import org.eclipse.daanse.olap.runtime.RuntimeDataMember;
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
+import org.eclipse.daanse.rolap.common.agg.ListColumnPredicate;
 import org.eclipse.daanse.rolap.common.agg.ValueColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
@@ -43,7 +52,7 @@ final class SqlLevelReaders {
         if (level.isAll()) {
             return (member, baseCube, request) -> false;
         }
-        if (level.getLevelType() == org.eclipse.daanse.olap.api.element.LevelType.NULL) {
+        if (level.getLevelType() == LevelType.NULL) {
             return (member, baseCube, request) -> true;
         }
         Regular regular = new Regular(binding);
@@ -70,14 +79,14 @@ final class SqlLevelReaders {
 
         @Override
         public boolean constrainRequest(Member member, Cube baseCube, CellRequest request) {
-            if (member instanceof org.eclipse.daanse.olap.runtime.RuntimeDataMember) {
+            if (member instanceof RuntimeDataMember) {
                 // a data member reads the parent's own rows: its key, neither closure nor descendants, as ROLAP's
                 // data member (getDataMember() null there) takes the regular reader
                 return regular.constrainRequest(member, baseCube, request);
             }
             RolapStar.Column closure = binding.closureColumn(baseCube);
             if (closure == null && !request.drillThrough && !member.isCalculated()
-                    && member instanceof org.eclipse.daanse.olap.runtime.RuntimeMember inner
+                    && member instanceof RuntimeMember inner
                     && !inner.childMembers().isEmpty()) {
                 return constrainToDescendants(inner, baseCube, request);
             }
@@ -95,25 +104,25 @@ final class SqlLevelReaders {
          * all its descendants -- a compound predicate, as a compound slicer is one, so the cell stays one cell.
          * The loader holds a parent-child hierarchy whole, so the descendants are known.
          */
-        private boolean constrainToDescendants(org.eclipse.daanse.olap.runtime.RuntimeMember member,
+        private boolean constrainToDescendants(RuntimeMember member,
                 Cube baseCube, CellRequest request) {
             RolapStar.Column column = binding.starKeyColumn(baseCube);
             if (column == null) {
                 return regular.constrainRequest(member, baseCube, request);
             }
-            java.util.List<StarColumnPredicate> keys = new java.util.ArrayList<>();
-            java.util.ArrayDeque<org.eclipse.daanse.olap.runtime.RuntimeMember> open = new java.util.ArrayDeque<>();
+            List<StarColumnPredicate> keys = new ArrayList<>();
+            ArrayDeque<RuntimeMember> open = new ArrayDeque<>();
             open.add(member);
             while (!open.isEmpty()) {
-                org.eclipse.daanse.olap.runtime.RuntimeMember next = open.poll();
+                RuntimeMember next = open.poll();
                 keys.add(new ValueColumnPredicate(column, Star.keyOf(next).key()));
                 open.addAll(next.childMembers());
             }
-            org.eclipse.daanse.olap.key.BitKey bitKey =
-                    org.eclipse.daanse.olap.key.BitKey.Factory.makeBitKey(column.getStar().getColumnCount());
+            BitKey bitKey =
+                    BitKey.Factory.makeBitKey(column.getStar().getColumnCount());
             bitKey.set(column.getBitPosition());
             request.addAggregateList(bitKey,
-                    new org.eclipse.daanse.rolap.common.agg.ListColumnPredicate(column, keys));
+                    new ListColumnPredicate(column, keys));
             return false;
         }
 

@@ -1752,7 +1752,7 @@ class NativizeSetFunDefTest extends BatchTestCase {
         final String expectedQuery)
     {
         ExecutionImpl execution = new ExecutionImpl(
-            ((org.eclipse.daanse.olap.api.connection.Connection) connection).getInternalStatement(),
+            connection.getInternalStatement(),
             Optional.of(Duration.ofMinutes(5)));
         ExecutionMetadata metadata = ExecutionMetadata.of(NativizeSetFunDefTest.class.getName(), NativizeSetFunDefTest.class.getName(), null, 0);
         String actualOutput =

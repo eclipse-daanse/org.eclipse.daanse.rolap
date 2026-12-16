@@ -18,13 +18,22 @@ import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Supplier;
 
 import org.eclipse.daanse.olap.api.cache.CatalogCache;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
+import org.eclipse.daanse.olap.core.AbstractBasicContext;
+import org.eclipse.daanse.olap.metadata.model.CatalogDef;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.ConnectionKey;
+import org.eclipse.daanse.rolap.common.agg.AggregationManager;
+import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.element.RolapCatalog;
+import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +42,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.RemovalListener;
 import com.github.benmanes.caffeine.cache.stats.CacheStats;
-import org.eclipse.daanse.rolap.common.catalog.CatalogContentKey;
 
 /**
  * Thread-safe pool of RolapCatalog instances on one Caffeine cache.
@@ -175,8 +183,8 @@ public class RolapCatalogCache implements CatalogCache {
             }).build();
 
     /** Runs eviction-caused catalog teardown off the reader threads. */
-    private static final java.util.concurrent.ExecutorService EVICTION_CLEANUP =
-        java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+    private static final ExecutorService EVICTION_CLEANUP =
+        Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "daanse.rolap.catalogEvictionCleanup");
             thread.setDaemon(true);
             return thread;
@@ -213,11 +221,11 @@ public class RolapCatalogCache implements CatalogCache {
      * @param connectionProps connection properties containing cache and timeout settings
      * @return the cached or newly created catalog
      */
-    public SqlCatalog getOrCreateCatalog(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping, final ConnectionProps connectionProps) {
+    public SqlCatalog getOrCreateCatalog(Catalog catalogMapping, final ConnectionProps connectionProps) {
 
         final boolean useCatalogCache = connectionProps.useCatalogCache();
-        final org.eclipse.daanse.olap.metadata.model.CatalogDef description = catalogMapping != null ? null
-                : context.getCatalogDescriptionSupplier().map(java.util.function.Supplier::get).orElseThrow(
+        final CatalogDef description = catalogMapping != null ? null
+                : context.getCatalogDescriptionSupplier().map(Supplier::get).orElseThrow(
                         () -> new IllegalStateException("the context serves neither a mapping nor a description"));
         final CatalogContentKey catalogContentKey = CatalogContentKey.of(
                 catalogMapping != null ? catalogMapping.getName() : description.name(),
@@ -333,20 +341,20 @@ public class RolapCatalogCache implements CatalogCache {
                 return;
             }
             RolapContext context = contextRef.get();
-            if (context instanceof org.eclipse.daanse.olap.core.AbstractBasicContext<?> basic
+            if (context instanceof AbstractBasicContext<?> basic
                     && basic.getAggregationManager()
-                        instanceof org.eclipse.daanse.rolap.common.agg.AggregationManager manager
+                        instanceof AggregationManager manager
                     && manager.getSegmentCacheManager()
-                        instanceof org.eclipse.daanse.rolap.common.agg.SegmentCacheManager cacheManager
+                        instanceof SegmentCacheManager cacheManager
                     && cacheManager.getIndexRegistry()
-                        instanceof org.eclipse.daanse.rolap.common.agg.SegmentCacheManager.SegmentCacheIndexRegistry registry) {
+                        instanceof SegmentCacheManager.SegmentCacheIndexRegistry registry) {
                 registry.dropIndex(key);
             }
         }
     }
 
     /** daanse:cache.timeout at the catalog (ISO-8601) beats the connection default. */
-    static Duration timeout(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalogMapping,
+    static Duration timeout(Catalog catalogMapping,
             ConnectionProps connectionProps) {
         for (var taggedValue : catalogMapping.getTaggedValue()) {
             if ("daanse:cache.timeout".equals(taggedValue.getTag())) {
@@ -362,7 +370,7 @@ public class RolapCatalogCache implements CatalogCache {
     }
 
     /** daanse:cache.timeout among the meta items of a catalog description, as {@link #timeout(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog, ConnectionProps)}. */
-    static Duration timeout(org.eclipse.daanse.olap.metadata.model.CatalogDef description,
+    static Duration timeout(CatalogDef description,
             ConnectionProps connectionProps) {
         for (var item : description.info().meta()) {
             if ("daanse:cache.timeout".equals(item.key())) {

@@ -14,21 +14,33 @@
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
+import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
+import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.From;
-import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 import org.eclipse.daanse.sql.statement.api.model.ColumnAlias;
 import org.eclipse.daanse.sql.statement.api.model.FromClause;
+import org.eclipse.daanse.sql.statement.api.model.JoinKind;
+import org.eclipse.daanse.sql.statement.api.model.NullOrder;
 import org.eclipse.daanse.sql.statement.api.model.ProjectionRef;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
+import org.eclipse.daanse.sql.statement.api.model.SortDirection;
+import org.eclipse.daanse.sql.statement.api.model.SortSpec;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 
 /**
@@ -70,7 +82,7 @@ public final class AggregateSqlMapper {
         List<RolapStar.Measure> measures,
         Dialect dialect)
     {
-        return aggregate(fact, groupBy, columnFilters, measures, dialect, java.util.List.of());
+        return aggregate(fact, groupBy, columnFilters, measures, dialect, List.of());
     }
 
     /** A compound (slicer) predicate not tied to a group-by column: the translated WHERE plus the star
@@ -170,7 +182,7 @@ public final class AggregateSqlMapper {
         // table join chain (emitted once, parent-first) then that column's constraint; the measures'
         // join chains follow. The conjunct order is join,constraint per dimension — NOT
         // all-joins-then-all-constraints.
-        Set<RolapStar.Table> emittedJoins = new java.util.LinkedHashSet<>();
+        Set<RolapStar.Table> emittedJoins = new LinkedHashSet<>();
         // Fact table's own sqlWhereExpression first — the fact's filter precedes any dimension
         // join/constraint.
         Predicate factWhere = tableWhere(fact);
@@ -209,12 +221,12 @@ public final class AggregateSqlMapper {
             // (the renderer's subquery rewrite reproduces it from the flat distinct measures).
             if (!shape.distinctCountOnly()) {
                 q.project(Expressions.countStar(),
-                        org.eclipse.daanse.sql.model.type.BestFitColumnType.INT);
+                        BestFitColumnType.INT);
             }
         } else {
             // ORDER BY dedup on the (value-equal) column node: two group-by columns rendering the same
             // expression are ONE sort key (some dialects reject the duplicate).
-            Set<SqlExpression> orderedNodes = new java.util.LinkedHashSet<>();
+            Set<SqlExpression> orderedNodes = new LinkedHashSet<>();
             for (RolapStar.Column col : groupBy) {
                 SqlExpression node = JoinPlanner.expressionFor(col);
                 ProjectionRef ref = q.project(node, col.getInternalType(), null,
@@ -223,9 +235,9 @@ public final class AggregateSqlMapper {
                 if (shape.ordered() && orderedNodes.add(node)) {
                     // A non-nullable ascending key (no null-collation SQL is emitted for a
                     // non-nullable key; the nulls-last flag is carried on the sort spec).
-                    q.orderOn(ref, new org.eclipse.daanse.sql.statement.api.model.SortSpec(
-                            org.eclipse.daanse.sql.statement.api.model.SortDirection.ASC, false,
-                            org.eclipse.daanse.sql.statement.api.model.NullOrder.LAST, false));
+                    q.orderOn(ref, new SortSpec(
+                            SortDirection.ASC, false,
+                            NullOrder.LAST, false));
                 }
             }
         }
@@ -253,9 +265,9 @@ public final class AggregateSqlMapper {
         SelectStatement statement = q.build();
         // Reached only on the builder fast path (AbstractQuerySpec.tryAggregateBuilder via QueryBuildContext.build),
         // so the path is always builder-authoritative here.
-        if (org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.isDebugEnabled()) {
+        if (RolapUtil.SQL_GEN_LOGGER.isDebugEnabled()) {
             int filterCount = columnFilters == null ? 0
-                    : (int) columnFilters.stream().filter(java.util.Objects::nonNull).count();
+                    : (int) columnFilters.stream().filter(Objects::nonNull).count();
             new StatementBuildSummary("aggregate", "fact=" + fact.getAlias() + shapeSuffix(shape),
                     groupBy.size(), measures.size(),
                     filterCount, joined.size(), 0, "builder-authoritative", null).log();
@@ -298,7 +310,7 @@ public final class AggregateSqlMapper {
      *  lives on, its dialect-free column {@code node}, the result-reading type, an optional
      *  translated constraint (a {@code null} filter means unconstrained) and a provenance label. */
     public record AggSegmentColumn(AggFromTable table, SqlExpression node,
-            org.eclipse.daanse.sql.model.type.BestFitColumnType type, Predicate filter,
+            BestFitColumnType type, Predicate filter,
             String label) {
     }
 
@@ -400,10 +412,10 @@ public final class AggregateSqlMapper {
 
         // Tape emulation: table registration order (self-first chains), join edges (parent-first,
         // deduped) and the interleaved WHERE items ([table filter(s), column constraint] per column).
-        java.util.LinkedHashSet<AggFromTable> tableOrder = new java.util.LinkedHashSet<>();
-        java.util.Map<String, AggFromTable> byAlias = new java.util.HashMap<>();
-        java.util.Map<String, List<AggFromTable>> edgesByAlias = new java.util.HashMap<>();
-        java.util.LinkedHashSet<AggFromTable> edgeOwners = new java.util.LinkedHashSet<>();
+        LinkedHashSet<AggFromTable> tableOrder = new LinkedHashSet<>();
+        Map<String, AggFromTable> byAlias = new HashMap<>();
+        Map<String, List<AggFromTable>> edgesByAlias = new HashMap<>();
+        LinkedHashSet<AggFromTable> edgeOwners = new LinkedHashSet<>();
         record WhereItem(Predicate predicate, String comment) {
         }
         List<WhereItem> wheres = new ArrayList<>();
@@ -424,18 +436,18 @@ public final class AggregateSqlMapper {
 
         // FROM fold: base = first registered table; each pending table joins by the
         // first recorded edge whose other endpoint is placed (edge orientation kept as stored).
-        java.util.Iterator<AggFromTable> order = tableOrder.iterator();
+        Iterator<AggFromTable> order = tableOrder.iterator();
         AggFromTable base = order.next();
         q.from(base.comment() != null ? From.commentBase(base.from(), base.comment()) : base.from());
-        Set<String> placed = new java.util.HashSet<>();
+        Set<String> placed = new HashSet<>();
         placed.add(base.alias());
         List<AggFromTable> pending = new ArrayList<>();
         order.forEachRemaining(pending::add);
-        java.util.Set<AggFromTable> usedEdges = new java.util.HashSet<>();
+        Set<AggFromTable> usedEdges = new HashSet<>();
         boolean progress = true;
         while (!pending.isEmpty() && progress) {
             progress = false;
-            for (java.util.Iterator<AggFromTable> it = pending.iterator(); it.hasNext();) {
+            for (Iterator<AggFromTable> it = pending.iterator(); it.hasNext();) {
                 AggFromTable t = it.next();
                 AggFromTable edgeOwner = null;
                 for (AggFromTable owner : edgesByAlias.getOrDefault(t.alias(), List.of())) {
@@ -447,7 +459,7 @@ public final class AggregateSqlMapper {
                     }
                 }
                 if (edgeOwner != null) {
-                    q.join(org.eclipse.daanse.sql.statement.api.model.JoinKind.INNER, t.from(),
+                    q.join(JoinKind.INNER, t.from(),
                             edgeOwner.joinToParent(), t.comment());
                     placed.add(t.alias());
                     usedEdges.add(edgeOwner);
@@ -502,7 +514,7 @@ public final class AggregateSqlMapper {
         // rollup==true is the builder fast path (AggQuerySpec.tryBuilderAuthoritative via
         // QueryBuildContext.build) — builder-authoritative; rollup==false is the
         // exact-granularity segment shape.
-        if (org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.isDebugEnabled()) {
+        if (RolapUtil.SQL_GEN_LOGGER.isDebugEnabled()) {
             int filterCount = (int) columns.stream().filter(c -> c.filter() != null).count();
             new StatementBuildSummary("agg-segment",
                     "fact=" + factTable.alias()
@@ -524,11 +536,11 @@ public final class AggregateSqlMapper {
      * recorder — here it throws so the caller declines.
      */
     private static void registerAggChain(AggFromTable t,
-            java.util.LinkedHashSet<AggFromTable> tableOrder,
-            java.util.Map<String, AggFromTable> byAlias,
-            java.util.Map<String, List<AggFromTable>> edgesByAlias,
-            java.util.LinkedHashSet<AggFromTable> edgeOwners,
-            java.util.function.Consumer<Predicate> tableFilterSink) {
+            LinkedHashSet<AggFromTable> tableOrder,
+            Map<String, AggFromTable> byAlias,
+            Map<String, List<AggFromTable>> edgesByAlias,
+            LinkedHashSet<AggFromTable> edgeOwners,
+            Consumer<Predicate> tableFilterSink) {
         AggFromTable known = byAlias.putIfAbsent(t.alias(), t);
         if (known != null && !known.equals(t)) {
             throw new IllegalStateException("agg segment: alias collision on " + t.alias());
@@ -557,9 +569,9 @@ public final class AggregateSqlMapper {
      *  with its result-reading column type (measure: {@code null}; NULL placeholder: STRING) and an
      *  optional provenance comment (rendered only when comments are on). */
     public record RawProjection(SqlExpression expr,
-            org.eclipse.daanse.sql.model.type.BestFitColumnType type, String alias, String comment) {
+            BestFitColumnType type, String alias, String comment) {
         public RawProjection(SqlExpression expr,
-                org.eclipse.daanse.sql.model.type.BestFitColumnType type, String alias) {
+                BestFitColumnType type, String alias) {
             this(expr, type, alias, null);
         }
     }
@@ -602,7 +614,7 @@ public final class AggregateSqlMapper {
 
         // WHERE: interleaved per column in order — the column's table join chain (emitted once,
         // parent-first) then the column's filter; then the trailing extra (slicer) predicates.
-        Set<RolapStar.Table> emittedJoins = new java.util.LinkedHashSet<>();
+        Set<RolapStar.Table> emittedJoins = new LinkedHashSet<>();
         Predicate factWhere = tableWhere(fact);
         if (factWhere != null) {
             q.where(factWhere);
@@ -621,9 +633,9 @@ public final class AggregateSqlMapper {
         // Count-only drill-through: just SELECT count(*) over the same FROM+WHERE; no detail
         // columns, order, raw projections or limit.
         if (countOnly) {
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.debug(
+            RolapUtil.SQL_GEN_LOGGER.debug(
                     "drill-through: countOnly=true -> SELECT count(*)");
-            q.project(Expressions.countStar(), org.eclipse.daanse.sql.model.type.BestFitColumnType.INT);
+            q.project(Expressions.countStar(), BestFitColumnType.INT);
             return q.build();
         }
 
@@ -633,7 +645,7 @@ public final class AggregateSqlMapper {
         // is dialect-free: it subsumes the former requiresOrderByAlias/rendered-string signatures
         // (an alias-keyed dedup only approximated expression identity, and collapsing two aliases
         // of the same expression to one sort key is a semantic no-op).
-        Set<SqlExpression> orderedColumns = new java.util.LinkedHashSet<>();
+        Set<SqlExpression> orderedColumns = new LinkedHashSet<>();
         for (DrillColumn c : columns) {
             if (!c.selected()) {
                 continue;
@@ -644,7 +656,7 @@ public final class AggregateSqlMapper {
             ProjectionRef ref = q.project(colExpr, c.column().getInternalType(),
                     c.alias() == null ? null : ColumnAlias.of(c.alias()));
             if (c.ordered() && orderedColumns.add(colExpr)) {
-                q.orderOn(ref, org.eclipse.daanse.sql.statement.api.model.SortSpec.asc());
+                q.orderOn(ref, SortSpec.asc());
             }
         }
         for (RawProjection p : rawProjections) {
@@ -656,11 +668,11 @@ public final class AggregateSqlMapper {
             q.rowLimit(rowLimit);
         }
         SelectStatement statement = q.build();
-        if (org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.isDebugEnabled()) {
+        if (RolapUtil.SQL_GEN_LOGGER.isDebugEnabled()) {
             int selected = (int) columns.stream().filter(DrillColumn::selected).count();
             new StatementBuildSummary("drill-through", "fact=" + fact.getAlias(), 0, rawProjections.size(),
                     extraFilters.size(), 0, 0, "builder-authoritative", null).log();
-            org.eclipse.daanse.rolap.common.RolapUtil.SQL_GEN_LOGGER.trace(
+            RolapUtil.SQL_GEN_LOGGER.trace(
                     "drill-through: selectedColumns={} rawProjections={} rowLimit={}",
                     selected, rawProjections.size(), rowLimit);
         }
@@ -680,7 +692,7 @@ public final class AggregateSqlMapper {
         // parent joined first (left-deep)
         emitJoinChain(table.getParentTable(), fact, emitted, q, dialect, comment);
         // ANSI JOIN…ON: the join predicate goes into the FROM tree, not WHERE.
-        q.join(org.eclipse.daanse.sql.statement.api.model.JoinKind.INNER,
+        q.join(JoinKind.INNER,
                 tableFromClause(table, dialect), JoinPlanner.joinPredicate(table.getJoinCondition()), comment);
         Predicate tw = tableWhere(table);
         if (tw != null) {

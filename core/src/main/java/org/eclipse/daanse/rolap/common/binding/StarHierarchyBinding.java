@@ -13,6 +13,10 @@
  */
 package org.eclipse.daanse.rolap.common.binding;
 
+import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.rolap.common.member.MemberReader;
+
 /** The hierarchy in the SQL family. Read through {@link Star#of(org.eclipse.daanse.olap.api.element.Hierarchy)}. */
 public interface StarHierarchyBinding {
 
@@ -25,13 +29,13 @@ public interface StarHierarchyBinding {
     /**
      * The reader of the hierarchy's members.
      */
-    org.eclipse.daanse.rolap.common.member.MemberReader memberReader();
+    MemberReader memberReader();
 
     /**
      * Where the hierarchy's rows come from, on the description (HierarchyRows.source); {@code null} when they are
      * columns of the cube's facts.
      */
-    org.eclipse.daanse.olap.metadata.relational.RelationalSource relation();
+    RelationalSource relation();
 
     /**
      * The name of the level whose key identifies a row of the hierarchy's relation (Mondrian uniqueKeyLevelName):
@@ -40,5 +44,5 @@ public interface StarHierarchyBinding {
     String uniqueKeyLevelName();
 
     /** The cube this is a use in; {@code null} for a hierarchy outside any cube. */
-    org.eclipse.daanse.olap.api.element.Cube cube();
+    Cube cube();
 }

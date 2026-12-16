@@ -14,6 +14,7 @@ package org.eclipse.daanse.rolap.itests.worlds.fun.tuple;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.result.Result;
@@ -109,8 +110,8 @@ class ATupleWithTheDefaultMeasureTest {
     }
 
     /** The numbers of the first column down the rows. */
-    private static java.util.List<Double> column(Result result) {
-        java.util.List<Double> values = new java.util.ArrayList<>();
+    private static List<Double> column(Result result) {
+        List<Double> values = new ArrayList<>();
         for (int row = 0; row < result.getAxes()[1].getPositions().size(); row++) {
             values.add(SmallWorld.number(result, 0, row));
         }

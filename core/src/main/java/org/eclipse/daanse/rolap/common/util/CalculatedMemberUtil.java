@@ -14,13 +14,15 @@
 package org.eclipse.daanse.rolap.common.util;
 
 import org.eclipse.daanse.olap.common.StandardProperty;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty;
 
 public class CalculatedMemberUtil {
 
     private CalculatedMemberUtil() {
     }
 
-    public static String getFormula(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember) {
+    public static String getFormula(CalculatedMember calculatedMember) {
     	return calculatedMember.getFormula() == null ? null : calculatedMember.getFormula().getBody();
     }
 
@@ -29,8 +31,8 @@ public class CalculatedMemberUtil {
      * "FORMAT_STRING" first, then looking for an attribute called
      * "formatString".
      */
-    public static String getFormatString(org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember calculatedMember) {
-        for (org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMemberProperty prop : calculatedMember.getCalculatedMemberProperties()) {
+    public static String getFormatString(CalculatedMember calculatedMember) {
+        for (CalculatedMemberProperty prop : calculatedMember.getCalculatedMemberProperties()) {
             if (prop.getName().equals(
                 StandardProperty.FORMAT_STRING.getName()))
             {

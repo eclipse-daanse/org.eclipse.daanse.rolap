@@ -28,9 +28,7 @@ package org.eclipse.daanse.rolap.common.sql;
 
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
 
 /**
  * Restricts the SQL result of a MembersChildren query in SqlMemberSource.

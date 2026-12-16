@@ -14,6 +14,9 @@
 package org.eclipse.daanse.rolap.common.util;
 
 import org.eclipse.daanse.olap.api.element.DimensionType;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension;
+import org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension;
 
 public class DimensionTypeUtil {
 
@@ -22,11 +25,11 @@ public class DimensionTypeUtil {
     }
 
     // Return the dimension's enumerated type.
-    public static DimensionType getDimensionType(org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension dimension) {
-        if (dimension instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.StandardDimension) {
+    public static DimensionType getDimensionType(Dimension dimension) {
+        if (dimension instanceof StandardDimension) {
             return DimensionType.STANDARD_DIMENSION;
         }
-        if (dimension instanceof org.eclipse.daanse.rolap.mapping.model.olap.dimension.TimeDimension) {
+        if (dimension instanceof TimeDimension) {
         	return DimensionType.TIME_DIMENSION;
         }
         return null;

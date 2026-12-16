@@ -31,6 +31,7 @@ import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.sql.statement.render.DialectSqlRenderer;
 import org.junit.jupiter.api.Test;
@@ -66,7 +67,7 @@ class MemberSqlMapperCollapsedSingleColumnTest {
         return level;
     }
 
-    private String render(org.eclipse.daanse.sql.statement.api.model.SelectStatement stmt) {
+    private String render(SelectStatement stmt) {
         return new DialectSqlRenderer(new AnsiDialect()).render(stmt).sql();
     }
 

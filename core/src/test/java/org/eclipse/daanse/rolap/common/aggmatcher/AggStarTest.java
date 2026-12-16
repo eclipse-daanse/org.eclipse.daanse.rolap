@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.common.aggmatcher.MessageRecorder;
+import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -48,7 +48,7 @@ class AggStarTest {
     table = mock(JdbcSchema.Table.class);
     messageRecorder = mock(MessageRecorder.class);
     // the aggregate fact table is described through the star's catalog
-    Mockito.when(star.getCatalog()).thenReturn(mock(org.eclipse.daanse.rolap.element.RolapCatalog.class));
+    Mockito.when(star.getCatalog()).thenReturn(mock(RolapCatalog.class));
 
     Mockito.when(table.getColumnUsages(Mockito.any())).thenCallRealMethod();
     Mockito.when(table.getName()).thenReturn("TestAggTable");

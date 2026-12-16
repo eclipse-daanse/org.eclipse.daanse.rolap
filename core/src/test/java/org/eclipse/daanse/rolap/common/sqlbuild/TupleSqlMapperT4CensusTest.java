@@ -20,6 +20,8 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.olap.api.SqlStatement;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -31,6 +33,7 @@ import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 /**
  * Verifies {@link TupleSqlMapper#t4SubToken} classifies a tuple/arm shape that is outside the
@@ -76,8 +79,8 @@ class TupleSqlMapperT4CensusTest {
     private static TableSource tableSource(String name) {
         TableSource source = mock(TableSource.class);
         when(source.getAlias()).thenReturn(name);
-        org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet ncs =
-                mock(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet.class);
+        NamedColumnSet ncs =
+                mock(NamedColumnSet.class);
         when(ncs.getName()).thenReturn(name);
         when(source.getTable()).thenReturn(ncs);
         return source;
@@ -88,9 +91,9 @@ class TupleSqlMapperT4CensusTest {
         RolapCubeLevel l = mock(RolapCubeLevel.class);
         RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
         TableSource relation = tableSource(table); // built OUTSIDE the stubbing (no nested when())
-        { var described = org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests.of(relation); org.mockito.Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); org.mockito.Mockito.lenient().when(h.relation()).thenReturn(described); }
-        org.mockito.Mockito.doReturn(List.of(l)).when(h).getLevels();
-        org.mockito.Mockito.doReturn(h).when(l).getHierarchy();
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+        Mockito.doReturn(List.of(l)).when(h).getLevels();
+        Mockito.doReturn(h).when(l).getHierarchy();
         when(l.getDepth()).thenReturn(0);
         when(l.getUniqueName()).thenReturn("[" + table + "].[" + column + "]");
         when(l.getKeyExp()).thenReturn(new RolapColumn(table, column));
@@ -105,7 +108,7 @@ class TupleSqlMapperT4CensusTest {
             RolapStar.Column starColumn = mock(RolapStar.Column.class);
             when(starColumn.getTable()).thenReturn(starTable);
             when(l.getBaseStarKeyColumn(null)).thenReturn(starColumn);
-            when(l.starKeyColumn((org.eclipse.daanse.olap.api.element.Cube) null)).thenReturn(starColumn);
+            when(l.starKeyColumn(null)).thenReturn(starColumn);
         }
         return l;
     }
@@ -113,11 +116,11 @@ class TupleSqlMapperT4CensusTest {
     /** A computed ({@code <SQL>}) expression carrying ONE generic variant. */
     private static SqlExpression computed(String genericSql) {
         SqlExpression e = mock(SqlExpression.class);
-        org.eclipse.daanse.olap.api.SqlStatement stmt =
-                mock(org.eclipse.daanse.olap.api.SqlStatement.class);
+        SqlStatement stmt =
+                mock(SqlStatement.class);
         when(stmt.getDialects()).thenReturn(List.of("generic"));
         when(stmt.getSql()).thenReturn(genericSql);
-        org.mockito.Mockito.doReturn(List.of(stmt)).when(e).getSqls();
+        Mockito.doReturn(List.of(stmt)).when(e).getSqls();
         return e;
     }
 
@@ -130,8 +133,8 @@ class TupleSqlMapperT4CensusTest {
     void armWithComputedLevelIsArmComputed() {
         RolapCubeLevel name = level("customer", "customer_id", customer);
         SqlExpression fullName = computed("CONCAT(\"customer\".\"fname\", ' ', \"customer\".\"lname\")");
-        org.mockito.Mockito.doReturn(List.of(fullName)).when(name).getOrdinalExps();
-        org.mockito.Mockito.doReturn(List.of(fullName)).when(name).ordinalExps();
+        Mockito.doReturn(List.of(fullName)).when(name).getOrdinalExps();
+        Mockito.doReturn(List.of(fullName)).when(name).ordinalExps();
 
         assertThat(token(List.of(name), true)).isEqualTo("t4-arm-computed");
         // The same shape on the ONLY route classifies as computed-residue.

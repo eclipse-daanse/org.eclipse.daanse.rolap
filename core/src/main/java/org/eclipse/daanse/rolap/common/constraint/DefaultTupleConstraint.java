@@ -29,11 +29,11 @@ package org.eclipse.daanse.rolap.common.constraint;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
+import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
-import org.eclipse.daanse.rolap.element.RolapCube;
 
 /**
  * TupleConstraint which does not restrict the result.
@@ -54,13 +54,13 @@ public class DefaultTupleConstraint implements TupleConstraint {
     }
 
     @Override
-    public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(
+    public ContributionResult toContribution(
         Cube baseCube,
         AggStar aggStar)
     {
         // Unrestricted level members — no predicate, no extra tables.
-        return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(
-            org.eclipse.daanse.rolap.common.sql.ConstraintContribution.EMPTY);
+        return ContributionResult.of(
+            ConstraintContribution.EMPTY);
     }
 
     @Override

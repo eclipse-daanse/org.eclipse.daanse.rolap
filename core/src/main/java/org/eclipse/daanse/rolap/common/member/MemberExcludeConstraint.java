@@ -27,12 +27,12 @@ package org.eclipse.daanse.rolap.common.member;
 
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
-import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Cube;
 import static java.util.Arrays.asList;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -45,9 +45,17 @@ import org.eclipse.daanse.rolap.common.constraint.ContextConstraintWriter;
 import org.eclipse.daanse.rolap.common.constraint.MemberConstraintWriter;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeSet;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
+import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
+import org.eclipse.daanse.rolap.common.sql.DescendantsCrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
+import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
+import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Constraint which excludes the members in the list received in constructor.
@@ -131,16 +139,16 @@ public class MemberExcludeConstraint implements TupleConstraint {
      */
     /** Diagnostic twin of {@code RolapNativeSet.SetConstraint}'s bail log: why THIS constraint's
      * contribution fell back. */
-    private static final org.slf4j.Logger BAIL_LOG =
-        org.slf4j.LoggerFactory.getLogger("daanse.sql.gen.bail");
+    private static final Logger BAIL_LOG =
+        LoggerFactory.getLogger("daanse.sql.gen.bail");
 
-    private org.eclipse.daanse.rolap.common.sql.ContributionResult bail(String reason) {
+    private ContributionResult bail(String reason) {
         BAIL_LOG.debug("MemberExcludeConstraint toContribution bail reason={}", reason);
-        return org.eclipse.daanse.rolap.common.sql.ContributionResult.unsupported(reason);
+        return ContributionResult.unsupported(reason);
     }
 
     @Override
-    public org.eclipse.daanse.rolap.common.sql.ContributionResult toContribution(Cube baseCube, AggStar aggStar) {
+    public ContributionResult toContribution(Cube baseCube, AggStar aggStar) {
         if (aggStar != null) {
             return bail("exclude-agg-star");
         }
@@ -160,16 +168,16 @@ public class MemberExcludeConstraint implements TupleConstraint {
         }
         Level firstUniqueParentLevel =
             (firstUniqueParent != null) ? firstUniqueParent.getLevel() : null;
-        Optional<List<org.eclipse.daanse.sql.statement.api.expression.Predicate>> parts =
+        Optional<List<Predicate>> parts =
             MemberConstraintWriter.generateSingleValueInPredicatePure(
                 baseCube, excludes, firstUniqueParentLevel, true, true, true);
         if (parts.isEmpty()) {
             return bail("exclude-not-expressible-as-predicates");
         }
         // exclude => OR across the per-level parts; the Or's parens reproduce the recorder's outer "(" + … + ")".
-        org.eclipse.daanse.sql.statement.api.expression.Predicate where =
-            org.eclipse.daanse.sql.statement.api.Predicates.or(parts.get());
-        return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(
+        Predicate where =
+            Predicates.or(parts.get());
+        return ContributionResult.of(
             new ConstraintContribution(Optional.of(where), List.of()));
     }
 
@@ -197,7 +205,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
      * never joins the fact; {@link #addConstraintOps} is empty). Anything non-composable bails with a
      * grep-stable {@code exclude-csc-*} reason.
      */
-    private org.eclipse.daanse.rolap.common.sql.ContributionResult toContributionCscComposition(Cube baseCube) {
+    private ContributionResult toContributionCscComposition(Cube baseCube) {
         if (excludes.isEmpty()) {
             return bail("exclude-csc-empty-excludes"); // defensive — toContribution bails earlier
         }
@@ -211,8 +219,8 @@ public class MemberExcludeConstraint implements TupleConstraint {
         }
         List<? extends Level> levels = hierarchy.getLevels();
         int levelDepth = level.getDepth();
-        List<org.eclipse.daanse.sql.statement.api.expression.Predicate> conjuncts =
-            new java.util.ArrayList<>();
+        List<Predicate> conjuncts =
+            new ArrayList<>();
         for (int i = 0; i <= levelDepth && i < levels.size(); i++) {
             Level currLevel = levels.get(i);
             if (currLevel.isAll()) {
@@ -220,7 +228,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
             }
             // (1) the exclude itself, on its level (addLevelConstraintOps order).
             if (Star.sameElement(currLevel, this.level)) {
-                Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> cp =
+                Optional<ConstraintContribution.ColumnPredicate> cp =
                     MemberConstraintWriter.memberConstraintContributionFactoredExclude(
                         baseCube, excludes, true);
                 if (cp.isEmpty()) {
@@ -244,7 +252,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
             // (3) the role-access member restriction on this level.
             if (roles.containsKey(currLevel)) {
                 List<Member> roleMembers = roles.get(currLevel);
-                Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> cp =
+                Optional<ConstraintContribution.ColumnPredicate> cp =
                     MemberConstraintWriter.memberConstraintContributionFactored(
                         baseCube, roleMembers, true, false);
                 if (cp.isPresent()) {
@@ -262,13 +270,13 @@ public class MemberExcludeConstraint implements TupleConstraint {
             return bail("exclude-csc-no-conjuncts");
         }
         // Dimension-only: the mapper splits the top-level And into the recorder's WHERE conjuncts.
-        return org.eclipse.daanse.rolap.common.sql.ContributionResult.of(new ConstraintContribution(
-            Optional.of(org.eclipse.daanse.sql.statement.api.Predicates.and(conjuncts)),
+        return ContributionResult.of(new ConstraintContribution(
+            Optional.of(Predicates.and(conjuncts)),
             List.of()));
     }
 
     /** One csc arg's conjunct: {@code null} = bail; a null {@link #predicate()} = adds nothing (skip). */
-    private record ArgConjunct(org.eclipse.daanse.sql.statement.api.expression.Predicate predicate) {
+    private record ArgConjunct(Predicate predicate) {
         static final ArgConjunct ADDS_NOTHING = new ArgConjunct(null);
     }
 
@@ -284,11 +292,11 @@ public class MemberExcludeConstraint implements TupleConstraint {
         List<Member> argMembers;
         boolean argRestrict;
         boolean argExclude;
-        if (cja instanceof org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg mlArg) {
+        if (cja instanceof MemberListCrossJoinArg mlArg) {
             argMembers = mlArg.getMembers();
             argRestrict = mlArg.isRestrictMemberTypes();
             argExclude = mlArg.isExclude();
-        } else if (cja instanceof org.eclipse.daanse.rolap.common.sql.DescendantsCrossJoinArg) {
+        } else if (cja instanceof DescendantsCrossJoinArg) {
             argMembers = cja.getMembers(); // [member], or null when the arg has no member
             argRestrict = true;
             argExclude = false;
@@ -300,13 +308,13 @@ public class MemberExcludeConstraint implements TupleConstraint {
         }
         if (argMembers.isEmpty()) {
             // addMemberConstraint's empty-set conjunct: always-false (always-true for exclude).
-            return new ArgConjunct(org.eclipse.daanse.sql.statement.api.Predicates.raw(
+            return new ArgConjunct(Predicates.raw(
                 argExclude ? "(1 = 1)" : "(1 = 0)"));
         }
         if (argMembers.stream().anyMatch(Member::isNull)) {
             return null; // which addMemberConstraint branch runs is not modelled (see SetConstraint)
         }
-        Optional<org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate> cp =
+        Optional<ConstraintContribution.ColumnPredicate> cp =
             MemberConstraintWriter.memberConstraintContribution(
                 baseCube, argMembers, argRestrict, argExclude);
         if (cp.isEmpty()) {

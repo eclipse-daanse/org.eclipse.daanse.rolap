@@ -23,6 +23,8 @@ import java.util.Map;
 import org.eclipse.daanse.olap.common.MapContextConfig;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogCache;
+
+import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -72,8 +74,8 @@ class CacheStatsReportTest {
     @Test
     void snapshotFieldsAreValueLike() {
         CacheStatsReport.Snapshot snapshot = new CacheStatsReport.Snapshot(
-            com.github.benmanes.caffeine.cache.stats.CacheStats.empty(),
-            3, 5_000_000, com.github.benmanes.caffeine.cache.stats.CacheStats.empty(),
+            CacheStats.empty(),
+            3, 5_000_000, CacheStats.empty(),
             0, Map.of(), List.of());
         assertThat(snapshot.formatted()).contains("loads=3").contains("loadMillis=5");
     }

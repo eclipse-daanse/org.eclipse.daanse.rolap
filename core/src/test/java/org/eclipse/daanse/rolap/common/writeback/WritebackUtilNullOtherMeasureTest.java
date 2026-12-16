@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import java.lang.reflect.Method;
+import java.util.Map;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
@@ -91,9 +92,9 @@ class WritebackUtilNullOtherMeasureTest {
 
     /** Helper to call the package-private static method via reflection. */
     @SuppressWarnings("unchecked")
-    private static java.util.Map.Entry<DataTypeJdbc, Object> invokeNullEntry(RolapWritebackMeasure other) throws Exception {
+    private static Map.Entry<DataTypeJdbc, Object> invokeNullEntry(RolapWritebackMeasure other) throws Exception {
         Method m = WritebackRowBuilder.class.getDeclaredMethod("nullEntryForOtherMeasureOr0", RolapWritebackMeasure.class);
         m.setAccessible(true);
-        return (java.util.Map.Entry<DataTypeJdbc, Object>) m.invoke(null, other);
+        return (Map.Entry<DataTypeJdbc, Object>) m.invoke(null, other);
     }
 }

@@ -13,19 +13,13 @@
  */
 package org.eclipse.daanse.rolap.common.util;
 
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.getLeftAlias;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.getRightAlias;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.left;
-import static org.eclipse.daanse.rolap.common.util.JoinUtil.right;
-
 import java.util.List;
 
-import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
-import org.eclipse.daanse.rolap.mapping.model.RolapMappingFactory;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableQueryOptimizationHint;
 
-import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationFactory;
-import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 public class PojoUtil {
 	public static final String BAD_RELATION_TYPE = "bad relation type ";
 	private PojoUtil() {
@@ -69,8 +63,8 @@ public class PojoUtil {
 
 
 
-	public static List<? extends org.eclipse.daanse.rolap.mapping.model.database.source.TableQueryOptimizationHint> getOptimizationHints(
-			List<? extends org.eclipse.daanse.rolap.mapping.model.database.source.TableQueryOptimizationHint> optimizationHints) {
+	public static List<? extends TableQueryOptimizationHint> getOptimizationHints(
+			List<? extends TableQueryOptimizationHint> optimizationHints) {
 		if (optimizationHints != null) {
 			//return optimizationHints.stream().map(c -> TableQueryOptimizationHintMappingImpl.builder()
 			//		.withValue(c.getValue())
@@ -85,14 +79,14 @@ public class PojoUtil {
 
 
 
-	private static org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema getDatabaseSchema(org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema schema) {
+	private static Schema getDatabaseSchema(Schema schema) {
         if (schema != null) {
             return schema; //TODO remove
         }
         return null;
 	}
 
-	private static List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> getColumns(List<? extends org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> columns) {
+	private static List<Column> getColumns(List<? extends Column> columns) {
 		if (columns != null) {
             return columns.stream().map(c -> getColumn(c)).toList();
         }
@@ -100,7 +94,7 @@ public class PojoUtil {
 	}
 
 	// TODO: migrate to util.Converter
-	public static org.eclipse.daanse.cwm.model.cwm.resource.relational.Column getColumn(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column column) {
+	public static Column getColumn(Column column) {
         if (column != null) {
             /*
             String name = column.getName();
@@ -129,7 +123,7 @@ public class PojoUtil {
     }
 
     // TODO: migrate to util.Converter
-	public static org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet getPhysicalTable(org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet table) {
+	public static NamedColumnSet getPhysicalTable(NamedColumnSet table) {
 		if (table != null) {
             //String name = table.getName();
             //List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> columns = getColumns(table.getFeature().stream().filter(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class::isInstance).map(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class::cast).toList());

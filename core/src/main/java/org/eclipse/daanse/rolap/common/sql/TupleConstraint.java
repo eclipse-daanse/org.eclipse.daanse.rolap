@@ -26,7 +26,6 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
-import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;

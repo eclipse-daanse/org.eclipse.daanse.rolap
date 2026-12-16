@@ -31,6 +31,7 @@ import static org.mockito.Mockito.mock;
 import java.util.LinkedList;
 import java.util.List;
 
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -54,10 +55,10 @@ class SqlTupleReaderTest {
     TargetBase sqlTarget2 = mock( TargetBase.class );
     doReturn( null ).when( sqlTarget2 ).getSrcMembers();
 
-    org.assertj.core.api.Assertions.assertThat(
+    Assertions.assertThat(
         SqlTupleReader.sqlTargets( List.of( sqlTarget1, enumerated, sqlTarget2 ) ) )
       .containsExactly( sqlTarget1, sqlTarget2 );
-    org.assertj.core.api.Assertions.assertThat(
+    Assertions.assertThat(
         SqlTupleReader.sqlTargets( List.of( enumerated ) ) )
       .isEmpty();
   }
