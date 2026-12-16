@@ -22,12 +22,14 @@ import javax.sql.DataSource;
 
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.result.Result;
+import org.eclipse.daanse.rolap.testkit.core.FixtureSql;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
+import org.eclipse.daanse.rolap.testkit.core.TestDatabases;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Two cubes over ONE shared dimension whose level carries an ordinalColumn
@@ -39,6 +41,10 @@ import org.junit.jupiter.api.Test;
  * ordinal order the other cube reports — sequentially or in parallel.
  */
 class SharedDimensionOrdinalTest {
+
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
 
     private static final List<String> ORD_ORDER = List.of("C", "B", "A");
 
@@ -98,7 +104,7 @@ class SharedDimensionOrdinalTest {
     }
 
     private static Connection connect(String databaseName) throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate(databaseName);
+        ActiveDatabase db = DATABASES.activate(databaseName);
         SharedOrdinalCatalogSupplier supplier = new SharedOrdinalCatalogSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
         insertRows(db.dataSource());
@@ -109,14 +115,14 @@ class SharedDimensionOrdinalTest {
     private static void insertRows(DataSource dataSource) throws Exception {
         try (java.sql.Connection jdbc = dataSource.getConnection()) {
             try (PreparedStatement ps = jdbc
-                    .prepareStatement("insert into \"DIM\" (\"KEY\", \"ORD\") values (?, ?)")) {
+                    .prepareStatement(FixtureSql.quoted(jdbc, "insert into \"DIM\" (\"KEY\", \"ORD\") values (?, ?)"))) {
                 insertDim(ps, "A", 3);
                 insertDim(ps, "B", 2);
                 insertDim(ps, "C", 1);
             }
             for (String fact : List.of("FACT_A", "FACT_B")) {
-                try (PreparedStatement ps = jdbc.prepareStatement(
-                        "insert into \"" + fact + "\" (\"KEY\", \"VAL\") values (?, ?)")) {
+                try (PreparedStatement ps = jdbc.prepareStatement(FixtureSql.quoted(
+                        jdbc, "insert into \"" + fact + "\" (\"KEY\", \"VAL\") values (?, ?)"))) {
                     double base = fact.endsWith("A") ? 1 : 10;
                     insertFact(ps, "A", base);
                     insertFact(ps, "B", 2 * base);

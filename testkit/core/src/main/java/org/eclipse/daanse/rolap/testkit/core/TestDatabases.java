@@ -11,7 +11,10 @@
  */
 package org.eclipse.daanse.rolap.testkit.core;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -35,6 +38,9 @@ public final class TestDatabases implements BeforeEachCallback, AfterEachCallbac
 
     private static final AtomicLong ACTIVATIONS = new AtomicLong();
 
+    // how each database activated here is dropped: its provider under its key
+    private static final Map<ActiveDatabase, Runnable> DROPS = Collections.synchronizedMap(new IdentityHashMap<>());
+
     private final DatabaseProvider provider = DatabaseProvider.selected();
     private final List<ActiveDatabase> ofTheClass = new CopyOnWriteArrayList<>();
     private final List<ActiveDatabase> ofTheTest = new CopyOnWriteArrayList<>();
@@ -54,7 +60,9 @@ public final class TestDatabases implements BeforeEachCallback, AfterEachCallbac
 
     /** The provider's database under the key. */
     public static ActiveDatabase activate(DatabaseProvider provider, String key) {
-        return provider.activate(key);
+        ActiveDatabase database = provider.activate(key);
+        DROPS.put(database, () -> provider.close(key));
+        return database;
     }
 
     @Override
@@ -75,10 +83,26 @@ public final class TestDatabases implements BeforeEachCallback, AfterEachCallbac
 
     private static void release(List<ActiveDatabase> databases) {
         for (ActiveDatabase database : databases) {
-            if (database.connectionPool() != null) {
-                database.connectionPool().close();
-            }
+            close(database);
         }
         databases.clear();
+    }
+
+    /**
+     * Gives a database back: closes its pool and drops it under its key. An in-memory database (DuckDB, H2, Derby)
+     * stays, with its heap and its threads, until it is dropped, its connections closed or not. A container
+     * database's provider keeps its schema until the provider closes.
+     */
+    public static void close(ActiveDatabase database) {
+        if (database == null) {
+            return;
+        }
+        if (database.connectionPool() != null) {
+            database.connectionPool().close();
+        }
+        Runnable drop = DROPS.remove(database);
+        if (drop != null) {
+            drop.run();
+        }
     }
 }

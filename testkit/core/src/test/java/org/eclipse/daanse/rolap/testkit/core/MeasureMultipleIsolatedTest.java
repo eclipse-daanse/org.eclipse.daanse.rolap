@@ -11,18 +11,20 @@ package org.eclipse.daanse.rolap.testkit.core;
 
 import java.net.URL;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Map;
+import java.util.Locale;
 
 import org.eclipse.daanse.cwm.testkit.api.DataSupplier;
 import org.eclipse.daanse.cwm.testkit.api.DatabaseSupplier;
 import org.eclipse.daanse.cwm.testkit.data.DataLayer;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.rolap.mapping.instance.emf.tutorial.cube.measure.multiple.MeasureMultipleTestInstance;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Diagnostic: dumps the H2 catalog after loading
@@ -30,9 +32,13 @@ import org.junit.jupiter.api.Test;
  */
 class MeasureMultipleIsolatedTest {
 
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
+
     @Test
     void inspectMeasureMultipleCsvLoad() throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate("MeasureMultipleIsolatedTest");
+        ActiveDatabase db = DATABASES.activate("MeasureMultipleIsolatedTest");
 
         MeasureMultipleTestInstance instance = new MeasureMultipleTestInstance();
         DatabaseSupplier dbSupplier = instance.databaseSupplier();
@@ -46,27 +52,27 @@ class MeasureMultipleIsolatedTest {
         DatabaseLayer.apply(db.dataSource(), db.dialect(), dbSupplier.schema());
         DataLayer.apply(db.dataSource(), db.dialect(), dbSupplier.schema(), dataSupplier);
 
-        System.out.println("=== H2 catalog after measure.multiple load ===");
+        System.out.println("=== catalog after measure.multiple load ===");
         try (Connection c = db.dataSource().getConnection()) {
-            try (Statement s = c.createStatement();
-                    ResultSet rs = s.executeQuery("SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES "
-                            + "WHERE TABLE_SCHEMA = 'PUBLIC' ORDER BY TABLE_NAME")) {
+            // the catalog through JDBC metadata: INFORMATION_SCHEMA and its PUBLIC schema are H2's
+            DatabaseMetaData meta = c.getMetaData();
+            try (ResultSet rs = meta.getTables(null, null, "%", new String[] { "TABLE" })) {
                 while (rs.next()) {
-                    System.out.println("  table: " + rs.getString(1) + "." + rs.getString(2));
+                    System.out.println("  table: " + rs.getString("TABLE_SCHEM") + "." + rs.getString("TABLE_NAME"));
                 }
             }
-            try (Statement s = c.createStatement();
-                    ResultSet rs = s
-                            .executeQuery("SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
-                                    + "WHERE TABLE_SCHEMA = 'PUBLIC' AND UPPER(TABLE_NAME) LIKE '%FACT%' "
-                                    + "ORDER BY TABLE_NAME, ORDINAL_POSITION")) {
+            try (ResultSet rs = meta.getColumns(null, null, "%", "%")) {
                 while (rs.next()) {
-                    System.out.printf("  column: %s.%s (%s)%n", rs.getString(1), rs.getString(2), rs.getString(3));
+                    if (rs.getString("TABLE_NAME").toUpperCase(Locale.ROOT).contains("FACT")) {
+                        System.out.printf("  column: %s.%s (%s)%n", rs.getString("TABLE_NAME"),
+                                rs.getString("COLUMN_NAME"), rs.getString("TYPE_NAME"));
+                    }
                 }
             }
-            String sql = "select sum(\"Fact\".\"VALUE1\") as \"m0\" from \"Fact\" as \"Fact\"";
+            // no AS before a table alias: Oracle refuses it
+            String sql = "select sum(\"Fact\".\"VALUE1\") as \"m0\" from \"Fact\" \"Fact\"";
             System.out.println("Probe SQL: " + sql);
-            try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(sql)) {
+            try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(FixtureSql.quoted(s, sql))) {
                 if (rs.next()) {
                     System.out.println("  result: " + rs.getObject(1));
                 }

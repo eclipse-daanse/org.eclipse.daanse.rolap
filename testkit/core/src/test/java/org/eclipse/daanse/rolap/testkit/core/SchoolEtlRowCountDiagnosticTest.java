@@ -18,6 +18,7 @@ import java.net.URL;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Map;
 import java.util.TreeMap;
@@ -25,10 +26,10 @@ import java.util.TreeMap;
 import org.eclipse.daanse.cwm.testkit.data.DataLayer;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.SchoolDataSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.school.SchoolDatabaseSupplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Compares school CSV row counts to DB row counts after etl load. Always
@@ -36,9 +37,13 @@ import org.junit.jupiter.api.Test;
  */
 class SchoolEtlRowCountDiagnosticTest {
 
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
+
     @Test
     void compareEtlRowCountsAgainstCsv() throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate();
+        ActiveDatabase db = DATABASES.activate("SchoolEtlRowCount");
 
         SchoolDatabaseSupplier dbSup = new SchoolDatabaseSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), dbSup.schema());
@@ -62,7 +67,7 @@ class SchoolEtlRowCountDiagnosticTest {
         Map<String, Integer> dbRowCounts = new TreeMap<>();
         try (Connection c = db.dataSource().getConnection()) {
             for (String t : csvRowCounts.keySet()) {
-                try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM " + t)) {
+                try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(FixtureSql.quoted(s, "SELECT COUNT(*) FROM \"" + t + "\""))) {
                     rs.next();
                     dbRowCounts.put(t, rs.getInt(1));
                 } catch (Exception ex) {
@@ -81,10 +86,12 @@ class SchoolEtlRowCountDiagnosticTest {
 
         // Spot-check schule rows to detect column-shuffle.
         try (Connection c = db.dataSource().getConnection();
-                Statement s = c.createStatement();
-                ResultSet rs = s
-                        .executeQuery("SELECT id, schul_nummer, schul_name, traeger_id, schul_art_id, ganztags_art_id "
-                                + "FROM schule ORDER BY id LIMIT 3")) {
+                Statement s = maxRows(c.createStatement(), 3);
+                // the row bound through JDBC: LIMIT is neither Oracle's nor SQL Server's
+                // quoted as the tables were created: unquoted, Oracle reads SCHULE
+                ResultSet rs = s.executeQuery(FixtureSql.quoted(s,
+                        "SELECT \"id\", \"schul_nummer\", \"schul_name\", \"traeger_id\", \"schul_art_id\", "
+                                + "\"ganztags_art_id\" FROM \"schule\" ORDER BY \"id\""))) {
             System.out.println("--- schule rows (first 3) ---");
             while (rs.next()) {
                 System.out.printf(
@@ -96,7 +103,7 @@ class SchoolEtlRowCountDiagnosticTest {
         // Check schul_art (Schulart level source).
         try (Connection c = db.dataSource().getConnection();
                 Statement s = c.createStatement();
-                ResultSet rs = s.executeQuery("SELECT * FROM schul_art")) {
+                ResultSet rs = s.executeQuery(FixtureSql.quoted(s, "SELECT * FROM \"schul_art\""))) {
             System.out.println("--- schul_art rows ---");
             ResultSetMetaData meta = rs.getMetaData();
             int cols = meta.getColumnCount();
@@ -117,5 +124,10 @@ class SchoolEtlRowCountDiagnosticTest {
                 System.out.println("  " + row);
             }
         }
+    }
+
+    private static Statement maxRows(Statement statement, int rows) throws SQLException {
+        statement.setMaxRows(rows);
+        return statement;
     }
 }

@@ -27,7 +27,6 @@ import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
@@ -48,9 +47,12 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.Hierarchy
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.LevelFactory;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
+import org.eclipse.daanse.rolap.testkit.core.FixtureSql;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
+import org.eclipse.daanse.rolap.testkit.core.TestDatabases;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Regression for the mondrian TCK failure
@@ -60,11 +62,15 @@ import org.junit.jupiter.api.Test;
  */
 class BooleanLevelMemberLookupTest {
 
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
+
     private static Connection connection;
 
     @BeforeAll
     static void setUp() throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate("BooleanLevelMemberLookup");
+        ActiveDatabase db = DATABASES.activate("BooleanLevelMemberLookup");
         BoolCatalogSupplier supplier = new BoolCatalogSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
         insertRows(db.dataSource());
@@ -75,7 +81,7 @@ class BooleanLevelMemberLookupTest {
     private static void insertRows(DataSource dataSource) throws Exception {
         try (java.sql.Connection jdbc = dataSource.getConnection();
                 PreparedStatement ps = jdbc.prepareStatement(
-                        "insert into \"STOREB\" (\"NAME\", \"COFFEE\", \"SQFT\") values (?, ?, ?)")) {
+                        FixtureSql.quoted(jdbc, "insert into \"STOREB\" (\"NAME\", \"COFFEE\", \"SQFT\") values (?, ?, ?)"))) {
             insert(ps, "a", true, 10.0);
             insert(ps, "b", false, 20.0);
             insert(ps, "c", true, 30.0);

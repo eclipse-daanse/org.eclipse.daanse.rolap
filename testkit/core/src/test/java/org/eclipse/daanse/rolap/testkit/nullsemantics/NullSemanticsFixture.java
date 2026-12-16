@@ -25,7 +25,9 @@ import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.result.Position;
 import org.eclipse.daanse.olap.api.result.Result;
+import org.eclipse.daanse.rolap.testkit.core.FixtureSql;
 import org.eclipse.daanse.rolap.testkit.core.TestContext;
+import org.eclipse.daanse.rolap.testkit.core.TestDatabases;
 
 /**
  * Shared, lazily-initialized test setup for the NULL/decimal-semantics
@@ -63,7 +65,7 @@ final class NullSemanticsFixture {
 
     static synchronized Connection connection() throws Exception {
         if (connection == null) {
-            ActiveDatabase db = DatabaseProvider.selected().activate("NullSemanticsCharacterization");
+            ActiveDatabase db = TestDatabases.activate(DatabaseProvider.selected(), "NullSemanticsCharacterization");
             NullSemanticsCatalogSupplier supplier = new NullSemanticsCatalogSupplier();
             DatabaseLayer.apply(db.dataSource(), db.dialect(), supplier.schema());
             insertFactRows(db.dataSource());
@@ -105,8 +107,8 @@ final class NullSemanticsFixture {
 
     private static void insertFactRows(DataSource dataSource) throws Exception {
         try (java.sql.Connection jdbc = dataSource.getConnection();
-                PreparedStatement ps = jdbc.prepareStatement(
-                        "insert into \"FACT\" (\"KEY\", \"VAL\", \"DEC_VAL\") values (?, ?, ?)")) {
+                PreparedStatement ps = jdbc.prepareStatement(FixtureSql.quoted(
+                        jdbc, "insert into \"FACT\" (\"KEY\", \"VAL\", \"DEC_VAL\") values (?, ?, ?)"))) {
             insert(ps, "A", 10.5, DEC_VALUES.get(0));
             insert(ps, "B", null, DEC_VALUES.get(1));
             insert(ps, "C", 20.25, DEC_VALUES.get(2));

@@ -20,7 +20,6 @@ import java.util.Map;
 
 import org.eclipse.daanse.cwm.testkit.database.DatabaseLayer;
 import org.eclipse.daanse.jdbc.datasource.testkit.api.ActiveDatabase;
-import org.eclipse.daanse.jdbc.datasource.testkit.api.DatabaseProvider;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
@@ -31,6 +30,7 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.tutorial.writeback.table.Ca
 import org.eclipse.daanse.rolap.mapping.instance.emf.tutorial.writeback.table.TableDatabaseSupplier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * A value written and committed comes back: the commit puts a row into the cube's writeback table, and a read in the
@@ -38,12 +38,16 @@ import org.junit.jupiter.api.Test;
  */
 class AWrittenValueComesBackTest {
 
+    /** The databases this class activates, given back after their test method or the class. */
+    @RegisterExtension
+    static final TestDatabases DATABASES = new TestDatabases();
+
     private static Connection connection;
     private static Cube cube;
 
     @BeforeAll
     static void openCatalog() throws Exception {
-        ActiveDatabase db = DatabaseProvider.selected().activate("AWrittenValueComesBack");
+        ActiveDatabase db = DATABASES.activate("AWrittenValueComesBack");
         TableDatabaseSupplier database = new TableDatabaseSupplier();
         DatabaseLayer.apply(db.dataSource(), db.dialect(), database.schema());
         TestContext context = new TestContext(db.dataSource(), db.dialect(), new CatalogSupplier());
