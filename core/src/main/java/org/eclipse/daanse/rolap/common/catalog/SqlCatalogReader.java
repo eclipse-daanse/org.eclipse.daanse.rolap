@@ -19,15 +19,24 @@ import java.util.Set;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.access.Role;
+import org.eclipse.daanse.olap.api.access.db.AccessDatabaseColumn;
+import org.eclipse.daanse.olap.api.access.db.AccessDatabaseSchema;
+import org.eclipse.daanse.olap.api.access.db.AccessDatabaseTable;
 import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.api.element.db.DatabaseColumn;
+import org.eclipse.daanse.olap.api.element.db.DatabaseSchema;
+import org.eclipse.daanse.olap.api.element.db.DatabaseTable;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.element.db.DatabaseSchemaImpl;
+import org.eclipse.daanse.olap.element.db.DatabaseTableImpl;
 import org.eclipse.daanse.olap.runtime.RuntimeCatalog;
 import org.eclipse.daanse.olap.runtime.RuntimeCatalogReader;
 import org.eclipse.daanse.olap.runtime.RuntimeCube;
@@ -128,5 +137,53 @@ public class SqlCatalogReader extends RuntimeCatalogReader {
     @Override
     public CatalogReader withLocus() {
         return Util.executionCatalogReader(family.getInternalConnection(), this);
+    }
+
+    /**
+     * The database schemas the role may see, as RolapCatalogReader narrows them: a schema the role reaches whole as it
+     * is, else the tables and columns its grants name.
+     */
+    @Override
+    public List<? extends DatabaseSchema> getDatabaseSchemas() {
+        Catalog catalog = getCatalog();
+        Role role = getRole();
+        if (role == null) {
+            return catalog.getDatabaseSchemas();
+        }
+        return catalog.getDatabaseSchemas().stream().filter(d -> role.canAccess(d, catalog))
+                .map(d -> narrowed(d, role, role.getAccess(d, catalog))).toList();
+    }
+
+    private static DatabaseSchema narrowed(
+            DatabaseSchema schema, Role role,
+            AccessDatabaseSchema access) {
+        if (AccessDatabaseSchema.ALL.equals(access)) {
+            return schema;
+        }
+        var narrowed = new DatabaseSchemaImpl();
+        narrowed.setName(schema.getName());
+        List<DatabaseTable> tables = new ArrayList<>();
+        for (var table : schema.getDbTables()) {
+            var tableAccess = role.getAccess(table, access);
+            if (AccessDatabaseTable.ALL.equals(tableAccess)) {
+                tables.add(table);
+            }
+            if (AccessDatabaseTable.CUSTOM.equals(tableAccess)) {
+                var narrowedTable = new DatabaseTableImpl();
+                narrowedTable.setName(table.getName());
+                narrowedTable.setDescription(table.getDescription());
+                List<DatabaseColumn> columns = new ArrayList<>();
+                for (var column : table.getDbColumns()) {
+                    if (AccessDatabaseColumn.ALL
+                            .equals(role.getAccess(column, tableAccess))) {
+                        columns.add(column);
+                    }
+                }
+                narrowedTable.setDbColumns(columns);
+                tables.add(narrowedTable);
+            }
+        }
+        narrowed.setDbTables(tables);
+        return narrowed;
     }
 }
