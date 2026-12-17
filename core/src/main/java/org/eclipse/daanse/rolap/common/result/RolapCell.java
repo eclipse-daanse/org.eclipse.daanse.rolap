@@ -58,13 +58,12 @@ import org.eclipse.daanse.olap.api.result.Axis;
 import org.eclipse.daanse.olap.api.result.Position;
 import org.eclipse.daanse.olap.api.result.Scenario;
 import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
-import org.eclipse.daanse.olap.result.DrillThroughExpressionCheck;
+import org.eclipse.daanse.olap.result.DrillThroughCubeChoice;
 import org.eclipse.daanse.olap.result.ResultCell;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.result.CellInfo;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.SqlStatement;
@@ -74,13 +73,6 @@ import org.eclipse.daanse.rolap.common.agg.MemberColumnPredicate;
 import org.eclipse.daanse.rolap.common.agg.OrPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapPhysicalCube;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
-import org.eclipse.daanse.rolap.element.RolapVirtualCube;
-import org.eclipse.daanse.rolap.element.RolapVirtualCubeMeasure;
 import org.slf4j.Logger;
 
 /**
@@ -317,15 +309,7 @@ public class RolapCell extends ResultCell implements RelationalCell {
      * for retrieving base star key column.
  */
     private Cube getDrillThroughBaseCube() {
-        if (rolapResult.getCube() instanceof RolapVirtualCube) {
-            Member[] membersForDrillThrough = this.drillThroughCoordinates();
-            for (Member m : membersForDrillThrough) {
-                if (m instanceof RolapVirtualCubeMeasure measure) {
-                    return measure.getCube();
-                }
-            }
-        }
-        return rolapResult.getCube();
+        return cubeBehind(drillThroughCoordinates()).orElse(rolapResult.getCube());
     }
 
     /**
@@ -343,40 +327,22 @@ public class RolapCell extends ResultCell implements RelationalCell {
     /** A drill-through reaches rows when a cube can be named for the measure behind the cell. */
     @Override
     protected boolean rowsLieBehind(Member[] coordinates) {
-        return chooseDrillThroughCube(coordinates, rolapResult.getCube()) != null;
+        return cubeBehind(coordinates).isPresent();
     }
 
+    /**
+     * The cube whose rows lie behind these coordinates, for the callers that build a request out of it.
+     * The rule itself is shared -- see {@link DrillThroughCubeChoice} -- and answers null where no cube
+     * can be named.
+     */
     public static Cube chooseDrillThroughCube(
         Member[] currentMembers,
         Cube defaultCube)
     {
-        if (defaultCube instanceof RolapVirtualCube virtual) {
-            List<RolapCube> cubes = new ArrayList<>();
-            for (RolapMember member : virtual.getMeasuresMembers()) {
-                if (member instanceof RolapVirtualCubeMeasure measure) {
-                    cubes.add(measure.getCube());
-                }
-            }
-            defaultCube = cubes.getFirst();
-            assert defaultCube instanceof RolapPhysicalCube;
-        }
-        final DrillThroughVisitor visitor =
-            new DrillThroughVisitor();
-        try {
-            for (Member member : currentMembers) {
-                visitor.handleMember(member);
-            }
-        } catch (RuntimeException e) {
-            if (DrillThroughExpressionCheck.isTooComplex(e)) {
-                // No cubes left
-                return null;
-            } else {
-                throw e;
-            }
-        }
-        return visitor.cube == null
-             ? defaultCube
-             : visitor.cube;
+        DrillThroughCubeChoice.Mode mode = defaultCube == null ? DrillThroughCubeChoice.Mode.NONE
+                : DrillThroughCubeChoice.Mode.named(defaultCube.getCatalog().getInternalConnection().getContext()
+                        .getConfig().drillThroughOnAmbiguousVirtualCube());
+        return DrillThroughCubeChoice.cubeBehind(currentMembers, defaultCube, mode).orElse(null);
     }
 
     /** A formula that only names another member stands for that member when rows are looked for. */
@@ -399,8 +365,7 @@ public class RolapCell extends ResultCell implements RelationalCell {
         if (!member.isCalculated()) {
             return;
         }
-        // a member of the bound tree carries no cube wrapper to strip
-        memberBehindTrivialFormula(member instanceof RolapMember rolapMember ? RolapUtil.strip(rolapMember) : member)
+        memberBehindTrivialFormula(member.standsFor())
                 .ifPresent(named -> members.set(i, named));
     }
 
@@ -523,51 +488,4 @@ public class RolapCell extends ResultCell implements RelationalCell {
             allocationPolicy,
             allocationArgs);
     }
-
-    /**
-     * Visitor that walks over a cell's expression and checks whether the
-     * cell should allow drill-through. If not, throws the {@link #bomb}
-     * exception.
-     *
-     * Examples:
-     *
-     * Literal 1 is drillable
-     * Member [Measures].[Unit Sales] is drillable
-     * Calculated member with expression [Measures].[Unit Sales] +
-     *     1 is drillable
-     * Calculated member with expression
-     *     ([Measures].[Unit Sales], [Time].PrevMember) is not drillable
-     *
- */
-    /**
-     * What a member means when the rows behind a cell are looked for: a stored measure names the cube
-     * the rows live in, a cube member stands for the member of the shared hierarchy behind it, and a
-     * calculated measure is followed into its formula. Anything else is not something this catalog can
-     * name rows for.
-     */
-    private static class DrillThroughVisitor extends DrillThroughExpressionCheck {
-        RolapCube cube = null;
-
-        @Override
-        protected void handleMember(Member member) {
-            switch (member) {
-                case RolapStoredMeasure storedMeasure -> {
-                    // If this member is in a different cube than previous members
-                    // we've seen, we cannot drill through.
-                    final RolapCube memberCube = storedMeasure.getCube();
-                    if (this.cube == null) {
-                        this.cube = memberCube;
-                    } else if (this.cube != memberCube) {
-                        throw tooComplex();
-                    }
-                }
-                case RolapCubeMember cubeMember -> handleMember(cubeMember.member);
-                case RolapHierarchy.RolapCalculatedMeasure measure ->
-                    measure.getFormula().getExpression().accept(this);
-                case RolapMember ignored -> { } // regular RolapMember - fine
-                default -> throw tooComplex(); // don't know what this is!
-            }
-        }
-    }
-
 }

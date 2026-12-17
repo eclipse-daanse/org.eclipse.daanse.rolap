@@ -85,6 +85,17 @@ public class RolapCubeMember
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * <p>A cube member is a cube's own view of a member of a shared hierarchy; what it means is that
+     * member, which is what anything looking for facts must follow.
+     */
+    @Override
+    public Member standsFor() {
+        return member;
+    }
+
+    /**
      * Returns the underlying member. This is a member of a shared dimension and
      * does not belong to a cube.
      *

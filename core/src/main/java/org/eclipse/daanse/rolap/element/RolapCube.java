@@ -124,6 +124,7 @@ import org.eclipse.daanse.rolap.common.AbstractRolapAction;
 import org.eclipse.daanse.olap.cache.CachePolicy;
 import org.eclipse.daanse.rolap.common.EnumConvertor;
 import org.eclipse.daanse.rolap.common.RolapUtil;
+import org.eclipse.daanse.rolap.common.Utils;
 import org.eclipse.daanse.rolap.common.aggmatcher.ExplicitRules;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.binding.StarCubeBinding;
@@ -452,6 +453,25 @@ public abstract class RolapCube extends CubeBase implements StarCubeBinding {
         var made = getCatalog().describe(current);
         describedFact = new Object[] { current, made };
         return made;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Relationally this is a question about tables: two cubes over the same fact relation read the same
+     * rows, whatever they are called. The relations are compared with {@link Utils#equalsQuery}, because
+     * the model's relations carry no equality of their own. A virtual cube has no facts and so stands only
+     * for itself.
+     */
+    @Override
+    public boolean standsForTheSameFactsAs(Cube other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof RolapCube relational) || fact == null || relational.getFact() == null) {
+            return false;
+        }
+        return Utils.equalsQuery(fact, relational.getFact());
     }
 
     public void setFact(RelationalSource fact) {

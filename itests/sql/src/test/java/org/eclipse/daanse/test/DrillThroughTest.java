@@ -1416,10 +1416,12 @@ class DrillThroughTest {
             true,
             "Sales",
             "[Measures].[Unit Sales] * [Measures].[Unit Sales]");
-        // constants are drillable - in a virtual cube it means take the first
-        // cube
+        // A constant names no facts. In a cube of its own the other coordinates say which rows are
+        // meant, so it stays drillable; this cube draws on two sets of facts (Sales and Warehouse) and
+        // there is no such answer, so it offers no rows. The older answer -- the set declared first --
+        // is asked for with drillThroughOnAmbiguousVirtualCube=FIRST_FACT_SET.
         assertCanDrillThrough(connection,
-            true,
+            false,
             "Warehouse and Sales",
             "2.0");
         assertCanDrillThrough(connection,
