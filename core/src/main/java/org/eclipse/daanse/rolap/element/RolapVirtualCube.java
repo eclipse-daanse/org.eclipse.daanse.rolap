@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.element.Cube;
@@ -27,6 +28,7 @@ import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Measure;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.VirtualCube;
+import org.eclipse.daanse.olap.result.DrillThroughCubeChoice;
 import org.eclipse.daanse.olap.api.query.Quoting;
 import org.eclipse.daanse.olap.api.query.component.Formula;
 import org.eclipse.daanse.olap.api.query.component.Query;
@@ -44,6 +46,8 @@ import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BaseMeasure;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.NamedSet;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.CalculatedMember;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberLike;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * RolapCube implements {@link Cube} for a ROLAP database.
@@ -57,6 +61,10 @@ public class RolapVirtualCube extends RolapCube implements VirtualCube {
      * Refers {@link RolapCubeUsages} if this is a virtual cube
      */
     private RolapCubeUsages cubeUsages;
+
+    /** Says what a catalog author needs to hear while the catalog is read. */
+    private static final Logger LOGGER_VIRTUAL =
+            LoggerFactory.getLogger(RolapVirtualCube.class);
 
     /**
      * Creates a RolapCube from a virtual cube.
@@ -314,7 +322,41 @@ public class RolapVirtualCube extends RolapCube implements VirtualCube {
                 throw Util.newInternal("measure not found in cube usages");
             }
         }
+        warnIfItDrawsOnSeveralFactSets(origMeasureList);
         return origMeasureList;
+    }
+
+    /**
+     * Says once, while the catalog is read, that this cube draws on more than one set of facts -- because a
+     * cell whose measure names none of them, a constant or purely computed measure, then has no rows a
+     * client could be shown, or has them only by the order the measures were declared in.
+     */
+    private void warnIfItDrawsOnSeveralFactSets(List<RolapVirtualCubeMeasure> measures) {
+        List<RolapCube> factSets = new ArrayList<>();
+        for (RolapVirtualCubeMeasure measure : measures) {
+            RolapCube of = measure.getCube();
+            if (of != null && factSets.stream().noneMatch(seen -> seen.standsForTheSameFactsAs(of))) {
+                factSets.add(of);
+            }
+        }
+        if (factSets.size() < 2) {
+            return;
+        }
+        String named = factSets.stream().map(RolapCube::getName).collect(Collectors.joining(", "));
+        if (DrillThroughCubeChoice.Mode.named(
+                getContext().getConfig().drillThroughOnAmbiguousVirtualCube()) == DrillThroughCubeChoice.Mode.NONE) {
+            LOGGER_VIRTUAL.warn(
+                    "Cube ''{}'': its measures come from {} fact sets ({}). A cell whose measure names no fact"
+                            + " -- a constant or purely computed one -- offers no drill-through. Set"
+                            + " drillThroughOnAmbiguousVirtualCube=FIRST_FACT_SET for the answer the older line gave.",
+                    getName(), factSets.size(), named);
+        } else {
+            LOGGER_VIRTUAL.warn(
+                    "Cube ''{}'': its measures come from {} fact sets ({}). A cell whose measure names no fact"
+                            + " drills through ''{}'', chosen because it is declared first -- reordering the"
+                            + " measures changes which rows a client is shown.",
+                    getName(), factSets.size(), named, factSets.getFirst().getName());
+        }
     }
 
     private boolean vcHasAllCalcMembers(List<? extends CalculatedMember> origCalcMeasureList,
