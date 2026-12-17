@@ -33,12 +33,14 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLDataException;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Statement;
 import java.text.MessageFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -203,6 +205,13 @@ public class SqlStatement implements SqlStatementI {
 
       // Check execution state
       executionContext.getExecution().checkCancelOrTimeout();
+      // The rows behind a cell run under an execution that is never started and has no deadline of its own: the
+      // statement's time they carry is the context's. Only theirs: other executions that are never started, as the
+      // one loading a catalog, carry a time that was never meant to cut them.
+      boolean heldToTheContext = getPurpose() == Purpose.DRILL_THROUGH && executionContext.remaining().isPresent();
+      if ( heldToTheContext ) {
+        executionContext.checkCancelOrTimeout();
+      }
 
       startTimeNanos = System.nanoTime();
       startTime = Instant.now();
@@ -216,6 +225,15 @@ public class SqlStatement implements SqlStatementI {
       }
       if ( maxRows > 0 ) {
         statement.setMaxRows( maxRows );
+      }
+      // and once running, to what is left of that time
+      Optional<Duration> left = executionContext.remaining();
+      if ( heldToTheContext && left.isPresent() ) {
+        try {
+          statement.setQueryTimeout( queryTimeoutSeconds( left.get() ) );
+        } catch ( SQLFeatureNotSupportedException e ) {
+          // the deadline check before the statement still holds
+        }
       }
       guard = new GuardedStatement( statement );
 
@@ -409,6 +427,14 @@ public class SqlStatement implements SqlStatementI {
   @Override
   public ResultSet getResultSet() {
     return resultSet;
+  }
+
+  /**
+   * A JDBC query timeout for the time left: whole seconds, rounded up and at least one, as zero would mean none.
+   */
+  static int queryTimeoutSeconds( Duration left ) {
+    long millis = Math.max( 1, left.toMillis() );
+    return (int) Math.min( Integer.MAX_VALUE, ( millis + 999 ) / 1000 );
   }
 
   /**
