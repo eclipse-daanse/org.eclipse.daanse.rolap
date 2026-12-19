@@ -34,8 +34,6 @@ import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.statement.api.From;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
@@ -50,7 +48,7 @@ import org.eclipse.daanse.sql.statement.api.model.SortSpec;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 
 /**
- * Builds the member-enumeration SELECT for a single {@link RolapLevel} with the generic, dialect-free
+ * Builds the member-enumeration SELECT for a single level with the generic, dialect-free
  * statement builder.
  * <p>
  * Scope ({@link #supports}): plain-column key/caption/ordinal/property expressions, no parent-child
@@ -429,10 +427,7 @@ public final class MemberSqlMapper {
         List<FromClause> items = new ArrayList<>();
         Set<String> addedAliases = new HashSet<>();
         // Base-FROM provenance: the FACT anchors this FROM (the dimension tables arrive as join steps).
-        String factComment = (level instanceof RolapCubeLevel cl
-                && cl.getCube() != null)
-                        ? "fact table (cube " + cl.getCube().getName() + ")"
-                        : "fact table " + fact.getTableName();
+        String factComment = "fact table " + fact.getTableName();
         // tableFromClause handles a view-backed fact (no table name): it renders the view relation
         // (`(select …) as "alias"`) instead of an empty table reference.
         items.add(From.commentBase(JoinPlanner.tableFromClause(fact), factComment));

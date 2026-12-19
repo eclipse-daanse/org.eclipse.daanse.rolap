@@ -41,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 
+import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
@@ -60,7 +61,6 @@ import org.eclipse.daanse.rolap.common.agg.ValueColumnPredicate;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.result.BatchingCellReader;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -3306,8 +3306,8 @@ class TestAggregationManager extends BatchTestCase {
         // next test (testLevelKeyAsSqlExpWithAgg reads the same star and picks the wrong aggregate).
         Connection connection = context.getConnectionWithDefaultRole();
         try {
-            RolapCatalog rolapCatalog = (RolapCatalog) connection.getCatalogReader().getCatalog();
-            RolapStar star = rolapCatalog.getRolapStarRegistry().getStar("sales_fact_1997");
+            RolapStar star = Star.of(connection.getCatalogReader().getCatalog())
+                .starRegistry().getStar("sales_fact_1997");
             AggStar aggStarSpy = spy(
                 getAggStar(star, "agg_c_special_sales_fact_1997"));
             // make sure the test AggStar will be prioritized first

@@ -23,10 +23,9 @@ import java.util.Set;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.InlineTable;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.RelationalFactory;
 import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
@@ -103,10 +102,10 @@ class InlineJoinRelationTest {
                 inlineSource("nation"), "nation_name");
     }
 
-    private static RolapLevel level(JoinSource relation, boolean parentChild) {
-        RolapLevel level = mock(RolapLevel.class);
-        RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = DescribedForTests.of(relation); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+    private static Bound.BoundLevel level(JoinSource relation, boolean parentChild) {
+        Bound.BoundLevel level = Bound.level();
+        Bound.BoundHierarchy hierarchy = Bound.hierarchy();
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         Mockito.doReturn(hierarchy).when(level).getHierarchy();
         when(level.isParentChild()).thenReturn(parentChild);
         return level;
@@ -154,9 +153,9 @@ class InlineJoinRelationTest {
         assertThat(MemberSqlMapper.supportsInlineJoinRelation(
                 level(storeJoinInlineNation(), true))).isFalse();
         // A lone inline relation is the exotic single-relation shape, not this one.
-        RolapLevel loneInline = mock(RolapLevel.class);
-        RolapHierarchy h = mock(RolapHierarchy.class);
-        { var described = DescribedForTests.of(inlineSource("nation")); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+        Bound.BoundLevel loneInline = Bound.level();
+        Bound.BoundHierarchy h = Bound.hierarchy();
+        { var described = DescribedForTests.of(inlineSource("nation")); Mockito.lenient().when(h.relation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
         Mockito.doReturn(h).when(loneInline).getHierarchy();
         assertThat(MemberSqlMapper.supportsInlineJoinRelation(loneInline)).isFalse();
         // A join containing a VIEW leaf stays declined.
@@ -170,12 +169,12 @@ class InlineJoinRelationTest {
     /** The strict/computed/exotic gates all decline the inline-join shape. */
     @Test
     void existingGatesStillDeclineInlineJoin() {
-        RolapLevel level = level(storeJoinInlineNation(), false);
-        when(level.getKeyExp()).thenReturn(
+        Bound.BoundLevel level = level(storeJoinInlineNation(), false);
+        when(level.keyExp()).thenReturn(
                 new RolapColumn("nation", "nation_name"));
         when(level.keyExp()).thenReturn(
                 new RolapColumn("nation", "nation_name"));
-        when(level.getOrdinalExps()).thenReturn(List.of());
+        when(level.ordinalExps()).thenReturn(List.of());
         when(level.ordinalExps()).thenReturn(List.of());
         when(level.getProperties()).thenReturn(new RolapProperty[0]);
         when(level.starProperties()).thenReturn(new RolapProperty[0]);

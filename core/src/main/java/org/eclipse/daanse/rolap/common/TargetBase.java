@@ -41,9 +41,7 @@ import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
  * org.eclipse.daanse.rolap.common.SqlTupleReader.
  *
  * Keeps track of target levels and constraints for adding to the SQL query.
- * The real work is done in the extending classes,
- * Target and
- * org.eclipse.daanse.rolap.common.SqlTupleReader.Target.
+ * The real work is done in the extending class, PlacingTarget.
  *
  * @author Kurtis Walker
  * @since July 23, 2009
@@ -53,16 +51,13 @@ public abstract class TargetBase {
     final Level level;
     private Member currMember;
     private List<Member> list;
-    final TupleReader.MemberBuilder memberBuilder;
 
     public TargetBase(
         List<Member> srcMembers,
-        Level level,
-        TupleReader.MemberBuilder memberBuilder)
+        Level level)
     {
         this.srcMembers = srcMembers;
         this.level = level;
-        this.memberBuilder = memberBuilder;
     }
 
     public void setList(final List<Member> list) {

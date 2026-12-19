@@ -53,7 +53,7 @@ import org.slf4j.LoggerFactory;
  * Manages aggregate tables.
  *
  * It is used as follows:
- * A {@link org.eclipse.daanse.rolap.element.RolapCatalog} creates an {@link AggTableManager},
+ * A catalog ({@link org.eclipse.daanse.rolap.common.catalog.SqlCatalogBinding}) creates an {@link AggTableManager},
  *     and stores it in a member variable to ensure that it is not
  *     garbage-collected.
  * The org.eclipse.daanse.rolap.element.RolapCatalog calls #initialize(ConnectionProps, boolean),

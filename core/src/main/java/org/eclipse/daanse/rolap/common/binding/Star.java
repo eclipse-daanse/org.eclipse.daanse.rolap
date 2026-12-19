@@ -13,11 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.binding;
 
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
-import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 
 import org.eclipse.daanse.olap.api.element.Catalog;
 
@@ -34,42 +30,31 @@ import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
 import org.eclipse.daanse.olap.runtime.RuntimeLevel;
 import org.eclipse.daanse.olap.runtime.RuntimeMeasure;
 import org.eclipse.daanse.olap.runtime.RuntimeMember;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
-import org.eclipse.daanse.rolap.element.RolapLevel;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 
 /**
  * The one seam through which the SQL side of ROLAP reads the runtime elements: what it needs of a cube, a level, a
- * stored measure or a member it asks here, typed on the api elements, and never casts to the ROLAP element classes
+ * stored measure or a member it asks here, typed on the api elements, and never casts to the runtime element classes
  * itself. Only this class knows them.
  *
- * <p>The ROLAP element classes carry their bindings themselves and this seam casts. A cast that fails here fails where
- * the SQL side cast before.
+ * <p>The elements come from the shared binder and this seam reads the family's binding of the element.
  */
 public final class Star {
 
-    // Two trees stand behind this seam: a ROLAP element is its
-    // own binding; an element of the tree the common binder builds keeps the SQL family's binding in family().
+    // An element of the tree the common binder builds keeps the SQL family's binding in family().
 
     private Star() {
     }
 
     public static StarCatalogBinding of(Catalog catalog) {
-        return catalog instanceof RolapCatalog rolap ? rolap
-                : ((RuntimeCatalog) catalog).family();
+        return ((RuntimeCatalog) catalog).family();
     }
 
     public static StarCubeBinding of(Cube cube) {
-        return cube instanceof RolapCube rolap ? rolap
-                : ((RuntimeCube) cube).family();
+        return ((RuntimeCube) cube).family();
     }
 
     public static StarHierarchyBinding of(Hierarchy hierarchy) {
-        return hierarchy instanceof RolapHierarchy rolap ? rolap
-                : ((RuntimeHierarchy) hierarchy).family();
+        return ((RuntimeHierarchy) hierarchy).family();
     }
 
     /**
@@ -92,13 +77,11 @@ public final class Star {
     }
 
     public static StarLevelBinding of(Level level) {
-        return level instanceof RolapLevel rolap ? rolap
-                : ((RuntimeLevel) level).family();
+        return ((RuntimeLevel) level).family();
     }
 
     public static StarMeasureBinding of(Member measure) {
-        return measure instanceof RolapStoredMeasure rolap ? rolap
-                : ((RuntimeMeasure) measure).family();
+        return ((RuntimeMeasure) measure).family();
     }
 
     /** Whether a measure is a stored measure of a cube with facts of its own -- not a virtual cube's view of one. */
@@ -117,8 +100,7 @@ public final class Star {
 
     /** Whether a level is a level of a cube's use of a hierarchy (it has a column in the cube's star). */
     public static boolean isCubeLevel(Level level) {
-        return level instanceof RolapCubeLevel
-                || level instanceof RuntimeLevel p && p.family() != null;
+        return level instanceof RuntimeLevel p && p.family() != null;
     }
 
     /** Whether a cube draws its measures from other cubes; {@code null} is no virtual cube. */
@@ -128,22 +110,16 @@ public final class Star {
 
     /** Whether a hierarchy is a cube's use of one (the star has its columns), not a hierarchy outside any cube. */
     public static boolean isCubeHierarchy(Hierarchy hierarchy) {
-        return hierarchy instanceof RolapCubeHierarchy
-                || hierarchy instanceof RuntimeHierarchy p && p.family() != null;
+        return hierarchy instanceof RuntimeHierarchy p && p.family() != null;
     }
 
     /** Whether a measure is stored in a star (a column of facts), not computed. */
     public static boolean isStored(Member measure) {
-        return measure instanceof RolapStoredMeasure
-                || measure instanceof RuntimeMeasure p && p.family() != null;
+        return measure instanceof RuntimeMeasure p && p.family() != null;
     }
 
     /** What the SQL side knows of a member: its key. */
     public static MemberKey keyOf(Member member) {
-        // the member type lives in rolap's api package, which does not depend on the SQL family
-        if (member instanceof RolapMember rolap) {
-            return rolap::getKey;
-        }
         RuntimeMember provider =
                 (RuntimeMember) member;
         return provider::getKey;
@@ -154,18 +130,14 @@ public final class Star {
      * than one of a hierarchy outside the cube, a visual total or a placeholder.
      */
     public static boolean isCubeMember(Member member) {
-        return member instanceof RolapCubeMember || member instanceof RuntimeMember;
+        return member instanceof RuntimeMember;
     }
 
     /**
-     * The formula of a calculated member the catalog or the query defines, else {@code null}: ROLAP's
-     * RolapCalculatedMember, or a calculated member of the bound tree. Other calculated members of the ROLAP tree
-     * (visual totals, placeholders) answer {@code null}, as the checks on RolapCalculatedMember did.
+     * The formula of a calculated member the catalog or the query defines, else {@code null}. Other calculated
+     * members (visual totals, placeholders) answer {@code null}.
      */
     public static Expression formulaOf(Member member) {
-        if (member instanceof RolapCalculatedMember calculated) {
-            return calculated.getFormula().getExpression();
-        }
         if (member instanceof RuntimeMember && member.isCalculated()) {
             return member.getExpression();
         }

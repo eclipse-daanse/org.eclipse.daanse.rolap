@@ -23,7 +23,6 @@ import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.util.DimensionUtil;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.common.binding.Star;
-import org.eclipse.daanse.rolap.element.RolapDimension;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
@@ -51,7 +50,7 @@ class OverrideDimensionNameOptionalTest {
             assertThat(connector.getOverrideDimensionName())
                     .as("fixture keeps the optional override unset")
                     .isNull();
-            assertThat(RolapDimension.getDimensionName(connector))
+            assertThat(DimensionUtil.dimensionName(connector))
                     .isEqualTo(connector.getDimension().getName());
         }
     }

@@ -27,12 +27,13 @@ import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.key.BitKey;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
@@ -42,9 +43,6 @@ import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.junit.jupiter.api.Test;
@@ -76,7 +74,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     void executedPathReplaysTheTupleBranchForDisjoinedLists() throws Exception {
         RolapEvaluator evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
-        RolapCube cube = mock(RolapCube.class);
+        Bound.BoundCube cube = Bound.cube();
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
         TupleList disjoined = tupleList(cube, timeTable, 3);
 
@@ -99,7 +97,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     void liftedTwinReplaysOneTupleBranchPerListWithPerListColumnConjuncts() throws Exception {
         RolapEvaluator evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
-        RolapCube cube = mock(RolapCube.class);
+        Bound.BoundCube cube = Bound.cube();
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
         RolapStar.Table productTable = mock(RolapStar.Table.class);
         TupleList list1 = tupleList(cube, timeTable, 3);
@@ -146,7 +144,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     void columnCoveredByTheListBitKeyIsSkipped() throws Exception {
         RolapEvaluator evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
-        RolapCube cube = mock(RolapCube.class);
+        Bound.BoundCube cube = Bound.cube();
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
         TupleList list1 = tupleList(cube, timeTable, 3);
 
@@ -180,7 +178,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     @Test
     void optimizedSlicerTuplesAppendLastAndThreadTheIsTupleFlag() throws Exception {
         RolapEvaluator evaluator = mockEvaluator();
-        RolapCube cube = mock(RolapCube.class);
+        Bound.BoundCube cube = Bound.cube();
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
         RolapStar.Table marketTable = mock(RolapStar.Table.class);
         TupleList disjoined = tupleList(cube, timeTable, 3);
@@ -216,7 +214,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     void aThrowingExpansionMapsToAnEmptyContribution() throws Exception {
         RolapEvaluator evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
-        RolapCube cube = mock(RolapCube.class);
+        Bound.BoundCube cube = Bound.cube();
 
         try (MockedStatic<ContextConstraintWriter> writer = mockStatic(ContextConstraintWriter.class)) {
             // A throwing expansion: the shared catch maps it to an empty contribution, never
@@ -238,7 +236,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     private static RolapEvaluator mockEvaluator() {
         RolapEvaluator evaluator = mock(RolapEvaluator.class);
         when(evaluator.push()).thenReturn(evaluator);
-        when(evaluator.getMembers()).thenReturn(new Member[] {mock(RolapStoredMeasure.class)});
+        when(evaluator.getMembers()).thenReturn(new Member[] {Bound.measure()});
         return evaluator;
     }
 
@@ -282,15 +280,15 @@ class SqlContextConstraintSlicerTupleLiftTest {
 
     /** A one-tuple/one-member slicer TupleList whose member's level key column (bit {@code bit})
      *  lives on {@code table} — enough for the join-table walk and the bitkey coverage checks. */
-    private static TupleList tupleList(RolapCube cube, RolapStar.Table table, int bit) {
+    private static TupleList tupleList(Bound.BoundCube cube, RolapStar.Table table, int bit) {
         RolapStar.Column column = mock(RolapStar.Column.class);
         when(column.getTable()).thenReturn(table);
         when(column.getBitPosition()).thenReturn(bit);
-        RolapCubeLevel level = mock(RolapCubeLevel.class);
-        when(level.getBaseStarKeyColumn(cube)).thenReturn(column);
+        Bound.BoundLevel level = Bound.level();
+        when(level.starKeyColumn(cube)).thenReturn(column);
         when(level.starKeyColumn(cube)).thenReturn(column);
         when(level.isUnique()).thenReturn(true);
-        RolapMember member = mock(RolapMember.class);
+        RuntimeMember member = mock(RuntimeMember.class);
         when(member.getLevel()).thenReturn(level);
         TupleList list = mock(TupleList.class);
         when(list.iterator()).thenAnswer(
@@ -302,7 +300,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
      *  member's key column bit, as {@code tupleList} was built with) and its dialect-free
      *  translation. */
     private void stubTuplePredicate(MockedStatic<ContextConstraintWriter> writer,
-        MockedStatic<StarPredicateTranslator> translator, RolapCube cube, TupleList list,
+        MockedStatic<StarPredicateTranslator> translator, Bound.BoundCube cube, TupleList list,
         Predicate translated, int coveredBit) {
         StarPredicate starPredicate = mock(StarPredicate.class);
         BitKey bitKey = mock(BitKey.class);

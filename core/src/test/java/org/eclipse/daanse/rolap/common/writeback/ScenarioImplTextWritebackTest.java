@@ -23,13 +23,12 @@ import java.util.Optional;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.result.AllocationPolicy;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -79,10 +78,10 @@ class ScenarioImplTextWritebackTest {
                 "FACTWB", null, List.of(categoryAttr, amountWb, commentsWb));
 
         // ----- cube + measure -----
-        RolapCube cube = mock(RolapCube.class);
+        Bound.BoundCube cube = Bound.cube();
         when(cube.writebackTable()).thenReturn(Optional.of(writebackTable));
 
-        RolapStoredMeasure measure = mock(RolapStoredMeasure.class);
+        Bound.BoundMeasure measure = Bound.measure();
         when(measure.getCube()).thenReturn(cube);
         when(measure.getUniqueName()).thenReturn("[Measures].[Comments]");
 
@@ -175,10 +174,10 @@ class ScenarioImplTextWritebackTest {
         RolapWritebackMeasure commentsWb = new RolapWritebackMeasure(commentsMember, wbCommentColumn, Datatype.VARCHAR);
         RolapWritebackTable wbTable = new RolapWritebackTable("FACTWB", null, List.of(attr, commentsWb));
 
-        RolapCube cube = mock(RolapCube.class);
+        Bound.BoundCube cube = Bound.cube();
         when(cube.writebackTable()).thenReturn(Optional.of(wbTable));
 
-        RolapStoredMeasure measure = mock(RolapStoredMeasure.class);
+        Bound.BoundMeasure measure = Bound.measure();
         when(measure.getCube()).thenReturn(cube);
         when(measure.getUniqueName()).thenReturn("[Measures].[Comments]");
 
@@ -212,12 +211,12 @@ class ScenarioImplTextWritebackTest {
         RolapWritebackMeasure amountWb = new RolapWritebackMeasure(amountMember, wbAmountColumn, Datatype.NUMERIC);
         RolapWritebackTable wbTable = new RolapWritebackTable("FACTWB", null, List.of(amountWb));
 
-        RolapCube cube = mock(RolapCube.class);
+        Bound.BoundCube cube = Bound.cube();
         when(cube.writebackTable()).thenReturn(Optional.of(wbTable));
 
         // The cell's measure references a measure that is NOT in the
         // writeback table.
-        RolapStoredMeasure measure = mock(RolapStoredMeasure.class);
+        Bound.BoundMeasure measure = Bound.measure();
         when(measure.getCube()).thenReturn(cube);
         when(measure.getUniqueName()).thenReturn("[Measures].[Comments]");
 
@@ -257,10 +256,10 @@ class ScenarioImplTextWritebackTest {
         RolapWritebackMeasure commentsWb = new RolapWritebackMeasure(commentsMember, wbCommentColumn, Datatype.VARCHAR);
         RolapWritebackTable wbTable = new RolapWritebackTable("FACTWB", null, List.of(attr, commentsWb));
 
-        RolapCube cube = mock(RolapCube.class);
+        Bound.BoundCube cube = Bound.cube();
         when(cube.writebackTable()).thenReturn(Optional.of(wbTable));
 
-        RolapStoredMeasure measure = mock(RolapStoredMeasure.class);
+        Bound.BoundMeasure measure = Bound.measure();
         when(measure.getCube()).thenReturn(cube);
         when(measure.getUniqueName()).thenReturn("[Measures].[Comments]");
 

@@ -15,7 +15,6 @@ package org.eclipse.daanse.rolap.common.evaluator;
 
 import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.connection.Connection;
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.execution.Execution;
@@ -23,17 +22,14 @@ import org.eclipse.daanse.olap.api.execution.Statement;
 import org.eclipse.daanse.olap.evaluator.CalculableMember;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.olap.evaluator.EvaluatorRoot;
-import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.writeback.ScenarioImpl;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapMemberBase;
 
 /**
  * The relational evaluator root: {@link EvaluatorRoot} with the scenario
- * member and the hierarchy-usage naming of default members. Without a result
- * behind it (a statement's own evaluator) it evaluates expressions directly
- * and is never dirty; {@code RolapResult.RolapResultEvaluatorRoot} routes
- * both through the result being built.
+ * member. Without a result behind it (a statement's own evaluator) it
+ * evaluates expressions directly and is never dirty;
+ * {@code RolapResult.RolapResultEvaluatorRoot} routes both through the result
+ * being built.
  */
 public class RolapEvaluatorRoot extends EvaluatorRoot {
 
@@ -52,31 +48,12 @@ public class RolapEvaluatorRoot extends EvaluatorRoot {
         return scenarioMember(connection, hierarchy);
     }
 
-    @Override
-    protected void nameDefaultMember(Cube cube, Hierarchy hierarchy, CalculableMember defaultMember) {
-        nameByUsage(cube, hierarchy, defaultMember);
-    }
-
     /** The member of the active writeback scenario on {@code hierarchy}, or null. */
     public static CalculableMember scenarioMember(Connection connection, Hierarchy hierarchy) {
         if (ScenarioImpl.isScenario(hierarchy) && connection.getScenario() != null) {
             return (CalculableMember) ((ScenarioImpl) connection.getScenario()).getMember(hierarchy);
         }
         return null;
-    }
-
-    /** Names a default member after the usage that joins its hierarchy into the cube. */
-    public static void nameByUsage(Cube cube, Hierarchy hierarchy, CalculableMember defaultMember) {
-        // a member of the ROLAP tree is named after the usage; the tree the binder builds names its members by
-        // the usage from the start, so there is nothing to rename there
-        if (!(cube instanceof RolapCube rolap)) {
-            return;
-        }
-        // a concurrency bottleneck, hence the cube's cache of hierarchy usages
-        final HierarchyUsage hierarchyUsage = rolap.getFirstUsage(hierarchy);
-        if (hierarchyUsage != null && defaultMember instanceof RolapMemberBase base) {
-            base.makeUniqueName(hierarchyUsage);
-        }
     }
 
     @Override

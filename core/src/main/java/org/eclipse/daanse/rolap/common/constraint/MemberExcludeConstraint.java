@@ -23,7 +23,7 @@
  *   SmartCity Jena - initial
  */
 
-package org.eclipse.daanse.rolap.common.member;
+package org.eclipse.daanse.rolap.common.constraint;
 
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
@@ -40,9 +40,6 @@ import java.util.Map;
 import java.util.Optional;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
-import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstraint;
-import org.eclipse.daanse.rolap.common.constraint.ContextConstraintWriter;
-import org.eclipse.daanse.rolap.common.constraint.MemberConstraintWriter;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeSet;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;

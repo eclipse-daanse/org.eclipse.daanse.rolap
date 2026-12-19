@@ -25,9 +25,7 @@ import org.eclipse.daanse.rolap.common.constraint.SlicerAnalyzer;
 
 /**
  * The relational evaluator: {@link EvaluatorImpl} with the answers only the
- * relational provider can give (slicer analysis, the compound predicate, the
- * fact-count measure, the base-cube level), and the ROLAP types in its
- * signatures for the callers that need them.
+ * relational provider can give (slicer analysis, the compound predicate).
  */
 public class RolapEvaluator extends EvaluatorImpl {
 
@@ -39,27 +37,13 @@ public class RolapEvaluator extends EvaluatorImpl {
         super(root, parent, aggregationList);
     }
 
-
     @Override
     protected RolapEvaluator pushClone(List<List<Member>> aggregationList) {
         return new RolapEvaluator(getRoot(), this, aggregationList);
     }
 
-    @Override
-    public RolapEvaluator push() {
-        return (RolapEvaluator) super.push();
-    }
-
-    // getCube() and getMeasureCube() answer the api cube of whichever tree runs (Engine): the SQL side
-    // reads what it needs of a cube through Star.of(cube)
-
-    // getContext(hierarchy) answers the member of whichever tree runs (EvaluatorImpl): a cast to RolapMember here
-    // failed every cell of the bound tree, and executeStripe swallowed it into an empty formatter
-
-    @Override
-    public CompoundPredicateInfo getSlicerPredicateInfo() {
-        return (CompoundPredicateInfo) super.getSlicerPredicateInfo();
-    }
+    // getCube(), getMeasureCube() and getContext(hierarchy) answer the api elements (EvaluatorImpl): the SQL side
+    // reads what it needs of them through Star.of
 
     @Override
     protected boolean isDisjointSlicerTuple(TupleList tuples) {

@@ -14,6 +14,7 @@
 package org.eclipse.daanse.rolap.common.constraint;
 
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -21,14 +22,13 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.SqlRender;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.junit.jupiter.api.Test;
 
@@ -46,7 +46,7 @@ import org.junit.jupiter.api.Test;
  *     single-operand OR wrap.</li>
  * </ul>
  * Needs the Mockito inline mock maker ({@code src/test/resources/mockito-extensions}):
- * {@link RolapCubeLevel} finalizes hierarchy accessors.
+ * {@link Bound.BoundLevel} finalizes hierarchy accessors.
  */
 class MemberConstraintFactoredExcludeFormTest {
 
@@ -54,9 +54,9 @@ class MemberConstraintFactoredExcludeFormTest {
     private final RolapStar.Column cityCol = column(customer, "customer", "city", Datatype.VARCHAR);
     private final RolapStar.Column stateCol =
             column(customer, "customer", "state_province", Datatype.VARCHAR);
-    private final RolapCubeLevel stateLevel = level(stateCol, true, Datatype.VARCHAR);
-    private final RolapCubeLevel cityLevel = level(cityCol, false, Datatype.VARCHAR);
-    private final RolapMember ca = member("CA", stateLevel, null);
+    private final Bound.BoundLevel stateLevel = level(stateCol, true, Datatype.VARCHAR);
+    private final Bound.BoundLevel cityLevel = level(cityCol, false, Datatype.VARCHAR);
+    private final RuntimeMember ca = member("CA", stateLevel, null);
 
     private static RolapStar.Table table(String alias) {
         RolapStar.Table t = mock(RolapStar.Table.class);
@@ -73,19 +73,19 @@ class MemberConstraintFactoredExcludeFormTest {
         return col;
     }
 
-    private static RolapCubeLevel level(RolapStar.Column starKeyColumn, boolean unique,
+    private static Bound.BoundLevel level(RolapStar.Column starKeyColumn, boolean unique,
             Datatype datatype) {
-        RolapCubeLevel l = mock(RolapCubeLevel.class);
+        Bound.BoundLevel l = Bound.level();
         when(l.isUnique()).thenReturn(unique);
-        when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
         when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
-        when(l.getDatatype()).thenReturn(datatype);
+        when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
+        when(l.keyDatatype()).thenReturn(datatype);
         when(l.keyDatatype()).thenReturn(datatype);
         return l;
     }
 
-    private static RolapMember member(Object key, RolapCubeLevel level, RolapMember parent) {
-        RolapMember m = mock(RolapMember.class);
+    private static RuntimeMember member(Object key, Bound.BoundLevel level, RuntimeMember parent) {
+        RuntimeMember m = mock(RuntimeMember.class);
         when(m.getKey()).thenReturn(key);
         when(m.getLevel()).thenReturn(level);
         when(m.getParentMember()).thenReturn(parent);
@@ -121,7 +121,7 @@ class MemberConstraintFactoredExcludeFormTest {
     void singleLevelExcludeMatchesRecorder() {
         RolapStar.Table time = table("time");
         RolapStar.Column yearCol = column(time, "time", "YEAR_ID", Datatype.INTEGER);
-        RolapCubeLevel yearLevel = level(yearCol, true, Datatype.INTEGER);
+        Bound.BoundLevel yearLevel = level(yearCol, true, Datatype.INTEGER);
         List<Member> excludes = List.of(
                 member(2003, yearLevel, null),
                 member(2004, yearLevel, null),

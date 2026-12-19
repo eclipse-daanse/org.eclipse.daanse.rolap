@@ -37,7 +37,7 @@ import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
  * SqlMemberSource#getMembersInLevel(Level, TupleConstraint).
  *
  * @see org.eclipse.daanse.rolap.common.TupleReader
- * @see org.eclipse.daanse.rolap.common.member.SqlMemberSource
+ * @see org.eclipse.daanse.rolap.common.source.StarMemberSource
  *
  * @author av
  */

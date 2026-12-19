@@ -23,6 +23,8 @@ import java.util.Optional;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
+import org.eclipse.daanse.rolap.common.binding.Bound;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -31,15 +33,10 @@ import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sqlbuild.CountQueries;
-import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.rolap.common.sqlbuild.TupleSqlMapper;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
@@ -62,7 +59,7 @@ import org.mockito.Mockito;
  * decide which shapes the builder serves.
  * <p>
  * Needs the Mockito inline mock maker ({@code src/test/resources/mockito-extensions}):
- * {@link RolapCubeLevel} finalizes {@code getHierarchy()}.
+ * {@link Bound.BoundLevel} finalizes {@code getHierarchy()}.
  */
 class TupleSqlMapperTupleReadTest {
 
@@ -146,35 +143,35 @@ class TupleSqlMapperTupleReadTest {
                 tableSource("product_class"), "product_class_id");
     }
 
-    private static RolapCubeHierarchy hierarchy(
+    private static Bound.BoundHierarchy hierarchy(
             RelationalSource relation,
-            RolapCubeLevel... levels) {
-        RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
-        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+            Bound.BoundLevel... levels) {
+        Bound.BoundHierarchy h = Bound.hierarchy();
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.relation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
         // doReturn: getLevels()'s wildcard return defeats when().thenReturn() type inference.
         Mockito.doReturn(List.of(levels)).when(h).getLevels();
-        for (RolapCubeLevel level : levels) {
+        for (Bound.BoundLevel level : levels) {
             when(level.getHierarchy()).thenReturn(h);
         }
         return h;
     }
 
     /** A plain-column cube level whose star key lives on {@code starTable}. */
-    private RolapCubeLevel level(int depth, String table, String column, RolapStar.Table starTable) {
-        RolapCubeLevel l = mock(RolapCubeLevel.class);
+    private Bound.BoundLevel level(int depth, String table, String column, RolapStar.Table starTable) {
+        Bound.BoundLevel l = Bound.level();
         when(l.getDepth()).thenReturn(depth);
-        when(l.getKeyExp()).thenReturn(new RolapColumn(table, column));
         when(l.keyExp()).thenReturn(new RolapColumn(table, column));
-        when(l.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(l.keyExp()).thenReturn(new RolapColumn(table, column));
         when(l.internalType()).thenReturn(BestFitColumnType.STRING);
-        when(l.getOrdinalExps()).thenReturn(List.of());
+        when(l.internalType()).thenReturn(BestFitColumnType.STRING);
+        when(l.ordinalExps()).thenReturn(List.of());
         when(l.ordinalExps()).thenReturn(List.of());
         when(l.getProperties()).thenReturn(new RolapProperty[0]);
         when(l.starProperties()).thenReturn(new RolapProperty[0]);
         when(l.getUniqueName()).thenReturn("[" + table + "].[" + column + "]");
         RolapStar.Column starColumn = mock(RolapStar.Column.class);
         when(starColumn.getTable()).thenReturn(starTable);
-        when(l.getBaseStarKeyColumn(null)).thenReturn(starColumn);
+        when(l.starKeyColumn(null)).thenReturn(starColumn);
         when(l.starKeyColumn(null)).thenReturn(starColumn);
         return l;
     }
@@ -193,14 +190,14 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void multiTargetTupleReadJoinsSecondTargetThroughTheFact() {
-        RolapCubeLevel country = level(0, "customer", "country", customer);
-        RolapCubeLevel state = level(1, "customer", "state_province", customer);
-        RolapCubeLevel city = level(2, "customer", "city", customer);
+        Bound.BoundLevel country = level(0, "customer", "country", customer);
+        Bound.BoundLevel state = level(1, "customer", "state_province", customer);
+        Bound.BoundLevel city = level(2, "customer", "city", customer);
         hierarchy(tableSource("customer"), country, state, city);
-        RolapCubeLevel sqft = level(0, "store", "store_sqft", store);
+        Bound.BoundLevel sqft = level(0, "store", "store_sqft", store);
         hierarchy(tableSource("store"), sqft);
 
-        List<RolapLevel> targets = List.of(city, sqft);
+        List<Bound.BoundLevel> targets = List.of(city, sqft);
         assertThat(TupleSqlMapper.supportsTupleRead(targets, null)).isTrue();
 
         String sql = render(TupleSqlMapper.tupleLevelMembersSql(targets, true,
@@ -238,13 +235,13 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void multiTargetSnowflakeSecondTargetFoldsFactAdjacentFirst() {
-        RolapCubeLevel storeCountry = level(0, "store", "store_country", store);
-        RolapCubeLevel storeState = level(1, "store", "store_state", store);
+        Bound.BoundLevel storeCountry = level(0, "store", "store_country", store);
+        Bound.BoundLevel storeState = level(1, "store", "store_state", store);
         hierarchy(tableSource("store"), storeCountry, storeState);
-        RolapCubeLevel family = level(0, "product_class", "product_family", productClass);
+        Bound.BoundLevel family = level(0, "product_class", "product_family", productClass);
         hierarchy(tableSource("product"), family);
 
-        List<RolapLevel> targets = List.of(storeState, family);
+        List<Bound.BoundLevel> targets = List.of(storeState, family);
         assertThat(TupleSqlMapper.supportsTupleRead(targets, null)).isTrue();
 
         // The member-set arg's contribution: one grouped conjunct on the store table (a
@@ -287,11 +284,11 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void unionArmSuppressesOrderByAndKeepsGroupBy() {
-        RolapCubeLevel family = level(0, "product_class", "product_family", productClass);
-        RolapCubeLevel department = level(1, "product_class", "product_department", productClass);
+        Bound.BoundLevel family = level(0, "product_class", "product_family", productClass);
+        Bound.BoundLevel department = level(1, "product_class", "product_department", productClass);
         hierarchy(productJoinSource(), family, department);
 
-        List<RolapLevel> targets = List.of(department);
+        List<Bound.BoundLevel> targets = List.of(department);
         assertThat(TupleSqlMapper.supportsTupleRead(targets, null)).isTrue();
 
         String sql = render(TupleSqlMapper.tupleLevelMembersSql(targets, true,
@@ -332,13 +329,13 @@ class TupleSqlMapperTupleReadTest {
 
         // The HR Store dimension's relation: employee ⋈ store — the shared chain table employee
         // is already inside the FROM root.
-        RolapCubeLevel storeCountry = level(0, "store", "store_country", hrStore);
+        Bound.BoundLevel storeCountry = level(0, "store", "store_country", hrStore);
         hierarchy(joinSource(tableSource("employee"), "store_id", tableSource("store"), "store_id"),
                 storeCountry);
-        RolapCubeLevel payType = level(0, "position", "pay_type", position);
+        Bound.BoundLevel payType = level(0, "position", "pay_type", position);
         hierarchy(tableSource("position"), payType);
 
-        List<RolapLevel> targets = List.of(storeCountry, payType);
+        List<Bound.BoundLevel> targets = List.of(storeCountry, payType);
         assertThat(TupleSqlMapper.supportsTupleRead(targets, null)).isTrue();
 
         String sql = render(TupleSqlMapper.tupleLevelMembersSql(targets, true,
@@ -366,11 +363,11 @@ class TupleSqlMapperTupleReadTest {
 
     /** First target on customer, second target the Product snowflake (product ⋈ product_class),
      *  a slicer conjunct on the store table. */
-    private List<RolapLevel> customerByProductNameTargets() {
-        RolapCubeLevel country = level(0, "customer", "country", customer);
+    private List<Bound.BoundLevel> customerByProductNameTargets() {
+        Bound.BoundLevel country = level(0, "customer", "country", customer);
         hierarchy(tableSource("customer"), country);
-        RolapCubeLevel family = level(0, "product_class", "product_family", productClass);
-        RolapCubeLevel productName = level(1, "product", "product_name", product);
+        Bound.BoundLevel family = level(0, "product_class", "product_family", productClass);
+        Bound.BoundLevel productName = level(1, "product", "product_name", product);
         hierarchy(productJoinSource(), family, productName);
         return List.of(country, productName);
     }
@@ -420,7 +417,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void recorderJoinOrderKeepsSnowflakeChainContiguous() {
-        List<RolapLevel> targets = customerByProductNameTargets();
+        List<Bound.BoundLevel> targets = customerByProductNameTargets();
         assertThat(TupleSqlMapper.supportsTupleRead(targets, null)).isTrue();
 
         String sql = render(TupleSqlMapper.tupleLevelMembersSqlRecorderJoinOrder(targets, true,
@@ -442,12 +439,12 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void setFamilyFlipIsByteNeutralOnAPreviouslyMatchingShape() {
-        RolapCubeLevel storeCountry = level(0, "store", "store_country", store);
-        RolapCubeLevel storeState = level(1, "store", "store_state", store);
+        Bound.BoundLevel storeCountry = level(0, "store", "store_country", store);
+        Bound.BoundLevel storeState = level(1, "store", "store_state", store);
         hierarchy(tableSource("store"), storeCountry, storeState);
-        RolapCubeLevel family = level(0, "product_class", "product_family", productClass);
+        Bound.BoundLevel family = level(0, "product_class", "product_family", productClass);
         hierarchy(tableSource("product"), family);
-        List<RolapLevel> targets = List.of(storeState, family);
+        List<Bound.BoundLevel> targets = List.of(storeState, family);
         ConstraintContribution.ColumnPredicate memberSet = new ConstraintContribution.ColumnPredicate(
                 store, Predicates.and(List.of(
                         Predicates.raw("\"store\".\"store_state\" in ('BC', 'CA', 'OR')"))));
@@ -469,7 +466,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void defaultJoinOrderStaysBreadthFirstFold() {
-        List<RolapLevel> targets = customerByProductNameTargets();
+        List<Bound.BoundLevel> targets = customerByProductNameTargets();
 
         String sql = render(TupleSqlMapper.tupleLevelMembersSql(targets, true,
                 Optional.empty(), List.of(store), List.of(storeSlicer()), Optional.empty(),
@@ -500,13 +497,13 @@ class TupleSqlMapperTupleReadTest {
     @Test
     void sameTableTupleReadBuildsSingleTableSelect() {
         RolapStar.Table storeFact = sameTableStoreFact();
-        RolapCubeLevel storeType = level(0, "store", "store_type", storeFact);
+        Bound.BoundLevel storeType = level(0, "store", "store_type", storeFact);
         hierarchy(tableSource("store"), storeType);
-        RolapCubeLevel storeCountry = level(0, "store", "store_country", storeFact);
-        RolapCubeLevel storeState = level(1, "store", "store_state", storeFact);
+        Bound.BoundLevel storeCountry = level(0, "store", "store_country", storeFact);
+        Bound.BoundLevel storeState = level(1, "store", "store_state", storeFact);
         hierarchy(tableSource("store"), storeCountry, storeState);
 
-        List<RolapLevel> targets = List.of(storeType, storeState);
+        List<Bound.BoundLevel> targets = List.of(storeType, storeState);
         assertThat(TupleSqlMapper.supportsTupleRead(targets, null)).isFalse();
         assertThat(TupleSqlMapper.supportsSameTableTupleRead(targets, null, List.of(), List.of()))
                 .isTrue();
@@ -541,7 +538,7 @@ class TupleSqlMapperTupleReadTest {
     @Test
     void sameTableDuplicateColumnKeepsBothAliasesGroupsOnceAndCarriesHaving() {
         RolapStar.Table storeFact = sameTableStoreFact();
-        RolapCubeLevel storeName = level(0, "store", "store_name", storeFact);
+        Bound.BoundLevel storeName = level(0, "store", "store_name", storeFact);
         RolapProperty typeProperty =
                 mock(RolapProperty.class);
         when(typeProperty.getExp()).thenReturn(new RolapColumn("store", "store_type"));
@@ -552,10 +549,10 @@ class TupleSqlMapperTupleReadTest {
         when(storeName.starProperties()).thenReturn(
                 new RolapProperty[] { typeProperty });
         hierarchy(tableSource("store"), storeName);
-        RolapCubeLevel storeType = level(0, "store", "store_type", storeFact);
+        Bound.BoundLevel storeType = level(0, "store", "store_type", storeFact);
         hierarchy(tableSource("store"), storeType);
 
-        List<RolapLevel> targets = List.of(storeName, storeType);
+        List<Bound.BoundLevel> targets = List.of(storeName, storeType);
         assertThat(TupleSqlMapper.supportsTupleRead(targets, null)).isFalse();
         assertThat(TupleSqlMapper.supportsSameTableTupleRead(targets, null, List.of(), List.of()))
                 .isTrue();
@@ -586,12 +583,12 @@ class TupleSqlMapperTupleReadTest {
     @Test
     void sameTableDeclinesTargetOutsideSharedTable() {
         RolapStar.Table storeFact = sameTableStoreFact();
-        RolapCubeLevel storeType = level(0, "store", "store_type", storeFact);
+        Bound.BoundLevel storeType = level(0, "store", "store_type", storeFact);
         hierarchy(tableSource("store"), storeType);
-        RolapCubeLevel country = level(0, "customer", "country", customer);
+        Bound.BoundLevel country = level(0, "customer", "country", customer);
         hierarchy(tableSource("customer"), country);
 
-        List<RolapLevel> targets = List.of(storeType, country);
+        List<Bound.BoundLevel> targets = List.of(storeType, country);
         assertThat(TupleSqlMapper.supportsSameTableTupleRead(targets, null, List.of(), List.of()))
                 .isFalse();
         Assertions.assertThatThrownBy(
@@ -612,8 +609,8 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void unionArmCarriesNativeOrderMeasureAndDropsLevelOrders() {
-        RolapCubeLevel family = level(0, "product_class", "product_family", productClass);
-        RolapCubeLevel department = level(1, "product_class", "product_department", productClass);
+        Bound.BoundLevel family = level(0, "product_class", "product_family", productClass);
+        Bound.BoundLevel department = level(1, "product_class", "product_department", productClass);
         hierarchy(productJoinSource(), family, department);
 
         ConstraintContribution.NativeOrder topCount = new ConstraintContribution.NativeOrder(
@@ -643,11 +640,11 @@ class TupleSqlMapperTupleReadTest {
     // ---- comma-product tuple read (no fact join) -------------------------------------------
 
     /** A store target and the Product snowflake target with NO fact join between them. */
-    private List<RolapLevel> storeByProductFamilyTargets() {
-        RolapCubeLevel storeCountry = level(0, "store", "store_country", store);
-        RolapCubeLevel storeState = level(1, "store", "store_state", store);
+    private List<Bound.BoundLevel> storeByProductFamilyTargets() {
+        Bound.BoundLevel storeCountry = level(0, "store", "store_country", store);
+        Bound.BoundLevel storeState = level(1, "store", "store_state", store);
         hierarchy(tableSource("store"), storeCountry, storeState);
-        RolapCubeLevel family = level(0, "product_class", "product_family", productClass);
+        Bound.BoundLevel family = level(0, "product_class", "product_family", productClass);
         hierarchy(productJoinSource(), family);
         return List.of(storeState, family);
     }
@@ -661,7 +658,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void productTupleReadCommaJoinsDisconnectedTargets() {
-        List<RolapLevel> targets = storeByProductFamilyTargets();
+        List<Bound.BoundLevel> targets = storeByProductFamilyTargets();
         assertThat(TupleSqlMapper.supportsProductTupleRead(targets, List.of(), List.of())).isTrue();
 
         String sql = render(TupleSqlMapper.productTupleLevelMembersSql(targets, true,
@@ -695,7 +692,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void productTupleReadDeclinesPredicateOutsideTargets() {
-        List<RolapLevel> targets = storeByProductFamilyTargets();
+        List<Bound.BoundLevel> targets = storeByProductFamilyTargets();
         ConstraintContribution.ColumnPredicate foreign = new ConstraintContribution.ColumnPredicate(
                 customer, Predicates.and(List.of(
                         Predicates.raw("\"customer\".\"country\" = 'USA'"))));
@@ -730,7 +727,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void levelMembersCarriesSchemaSqlTableFilterInWhere() {
-        RolapCubeLevel storeState = level(0, "store", "store_state", store);
+        Bound.BoundLevel storeState = level(0, "store", "store_state", store);
         hierarchy(filteredTableSource("store",
                 "\"store\".\"store_id\" in (select distinct \"store_id\" from \"tinysales\")"),
                 storeState);
@@ -754,7 +751,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void levelMembersEmitsJoinedTableFilterBeforeExplicitConjuncts() {
-        RolapCubeLevel storeState = level(0, "store", "store_state", store);
+        Bound.BoundLevel storeState = level(0, "store", "store_state", store);
         hierarchy(tableSource("store"), storeState);
         // Built OUTSIDE the when() call: nesting mock creation inside thenReturn leaves the
         // stubbing unfinished (Mockito).
@@ -787,17 +784,17 @@ class TupleSqlMapperTupleReadTest {
     // ---- parent-child tuple candidate -----------------------------
 
     /** A parent-child level on the employee table ({@code supervisor_id} parent key). */
-    private RolapCubeLevel parentChildLevel() {
+    private Bound.BoundLevel parentChildLevel() {
         RolapStar hr = mock(RolapStar.class);
         RolapStar.Table salary = table(hr, "salary", "salary", null, null);
         when(hr.getFactTable()).thenReturn(salary);
         RolapStar.Table employee = table(hr, "employee", "employee", salary,
                 join("salary", "employee_id", "employee", "employee_id"));
-        RolapCubeLevel pc = level(0, "employee", "employee_id", employee);
+        Bound.BoundLevel pc = level(0, "employee", "employee_id", employee);
         when(pc.isParentChild()).thenReturn(true);
-        when(pc.getParentExp()).thenReturn(new RolapColumn("employee", "supervisor_id"));
         when(pc.parentExp()).thenReturn(Optional.ofNullable(new RolapColumn("employee", "supervisor_id")));
-        when(pc.getNullParentValue()).thenReturn(null);
+        when(pc.parentExp()).thenReturn(Optional.ofNullable(new RolapColumn("employee", "supervisor_id")));
+        when(pc.nullParentValue()).thenReturn(null);
         when(pc.nullParentValue()).thenReturn(null);
         hierarchy(tableSource("employee"), pc);
         return pc;
@@ -810,7 +807,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void parentChildGateStrictDeclinesCandidateAccepts() {
-        RolapCubeLevel pc = parentChildLevel();
+        Bound.BoundLevel pc = parentChildLevel();
         assertThat(TupleSqlMapper.supportsTupleRead(List.of(pc), null)).isFalse();
         assertThat(TupleSqlMapper.supportsTupleReadAllowingParentChild(List.of(pc), null)).isTrue();
     }
@@ -822,7 +819,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void parentChildTupleCandidateProjectsParentFirstWithNullsFirstOrder() {
-        RolapCubeLevel pc = parentChildLevel();
+        Bound.BoundLevel pc = parentChildLevel();
 
         String sql = render(TupleSqlMapper.tupleLevelMembersSql(List.of(pc), true,
                 Optional.empty(), List.of(), List.of(), Optional.empty(), Optional.empty(),
@@ -846,7 +843,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void parentChildUnionArmSuppressesParentProjection() {
-        RolapCubeLevel pc = parentChildLevel();
+        Bound.BoundLevel pc = parentChildLevel();
 
         String sql = render(TupleSqlMapper.tupleLevelMembersSql(List.of(pc), true,
                 Optional.empty(), List.of(), List.of(), Optional.empty(), Optional.empty(),
@@ -871,16 +868,16 @@ class TupleSqlMapperTupleReadTest {
     void computedArmSuppressesOrderByAndCarriesComputedKey() {
         RolapStar.Table timeByDay = table("time_by_day", "time_by_day", fact,
                 join("sales_fact_1997", "time_id", "time_by_day", "time_id"));
-        RolapCubeLevel family = level(0, "product_class", "product_family", productClass);
+        Bound.BoundLevel family = level(0, "product_class", "product_family", productClass);
         hierarchy(productJoinSource(), family);
 
-        RolapCubeLevel quarter = level(0, "time_by_day", "the_year", timeByDay);
+        Bound.BoundLevel quarter = level(0, "time_by_day", "the_year", timeByDay);
         SqlExpression rtrim = computed("RTRIM(quarter)");
-        when(quarter.getKeyExp()).thenReturn(rtrim);
+        when(quarter.keyExp()).thenReturn(rtrim);
         when(quarter.keyExp()).thenReturn(rtrim);
         hierarchy(tableSource("time_by_day"), quarter);
 
-        List<RolapLevel> targets = List.of(family, quarter);
+        List<Bound.BoundLevel> targets = List.of(family, quarter);
         // Strict gate declines (level-unsupported: computed key).
         assertThat(TupleSqlMapper.supportsTupleRead(targets, null)).isFalse();
 
@@ -909,9 +906,9 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void quietTupleGateTwinMatchesLoudGate() {
-        RolapCubeLevel country = level(0, "customer", "country", customer);
+        Bound.BoundLevel country = level(0, "customer", "country", customer);
         hierarchy(tableSource("customer"), country);
-        RolapCubeLevel type = level(0, "store", "store_type", store);
+        Bound.BoundLevel type = level(0, "store", "store_type", store);
         hierarchy(tableSource("store"), type);
 
         // Accepted shape: both gates true.
@@ -952,20 +949,20 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void computedParentGateAcceptsExactlyTheComputedParentShape() {
-        RolapCubeLevel pc = parentChildLevel();
+        Bound.BoundLevel pc = parentChildLevel();
         // Plain parent: strict gate true, computed-parent gate false.
         assertThat(TupleSqlMapper.supportsParentChild(pc)).isTrue();
         assertThat(TupleSqlMapper.supportsParentChildComputedParent(pc)).isFalse();
 
         SqlExpression computedParent = computed("RTRIM(supervisor_id)");
-        when(pc.getParentExp()).thenReturn(computedParent);
+        when(pc.parentExp()).thenReturn(Optional.ofNullable(computedParent));
         when(pc.parentExp()).thenReturn(Optional.ofNullable(computedParent));
         assertThat(TupleSqlMapper.supportsParentChild(pc)).isFalse();
         assertThat(TupleSqlMapper.supportsParentChildComputedParent(pc)).isTrue();
 
         // A computed KEY keeps the level outside (only the parent key is relaxed).
         SqlExpression computedKey = computed("RTRIM(employee_id)");
-        when(pc.getKeyExp()).thenReturn(computedKey);
+        when(pc.keyExp()).thenReturn(computedKey);
         when(pc.keyExp()).thenReturn(computedKey);
         assertThat(TupleSqlMapper.supportsParentChildComputedParent(pc)).isFalse();
     }
@@ -977,13 +974,13 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void computedParentCandidateProjectsRawParentWithNullValueCollation() {
-        RolapCubeLevel pc = parentChildLevel();
+        Bound.BoundLevel pc = parentChildLevel();
         SqlExpression computedParent = computed("RTRIM(supervisor_id)");
-        when(pc.getParentExp()).thenReturn(computedParent);
         when(pc.parentExp()).thenReturn(Optional.ofNullable(computedParent));
-        when(pc.getNullParentValue()).thenReturn("0");
+        when(pc.parentExp()).thenReturn(Optional.ofNullable(computedParent));
         when(pc.nullParentValue()).thenReturn("0");
-        when(pc.getDatatype()).thenReturn(Datatype.NUMERIC);
+        when(pc.nullParentValue()).thenReturn("0");
+        when(pc.keyDatatype()).thenReturn(Datatype.NUMERIC);
         when(pc.keyDatatype()).thenReturn(Datatype.NUMERIC);
 
         String sql = render(TupleSqlMapper.levelMembersSql(pc, true));
@@ -1008,7 +1005,7 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void pcCountSupportedAndBuildsDistinctKeyCount() {
-        RolapCubeLevel pc = parentChildLevel();
+        Bound.BoundLevel pc = parentChildLevel();
         when(pc.isUnique()).thenReturn(true);
 
         assertThat(CountQueries.countSupports(pc)).isTrue();
@@ -1030,8 +1027,8 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void noStarKeySingleTargetAnchorsAtHierarchyRelation() {
-        RolapCubeLevel mediaType = level(0, "promotion", "media_type", null);
-        when(mediaType.getBaseStarKeyColumn(null)).thenReturn(null);
+        Bound.BoundLevel mediaType = level(0, "promotion", "media_type", null);
+        when(mediaType.starKeyColumn(null)).thenReturn(null);
         when(mediaType.starKeyColumn(null)).thenReturn(null);
         hierarchy(tableSource("promotion"), mediaType);
 
@@ -1055,21 +1052,21 @@ class TupleSqlMapperTupleReadTest {
      */
     @Test
     void supportsTupleReadRejectsNonCubeSecondTarget() {
-        RolapCubeLevel country = level(0, "customer", "country", customer);
+        Bound.BoundLevel country = level(0, "customer", "country", customer);
         hierarchy(tableSource("customer"), country);
 
-        RolapLevel shared = mock(RolapLevel.class);
-        RolapHierarchy sharedHierarchy =
-                mock(RolapHierarchy.class);
+        Bound.BoundLevel shared = Bound.level();
+        Bound.BoundHierarchy sharedHierarchy =
+                Bound.hierarchy();
         TableSource storeSource = tableSource("store");
-        { var described = DescribedForTests.of(storeSource); Mockito.lenient().when(sharedHierarchy.getDescribedRelation()).thenReturn(described);
+        { var described = DescribedForTests.of(storeSource); Mockito.lenient().when(sharedHierarchy.relation()).thenReturn(described);
         Mockito.lenient().when(sharedHierarchy.relation()).thenReturn(described); }
         Mockito.doReturn(List.of(shared)).when(sharedHierarchy).getLevels();
         when(shared.getHierarchy()).thenReturn(sharedHierarchy);
         when(shared.getDepth()).thenReturn(0);
-        when(shared.getKeyExp()).thenReturn(new RolapColumn("store", "store_sqft"));
         when(shared.keyExp()).thenReturn(new RolapColumn("store", "store_sqft"));
-        when(shared.getOrdinalExps()).thenReturn(List.of());
+        when(shared.keyExp()).thenReturn(new RolapColumn("store", "store_sqft"));
+        when(shared.ordinalExps()).thenReturn(List.of());
         when(shared.ordinalExps()).thenReturn(List.of());
         when(shared.getProperties()).thenReturn(new RolapProperty[0]);
         when(shared.starProperties()).thenReturn(new RolapProperty[0]);

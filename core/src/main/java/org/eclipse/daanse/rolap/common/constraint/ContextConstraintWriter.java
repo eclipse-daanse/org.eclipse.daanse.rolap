@@ -52,7 +52,6 @@ import org.eclipse.daanse.rolap.common.agg.MemberColumnPredicate;
 import org.eclipse.daanse.rolap.common.agg.OrPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.MultiCardinalityDefaultMember;
 
 /**
  * Context (slicer) constraint writer used by implementations of
@@ -106,7 +105,7 @@ public class ContextConstraintWriter {
     Map<Level, List<Member>> roleConstraints = new LinkedHashMap<>( mm.length );
     for ( Member member : mm ) {
       boolean isRolesMember =
-          ( member instanceof LimitedMember ) || ( member instanceof MultiCardinalityDefaultMember );
+          ( member instanceof LimitedMember );
       if ( isRolesMember ) {
         List<Level> hierarchyLevels = schemaReader.getHierarchyLevels( member.getHierarchy() );
         for ( Level affectedLevel : hierarchyLevels ) {
@@ -195,7 +194,7 @@ public class ContextConstraintWriter {
     for ( Member member : members ) {
       // a role's stand-in in either tree: ROLAP's LimitedRollupMember or the bound tree's RuntimeLimitedMember,
       // both LimitedMember; missed, a native read under the role lost the role's IN constraints
-      if ( member instanceof LimitedMember || member instanceof MultiCardinalityDefaultMember ) {
+      if ( member instanceof LimitedMember ) {
         // iterate relevant levels to get accessible members
         List<Level> hierarchyLevels = schemaReader.getHierarchyLevels( member.getHierarchy() );
         for ( Level affectedLevel : hierarchyLevels ) {

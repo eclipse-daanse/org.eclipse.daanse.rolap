@@ -33,7 +33,7 @@ import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 /**
  * Restricts the SQL result of a MembersChildren query in SqlMemberSource.
  *
- * @see org.eclipse.daanse.rolap.common.member.SqlMemberSource
+ * @see org.eclipse.daanse.rolap.common.source.StarMemberSource
  *
  * @author av
  * @since Nov 2, 2005

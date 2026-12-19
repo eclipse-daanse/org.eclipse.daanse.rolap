@@ -28,6 +28,7 @@ import java.util.Objects;
 import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.query.Quoting;
 import org.eclipse.daanse.olap.api.query.component.Query;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
@@ -35,9 +36,7 @@ import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.common.RolapUtil;
-import org.eclipse.daanse.rolap.common.member.CachingMemberReader;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.opentest4j.AssertionFailedError;
 
@@ -376,7 +375,7 @@ public final class SqlAssert {
             try {
                 Query query = connection.parseQuery(mdxQuery);
                 if (clearCacheFirst) {
-                    clearCache(connection, (RolapCube) query.getCube());
+                    clearCache(connection, query.getCube());
                 }
                 connection.execute(query);
             } catch (Bomb caught) {
@@ -501,26 +500,22 @@ public final class SqlAssert {
         }
     }
 
-    public static void clearCache(Connection connection, RolapCube cube) {
-        // Clear the cache for the Sales cube, so the query runs as if
-        // for the first time. (TODO: Cleaner way to do this.)
+    public static void clearCache(Connection connection, Cube cube) {
+        // Clear the cache for the cube, so the query runs as if for the first time: the Store hierarchy's loader
+        // forgets its members (a member set of the cache control), the cube's aggregations and cells go
         final Cube salesCube =
             connection.getCatalog().lookupCube(cube.getName()).orElseThrow();
-        RolapHierarchy hierarchy =
-            (RolapHierarchy) salesCube.lookupHierarchy(
+        Hierarchy hierarchy =
+            salesCube.lookupHierarchy(
                 new IdImpl.NameSegmentImpl("Store", Quoting.UNQUOTED),
                 false);
-        if (hierarchy != null && hierarchy.getMemberReader()
-                instanceof CachingMemberReader memberReader) {
-            // flushCache() empties every member map, drops the roots memo and
-            // bumps the flush generation (the cube-reader subclass also
-            // reaches its wrapper cache)
-            memberReader.flushCache();
+        CacheControl cacheControl = connection.getCacheControl(null);
+        if (hierarchy != null) {
+            cacheControl.flush(cacheControl.createMemberSet(hierarchy.getAllMember(), true));
         }
         // Flush the cache, to ensure that the query gets executed.
-        cube.clearCachedAggregations(true);
+        Star.of(cube).clearCachedAggregations();
 
-        CacheControl cacheControl = connection.getCacheControl(null);
         final CacheControl.CellRegion measuresRegion =
             cacheControl.createMeasuresRegion(cube);
         cacheControl.flush(measuresRegion);

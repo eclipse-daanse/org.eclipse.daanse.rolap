@@ -32,7 +32,6 @@ import static org.eclipse.daanse.olap.fun.sort.Sorter.hierarchizeTupleList;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -43,7 +42,6 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -90,6 +88,7 @@ import org.eclipse.daanse.rolap.common.sql.BuiltSql;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
+import org.eclipse.daanse.rolap.common.sqlbuild.AggLevels;
 import org.eclipse.daanse.rolap.common.sqlbuild.QueryBuildContext;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggJoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries;
@@ -102,7 +101,6 @@ import org.eclipse.daanse.olap.function.def.crossjoin.CrossJoinFunDef;
 import org.eclipse.daanse.olap.key.BitKey;
 import  org.eclipse.daanse.olap.util.CancellationChecker;
 import org.eclipse.daanse.sql.statement.api.render.RenderedSql;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
@@ -111,8 +109,6 @@ import org.eclipse.daanse.rolap.common.constraint.CalculatedMemberExpander;
 import org.eclipse.daanse.rolap.common.constraint.MeasureConflictDetector;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.rolap.common.member.MemberCache;
-import org.eclipse.daanse.rolap.common.member.SqlMemberSource;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeCrossJoin;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeFilter;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
@@ -124,9 +120,6 @@ import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
-import org.eclipse.daanse.rolap.element.RolapParentChildMember;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -183,263 +176,9 @@ public class SqlTupleReader implements TupleReader {
   private int emptySets = 0;
   // allow hints by default
   private boolean allowHints = true;
-  private HashMap<RolapMember, Object> rolapToOrdinalMap = new HashMap<>();
 
   public void setAllowHints( boolean allowHints ) {
     this.allowHints = allowHints;
-  }
-
-  /**
-   * Helper class for SqlTupleReader; keeps track of target levels and constraints for adding to sql query.
-   */
-  private class Target extends TargetBase {
-    final MemberCache cache;
-
-    List<RolapLevel> levels;
-    int levelDepth;
-    boolean parentChild;
-    List<RolapMember> members;
-    final HashMap<Object, RolapMember> keyToMember =
-      new HashMap<>();
-    List<List<RolapMember>> siblings;
-      private final static String levelTableParentNotFound = """
-        The level {0} makes use of the ''parentColumn'' attribute, but a parent member for key {1} is missing. This can be due to the usage of the NativizeSet MDX function with a list of members form a parent-child hierarchy that doesn''t include all parent members in its definition. Using NativizeSet with a parent-child hierarchy requires the parent members to be included in the set, or the hierarchy cannot be properly built natively.
-      """;
-      // if set, the rows for this target come from the array rather
-    // than native sql
-    // current member within the current result set row
-    // for this target
-
-    /** The ROLAP level this target reads; the base keeps the api level. */
-    private final RolapLevel rolapLevel;
-
-    public Target(
-      RolapLevel level,
-      MemberBuilder memberBuilder,
-      List<RolapMember> srcMembers ) {
-      super( Util.cast( srcMembers ), level, memberBuilder );
-      this.rolapLevel = level;
-      this.cache = memberBuilder.getMemberCache();
-    }
-
-    @Override
-	public void open() {
-      levels = (List<RolapLevel>) rolapLevel.getHierarchy().getLevels();
-      setList( new ArrayList<>() );
-      levelDepth = rolapLevel.getDepth();
-      parentChild = rolapLevel.isParentChild();
-      // members[i] is the current member of level#i, and siblings[i]
-      // is the current member of level#i plus its siblings
-      members =
-        new ArrayList<>(
-          Collections.<RolapMember>nCopies( levels.size(), null ) );
-      siblings = new ArrayList<>();
-      for ( int i = 0; i < levels.size() + 1; i++ ) {
-        siblings.add( new ArrayList<>() );
-      }
-    }
-
-    @Override
-	int internalAddRow( SqlStatement stmt, int column )
-      throws SQLException {
-      RolapMember member = null;
-      if ( getCurrMember() != null ) {
-        setCurrMember( member );
-      } else {
-        boolean checkCacheStatus = true;
-        for ( int i = 0; i <= levelDepth; i++ ) {
-          RolapLevel childLevel = levels.get( i );
-          if ( childLevel.isAll() ) {
-            member = memberBuilder.allMember();
-            continue;
-          }
-          RolapMember parentMember = member;
-          final List<SqlStatement.Accessor> accessors =
-            stmt.getAccessors();
-          if ( parentChild || childLevel.isParentChild()) {
-            Object parentValue =
-              accessors.get( column++ ).get();
-            if ( parentValue == null
-              || parentValue.toString().equals(
-              childLevel.getNullParentValue() ) ) {
-              // member is at top of hierarchy; its parent is the
-              // 'all' member. Convert null to placeholder value
-              // for uniformity in hashmaps.
-              parentValue = Util.sqlNullValue;
-            } else {
-              Object parentKey =
-                cache.makeKey(
-                  member,
-                  parentValue );
-              parentMember = cache.getMember( parentKey );
-              if ( parentMember == null ) {
-                // Maybe it wasn't caching.
-                // We have an intermediate volatile map.
-                parentMember = keyToMember.get( parentValue );
-              }
-              if ( parentMember == null ) {
-                String msg = MessageFormat.format(levelTableParentNotFound,
-                        childLevel.getUniqueName(),
-                        String.valueOf( parentValue ) );
-                LOGGER.warn(msg);
-              }
-            }
-          }
-          Object value = accessors.get( column++ ).get();
-          if ( value == null ) {
-            value = Util.sqlNullValue;
-          }
-          Object captionValue;
-          if ( childLevel.hasCaptionColumn() ) {
-            captionValue = accessors.get( column++ ).get();
-          } else {
-            captionValue = null;
-          }
-          Object key;
-          if ( parentChild ) {
-            key = cache.makeKey( member, value );
-          } else {
-            key = cache.makeKey( parentMember, value );
-          }
-          member = cache.getMember(key);
-          checkCacheStatus = false; // only check the first time
-          if ( member == null ) {
-            if ( constraint instanceof RolapNativeCrossJoin.NonEmptyCrossJoinConstraint
-              && childLevel.isParentChild() ) {
-              // the cross-join arg holds api members; this reader works on ROLAP ones
-              member =
-                (RolapMember) castToNonEmptyCJConstraint( constraint )
-                  .findMember( value );
-            }
-            if ( member == null ) {
-              if (parentMember  == null || !(parentMember instanceof RolapParentChildMember) || !parentMember.getKey().equals(value)) {
-                if (parentMember  == null || !parentMember.getLevel().equals(childLevel) || !parentMember.getKey().equals(value)) {
-                    member = memberBuilder.makeMember(
-                            parentMember, childLevel, value, captionValue,
-                            parentChild, stmt, key, column );
-                }
-              }
-            }
-          }
-
-          if (member != null) {
-          // Skip over the columns consumed by makeMember
-          for (SqlExpression oe : childLevel.getOrdinalExps()) {
-              if ( !oe.equals(
-                  childLevel.getKeyExp() ) ) {
-                  Object ordinal = accessors.get( column++ ).get();
-                  Object prevValue = rolapToOrdinalMap.put( member, ordinal );
-                  if ( prevValue != null
-                      && !Objects.equals( prevValue, ordinal ) ) {
-                      LOGGER.error(
-                          "Column expression for {} is inconsistent with ordinal or caption expression. It should have 1:1 relationship",
-                      member.getUniqueName() );
-                  }
-              }
-          }
-          column += childLevel.getProperties().length;
-
-          // Cache in our intermediate map the key/member pair
-          // for later lookups of children.
-          keyToMember.put( member.getKey(), member );
-
-          if ( member != members.get( i ) ) {
-            // Flush list we've been building.
-            List<RolapMember> children = siblings.get( i + 1 );
-            if ( children != null && !children.isEmpty()) {
-              MemberChildrenConstraint mcc =
-                constraint.getMemberChildrenConstraint(
-                  members.get( i ) );
-              if ( mcc != null ) {
-                cache.putChildren(
-                  members.get( i ), mcc, children );
-              }
-            }
-            // Start a new list, if the cache needs one. (We don't
-            // synchronize, so it's possible that the cache will
-            // have one by the time we complete it.)
-            MemberChildrenConstraint mcc =
-              constraint.getMemberChildrenConstraint( member );
-            // we keep a reference to cachedChildren so they don't
-            // get garbage-collected
-            List<RolapMember> cachedChildren =
-              cache.getChildrenFromCache( member, mcc );
-            if ( i < levelDepth && cachedChildren == null ) {
-              siblings.set( i + 1, new ArrayList<>() );
-            } else {
-              // don't bother building up a list
-              siblings.set( i + 1, null );
-            }
-            // Record new current member of this level.
-            members.set( i, member );
-            // If we're building a list of siblings at this level,
-            // we haven't seen this one before, so add it.
-            if ( siblings.get( i ) != null ) {
-              if ( value == Util.sqlNullValue ) {
-                addAsOldestSibling( siblings.get( i ), member );
-              } else {
-                siblings.get( i ).add( member );
-              }
-            }
-          }
-        }
-        setCurrMember( member );
-        }
-      }
-      if (member != null) {
-          getList().add( member );
-      }
-      return column;
-    }
-
-    @Override
-	public List<Member> close() {
-      return internalClose();
-    }
-
-    /**
-     * Cleans up after all rows have been processed, and returns the list of members.
-     *
-     * @return list of members
-     */
-    public List<Member> internalClose() {
-      for ( int i = 0; i < members.size(); i++ ) {
-        RolapMember member = members.get( i );
-        final List<RolapMember> children = siblings.get( i + 1 );
-        if ( member != null && children != null ) {
-          // If we are finding the members of a particular level, and
-          // we happen to find some of the children of an ancestor of
-          // that level, we can't be sure that we have found all of
-          // the children, so don't put them in the cache.
-          if ( member.getDepth() < level.getDepth() ) {
-            continue;
-          }
-          MemberChildrenConstraint mcc =
-            constraint.getMemberChildrenConstraint( member );
-          if ( mcc != null ) {
-            cache.putChildren( member, mcc, children );
-          }
-        }
-      }
-      return Util.cast( getList() );
-    }
-
-    /**
-     * Adds member just before the first element in
-     * list which has the same parent.
-     */
-    private void addAsOldestSibling(
-      List<RolapMember> list,
-      RolapMember member ) {
-      int i = list.size();
-      while ( --i >= 0 ) {
-        RolapMember sibling = list.get( i );
-        if ( sibling.getParentMember() != member.getParentMember() ) {
-          break;
-        }
-      }
-      list.add( i + 1, member );
-    }
   }
 
   public SqlTupleReader( TupleConstraint constraint ) {
@@ -454,12 +193,9 @@ public void incrementEmptySets() {
   @Override
 public void addLevelMembers(
     Level level,
-    MemberBuilder memberBuilder,
     List<? extends Member> srcMembers ) {
-    // a level of the bound tree is placed through its hierarchy's loader; a ROLAP level is built by its reader
-    targets.add( PlacingTarget.places( level )
-        ? new PlacingTarget( level, srcMembers == null ? null : Util.cast( srcMembers ), roleSubstitute() )
-        : new Target( (RolapLevel) level, memberBuilder, Util.<RolapMember>cast( srcMembers ) ) );
+    // a level is placed through its hierarchy's loader
+    targets.add( new PlacingTarget( level, srcMembers == null ? null : Util.cast( srcMembers ), roleSubstitute() ) );
   }
 
   @Override
@@ -618,7 +354,7 @@ public Object getCacheKey() {
               break;
             }
           }
-          List<RolapMember> partialRow;
+          List<Member> partialRow;
           if ( execQuery ) {
             partialRow = null;
           } else {
@@ -681,7 +417,6 @@ public TupleList readMembers(
     TupleList partialResult,
     List<List<Member>> newPartialResult ) {
     int memberCount = countMembers();
-    rolapToOrdinalMap = new HashMap<>();
     while ( true ) {
       missedMemberCount = 0;
       int memberCountBefore = memberCount;
@@ -947,7 +682,7 @@ public TupleList readTuples(
    *
    * @param partialRow if set, previously cached result set
    */
-  private void resetCurrMembers( List<RolapMember> partialRow ) {
+  private void resetCurrMembers( List<Member> partialRow ) {
     int nativeTarget = 0;
     for ( TargetBase target : targets ) {
       if ( target.srcMembers == null ) {
@@ -1252,11 +987,6 @@ public TupleList readTuples(
       if ( member instanceof StoredMeasure storedMeasure
           && storedMeasure.getCube() != null ) {
         cubes.add( storedMeasure.getCube() );
-      } else if ( member instanceof RolapHierarchy.RolapCalculatedMeasure rolapCalculatedMeasure ) {
-        Cube baseCube = ( rolapCalculatedMeasure ).getBaseCube();
-        if ( baseCube != null ) {
-          cubes.add( baseCube );
-        }
       }
     }
     return cubes;
@@ -1888,8 +1618,8 @@ public TupleList readTuples(
             continue;
           }
           Level cubeLevel = lvl;
-          boolean isCollapsed = SqlMemberSource.isLevelCollapsed( aggStar, cubeLevel );
-          boolean multipleCols = SqlMemberSource.levelContainsMultipleColumns( lvl );
+          boolean isCollapsed = AggLevels.isLevelCollapsed( aggStar, cubeLevel );
+          boolean multipleCols = AggLevels.levelContainsMultipleColumns( lvl );
           anyCollapsed |= isCollapsed;
           if ( !( isCollapsed && !multipleCols ) ) {
             allCollapsedSingle = false;
@@ -2269,8 +1999,8 @@ public TupleList readTuples(
         continue;
       }
       if ( !Star.isCubeLevel( lvl )
-          || !SqlMemberSource.isLevelCollapsed( aggStar, lvl )
-          || SqlMemberSource.levelContainsMultipleColumns( lvl ) ) {
+          || !AggLevels.isLevelCollapsed( aggStar, lvl )
+          || AggLevels.levelContainsMultipleColumns( lvl ) ) {
         RolapUtil.SQL_GEN_LOGGER.debug(
           "agg-collapsed decline reason=level-not-collapsed-single-column level={} target={}",
           lvl.getUniqueName(), targetLevel.getUniqueName() );
@@ -2529,9 +2259,7 @@ public TupleList readTuples(
       }
     }
 
-    // Set the bits for limited rollup members
-    RolapUtil.constraintBitkeyForLimitedMembers(
-      evaluator, evaluator.getMembers(), baseCube, levelBitKey );
+    // a role-limited member is a cell request of its own (RuntimeLimitedMember), so it adds no bits here
 
     measureBitKey.set( bitPosition );
 

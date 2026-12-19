@@ -19,8 +19,8 @@ import java.lang.reflect.Constructor;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
-import org.eclipse.daanse.rolap.element.RolapLevel;
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -30,12 +30,12 @@ import org.junit.jupiter.api.Test;
  */
 class MemberListCrossJoinArgEqualityTest {
 
-    private static final RolapLevel LEVEL = mock(RolapLevel.class);
-    private static final RolapMember A = mock(RolapMember.class);
-    private static final RolapMember B = mock(RolapMember.class);
-    private static final RolapMember C = mock(RolapMember.class);
+    private static final Bound.BoundLevel LEVEL = Bound.level();
+    private static final RuntimeMember A = mock(RuntimeMember.class);
+    private static final RuntimeMember B = mock(RuntimeMember.class);
+    private static final RuntimeMember C = mock(RuntimeMember.class);
 
-    private static MemberListCrossJoinArg arg(List<RolapMember> members, boolean restrict, boolean exclude)
+    private static MemberListCrossJoinArg arg(List<RuntimeMember> members, boolean restrict, boolean exclude)
             throws Exception {
         Constructor<MemberListCrossJoinArg> ctor = MemberListCrossJoinArg.class.getDeclaredConstructor(
                 Level.class, List.class,

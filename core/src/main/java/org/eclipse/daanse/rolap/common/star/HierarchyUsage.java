@@ -32,12 +32,10 @@ package org.eclipse.daanse.rolap.common.star;
 import static org.eclipse.daanse.rolap.common.util.SqlExpressionResolver.getTableAlias;
 
 import java.text.MessageFormat;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
@@ -50,14 +48,7 @@ import org.eclipse.daanse.olap.metadata.relational.UsageJoin;
 import org.eclipse.daanse.rolap.common.RolapRuntimeException;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapDimension;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -168,151 +159,6 @@ public class HierarchyUsage {
     private final Kind kind;
 
     /**
-     * Creates a HierarchyUsage.
-     *
-     * @param cube Cube
-     * @param hierarchy Hierarchy
-     * @param cubeDim XML definition of a dimension which belongs to a cube
-     */
-    public HierarchyUsage(
-        RolapCube cube,
-        RolapHierarchy hierarchy,
-        DimensionConnector cubeDim)
-    {
-        assert cubeDim != null : "precondition: cubeDim != null";
-
-        this.fact = cube.getFact();
-
-        // Attributes common to all Hierarchy kinds
-        // name
-        // foreignKey
-        this.name = RolapDimension.getDimensionName(cubeDim);
-        this.foreignKey = cube.getCatalog().describeColumn(cubeDim.getForeignKey());
-        Dimension du = cubeDim.getDimension();
-
-        this.kind = Kind.SHARED;
-
-
-        // Shared Hierarchy attributes
-        // source
-        // level
-        this.hierarchyName = deriveHierarchyName(hierarchy);
-        int index = this.hierarchyName == null ? -1 : this.hierarchyName.indexOf('.');
-        if (this.hierarchyName == null || index == -1) {
-            this.fullName = this.name;
-            this.source = du.getName();
-        } else {
-            String hname = this.hierarchyName.substring(
-                index + 1, this.hierarchyName.length());
-
-            StringBuilder buf = new StringBuilder(32);
-            buf.append(this.name);
-            buf.append('.');
-            buf.append(hname);
-            this.fullName = buf.toString();
-
-            buf.setLength(0);
-            buf.append(du.getName());
-            buf.append('.');
-            buf.append(hname);
-            this.source = buf.toString();
-        }
-
-        this.level = cubeDim.getLevel() != null ? cubeDim.getLevel().getName() : null;
-        this.usagePrefix = du.getUsagePrefix();
-
-        init(cube, hierarchy, cubeDim);
-
-        /*
-        if (cubeDim instanceof MappingDimensionUsage du) {
-            this.kind = Kind.SHARED;
-
-
-            // Shared Hierarchy attributes
-            // source
-            // level
-            this.hierarchyName = deriveHierarchyName(hierarchy);
-            int index = this.hierarchyName == null ? -1 : this.hierarchyName.indexOf('.');
-            if (this.hierarchyName == null || index == -1) {
-                this.fullName = this.name;
-                this.source = du.source();
-            } else {
-                String hname = this.hierarchyName.substring(
-                    index + 1, this.hierarchyName.length());
-
-                StringBuilder buf = new StringBuilder(32);
-                buf.append(this.name);
-                buf.append('.');
-                buf.append(hname);
-                this.fullName = buf.toString();
-
-                buf.setLength(0);
-                buf.append(du.source());
-                buf.append('.');
-                buf.append(hname);
-                this.source = buf.toString();
-            }
-
-            this.level = du.level();
-            this.usagePrefix = du.usagePrefix();
-
-            init(cube, hierarchy, du);
-
-        } else if (cubeDim instanceof MappingPrivateDimension privateDimension) {
-            this.kind = Kind.PRIVATE;
-
-            // Private Hierarchy attributes
-            // type
-            // caption
-            MappingPrivateDimension d = privateDimension;
-
-            this.hierarchyName = deriveHierarchyName(hierarchy);
-            this.fullName = this.name;
-
-            this.source = null;
-            this.usagePrefix = d.usagePrefix();
-            this.level = null;
-
-            init(cube, hierarchy, null);
-
-        } else if (cubeDim instanceof MappingVirtualCubeDimension) {
-            this.kind = Kind.VIRTUAL;
-
-            this.hierarchyName = cubeDim.getOverrideDimensionName();
-            this.fullName = this.name;
-
-            this.source = null;
-            this.usagePrefix = null;
-            this.level = null;
-
-            init(cube, hierarchy, null);
-
-        } else {
-            getLogger().warn(
-                "HierarchyUsage<init>: Unknown cubeDim={}",
-                    cubeDim.getClass().getName());
-
-            this.kind = Kind.UNKNOWN;
-
-            this.hierarchyName = cubeDim.getOverrideDimensionName();
-            this.fullName = this.name;
-
-            this.source = null;
-            this.usagePrefix = null;
-            this.level = null;
-
-            init(cube, hierarchy, null);
-        }
-        */
-        if (getLogger().isDebugEnabled()) {
-            getLogger().debug(
-                new StringBuilder(toString())
-                .append(", cubeDim=")
-                .append(cubeDim.getClass().getName()).toString());
-        }
-    }
-
-    /**
      * A usage made from the description (StarBinder): what the mapping constructor reads off the cube's
      * dimension connector it reads off {@code UsageJoin} and {@code HierarchyRows}; the hierarchy and its levels
      * are the tree's, their key expressions already aliased for the cube's join path.
@@ -416,10 +262,6 @@ public class HierarchyUsage {
         return table;
     }
 
-    private String deriveHierarchyName(RolapHierarchy hierarchy) {
-        return deriveHierarchyName(hierarchy.getName(), hierarchy.getDimension().getName());
-    }
-
     private static String deriveHierarchyName(String nameInner, String dimensionName) {
         if (nameInner == null
             || nameInner.equals("")
@@ -514,140 +356,6 @@ public class HierarchyUsage {
 
         return buf.toString();
     }
-
-    void init(
-        RolapCube cube,
-        RolapHierarchy hierarchy,
-        DimensionConnector cubeDim)
-    {
-        // Three ways that a hierarchy can be joined to the fact table.
-        if (cubeDim != null && cubeDim.getLevel() != null) {
-            // 1. Specify an explicit 'level' attribute in a <DimensionUsage>.
-            RolapLevel joinLevel = (RolapLevel)
-                    Util.lookupHierarchyLevel(hierarchy, cubeDim.getLevel().getName());
-            if (joinLevel == null) {
-                throw new OlapRuntimeException(MessageFormat.format(
-                    dimensionUsageHasUnknownLevel,
-                        hierarchy.getUniqueName(),
-                        cube.getName(),
-                        cubeDim.getLevel().getName()));
-            }
-            String tableName = getTableAlias(joinLevel.getKeyExp());
-            if (hierarchy instanceof RolapCubeHierarchy rch) {
-                tableName = rch.lookupTableNameByAlias(tableName);
-            }
-            this.joinTable =
-                findJoinTable(hierarchy, tableName);
-            this.joinExp = joinLevel.getKeyExp();
-        } else if (hierarchy.getHierarchyMapping() != null
-            && hierarchy.getHierarchyMapping().getPrimaryKey() != null)
-        {
-            // 2. Specify a "primaryKey" attribute of in <Hierarchy>. You must
-            //    also specify the "primaryKeyTable" attribute if the hierarchy
-            //    is a join (hence has more than one table).
-            // PK owner may be a NamedColumnSet (Table/View) or a Daanse
-            // InlineTable (extends ColumnSet directly). Only pass if it is a
-            // NamedColumnSet — findJoinTable expects a named-DB-schema element.
-            this.joinTable =
-                findJoinTable(
-                    hierarchy,
-                    hierarchy.getHierarchyMapping().getPrimaryKey().getOwner()
-                        instanceof NamedColumnSet named
-                        ? named : null);
-            this.joinExp =
-                new RolapColumn(
-                    DescribedRelations.alias(this.joinTable),
-                    hierarchy.getHierarchyMapping().getPrimaryKey().getName());
-        } else {
-            // 3. If neither of the above, the join is assumed to be to key of
-            //    the last level.
-            final List<? extends Level> levels = hierarchy.getLevels();
-            RolapLevel joinLevel = (RolapLevel) levels.getLast();
-            String tableName = getTableAlias(joinLevel.getKeyExp());
-            if (hierarchy instanceof RolapCubeHierarchy rch) {
-                tableName = rch.lookupTableNameByAlias(tableName);
-            }
-            this.joinTable =
-                findJoinTable(
-                    hierarchy,
-                    tableName);
-            this.joinExp = joinLevel.getKeyExp();
-        }
-
-        // Unless this hierarchy is drawing from the fact table, we need
-        // a join expresion and a foreign key.
-        final boolean inFactTable = DescribedRelations.equalsQuery(this.joinTable, cube.getCatalog().describe(cube.getFact()));
-        if (!inFactTable) {
-            if (this.joinExp == null) {
-                throw new OlapRuntimeException(MessageFormat.format(
-                    mustSpecifyPrimaryKeyForHierarchy,
-                        hierarchy.getUniqueName(),
-                        cube.getName()));
-            }
-            if (foreignKey == null) {
-                throw new OlapRuntimeException(MessageFormat.format(
-                    mustSpecifyForeignKeyForHierarchy,
-                        hierarchy.getUniqueName(),
-                        cube.getName()));
-            }
-        }
-    }
-
-    /**
-     * Chooses the table with which to join a hierarchy to the fact table.
-     *
-     * @param hierarchy Hierarchy to be joined
-     * @param tab Alias of the table; may be omitted if the hierarchy
-     *   has only one table
-     * @return A table, never null
-     */
-    private org.eclipse.daanse.olap.metadata.relational.RelationalSource findJoinTable(
-        RolapHierarchy hierarchy,
-        NamedColumnSet tab)
-    {
-        final org.eclipse.daanse.olap.metadata.relational.RelationalSource table;
-        if (tab == null || tab.getName() == null) {
-            table = hierarchy.getUniqueTable();
-            if (table == null) {
-                throw new OlapRuntimeException(MessageFormat.format(
-                    mustSpecifyPrimaryKeyTableForHierarchy,
-                        hierarchy.getUniqueName()));
-            }
-        } else {
-            table = find(hierarchy.getDescribedRelation(), tab.getName());
-            if (table == null) {
-                // todo: i18n msg
-                throw Util.newError(
-                    new StringBuilder("no table '").append(tab.getName())
-                    .append("' found in hierarchy ").append(hierarchy.getUniqueName()).toString());
-            }
-        }
-        return table;
-    }
-
-    private org.eclipse.daanse.olap.metadata.relational.RelationalSource findJoinTable(
-            RolapHierarchy hierarchy,
-            String tableName)
-        {
-            final org.eclipse.daanse.olap.metadata.relational.RelationalSource table;
-            if (tableName == null) {
-                table = hierarchy.getUniqueTable();
-                if (table == null) {
-                    throw new OlapRuntimeException(MessageFormat.format(
-                        mustSpecifyPrimaryKeyTableForHierarchy,
-                            hierarchy.getUniqueName()));
-                }
-            } else {
-                table = find(hierarchy.getDescribedRelation(), tableName);
-                if (table == null) {
-                    // todo: i18n msg
-                    throw Util.newError(
-                        new StringBuilder("no table '").append(tableName)
-                        .append("' found in hierarchy ").append(hierarchy.getUniqueName()).toString());
-                }
-            }
-            return table;
-        }
 
 
     /**

@@ -27,7 +27,6 @@ import org.eclipse.daanse.rolap.common.ConnectionKey;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogCache.DropIndexAction;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -81,7 +80,7 @@ class CatalogGcCleanupTest {
 
         RolapCatalogCache catalogCache = new RolapCatalogCache((RolapContext) context);
         // a pooled sibling still lives under KEY
-        catalogCache.put(KEY, mock(RolapCatalog.class));
+        catalogCache.put(KEY, mock(SqlCatalog.class));
 
         new DropIndexAction(KEY, new WeakReference<>((RolapContext) context),
                 new WeakReference<>(catalogCache)).run();
@@ -110,8 +109,8 @@ class CatalogGcCleanupTest {
         AbstractBasicContext<?> context = mock(AbstractBasicContext.class,
                 withSettings().extraInterfaces(RolapContext.class));
         RolapCatalogCache catalogCache = new RolapCatalogCache((RolapContext) context);
-        RolapCatalog pooled =
-                mock(RolapCatalog.class);
+        SqlCatalog pooled =
+                mock(SqlCatalog.class);
         catalogCache.put(KEY, pooled);
         Assertions.assertThat(catalogCache.holdsKey(KEY)).isTrue();
 

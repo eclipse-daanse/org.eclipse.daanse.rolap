@@ -37,10 +37,10 @@ import java.util.List;
 
 import org.eclipse.daanse.olap.key.BitKey;
 import org.eclipse.daanse.olap.util.ByteString;
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -143,7 +143,7 @@ class GroupingSetsListTest {
     RolapStar mock = mock(RolapStar.class);
 
     RolapStar.Table tableMock = mock(RolapStar.Table.class);
-    RolapCatalog schemaMock = mock(RolapCatalog.class);
+    SqlCatalog schemaMock = mock(SqlCatalog.class);
     ByteString md5 = new ByteString("test schema".getBytes());
     when(mock.getCatalog()).thenReturn(schemaMock);
     when(schemaMock.checksum()).thenReturn(md5);

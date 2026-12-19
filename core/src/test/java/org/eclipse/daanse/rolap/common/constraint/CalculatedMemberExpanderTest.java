@@ -38,9 +38,9 @@ import java.util.Map;
 
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
+import org.eclipse.daanse.olap.evaluator.CompoundSlicerMember;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.rolap.element.CompoundSlicerRolapMember;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -98,22 +98,23 @@ class CalculatedMemberExpanderTest {
     }
 
     /** A mocked evaluator whose slicer map resolves {@code hierarchy} to {@code slicerMember}. */
-    private RolapEvaluator evaluatorWithSlicer(RolapHierarchy hierarchy, Member slicerMember) {
+    private RolapEvaluator evaluatorWithSlicer(Bound.BoundHierarchy hierarchy, Member slicerMember) {
         RolapEvaluator evaluator = mock(RolapEvaluator.class);
         when(evaluator.getSlicerMembersByHierarchy())
             .thenReturn(Map.of(hierarchy, new LinkedHashSet<>(List.of(slicerMember))));
         return evaluator;
     }
 
-    private CompoundSlicerRolapMember placeholderFor(RolapHierarchy hierarchy) {
-        CompoundSlicerRolapMember placeHolderMember = mock(CompoundSlicerRolapMember.class);
+    private Member placeholderFor(Bound.BoundHierarchy hierarchy) {
+        Member placeHolderMember = mock(Member.class, Mockito.withSettings()
+            .extraInterfaces(CompoundSlicerMember.class));
         Mockito.doReturn(hierarchy).when(placeHolderMember).getHierarchy();
         return placeHolderMember;
     }
 
     @Test
     void testReplaceCompoundSlicerPlaceholder() {
-        RolapHierarchy hierarchy = mock(RolapHierarchy.class);
+        Bound.BoundHierarchy hierarchy = Bound.hierarchy();
         Member slicerMember = makeNoncalculatedMember("slicer");
         RolapEvaluator evaluator = evaluatorWithSlicer(hierarchy, slicerMember);
 
@@ -126,7 +127,7 @@ class CalculatedMemberExpanderTest {
     // placeholder expansion: replaced by the slicer member by default, dropped on disjoint tuples
     @Test
     void testExpandSupportedCalculatedMembersPlaceholder() {
-        RolapHierarchy hierarchy = mock(RolapHierarchy.class);
+        Bound.BoundHierarchy hierarchy = Bound.hierarchy();
         Member slicerMember = makeNoncalculatedMember("slicer");
         RolapEvaluator evaluator = evaluatorWithSlicer(hierarchy, slicerMember);
 

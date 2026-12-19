@@ -27,16 +27,15 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
+import java.util.function.Supplier;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.daanse.olap.api.Context;
@@ -54,7 +53,6 @@ import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.calc.base.type.tuplebase.DelegatingTupleList;
-import org.eclipse.daanse.olap.common.DelegatingCatalogReader;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.exceptions.ResultStyleException;
 import org.eclipse.daanse.olap.fun.sort.Sorter;
@@ -62,16 +60,13 @@ import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.SqlTupleReader;
 import org.eclipse.daanse.rolap.common.TupleReader;
-import org.eclipse.daanse.rolap.common.TupleReader.MemberBuilder;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.olap.cache.BoundedCache;
 import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory;
 import org.eclipse.daanse.rolap.common.constraint.MemberConstraintWriter;
+import org.eclipse.daanse.rolap.common.constraint.MemberExcludeConstraint;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.rolap.common.member.MemberExcludeConstraint;
-import org.eclipse.daanse.rolap.common.member.MemberLoadRegistry;
-import org.eclipse.daanse.rolap.common.member.MemberReader;
 import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
@@ -83,8 +78,6 @@ import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.common.star.BitKeyExplain;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.MultiCardinalityDefaultMember;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 
@@ -550,7 +543,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
 
   protected class SetEvaluator implements NativeEvaluator {
     private final CrossJoinArg[] args;
-    private final CatalogReaderWithMemberReaderAvailable schemaReader;
+    private final CatalogReader schemaReader;
     private final TupleConstraint constraint;
     private int maxRows = 0;
     private boolean completeWithNullValues;
@@ -562,13 +555,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
       CatalogReader schemaReader,
       TupleConstraint constraint ) {
       this.args = args;
-      if ( schemaReader instanceof CatalogReaderWithMemberReaderAvailable schemaReaderWithMemberReaderAvailable ) {
-        this.schemaReader =
-            schemaReaderWithMemberReaderAvailable;
-      } else {
-        this.schemaReader =
-          new CatalogReaderWithMemberReaderCache( schemaReader );
-      }
+      this.schemaReader = schemaReader;
       this.constraint = constraint;
     }
 
@@ -656,19 +643,9 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
       List<List<Member>> newPartialResult =
           hasEnumTargets && partialResult == null ? new ArrayList<>() : null;
       Context context = schemaReader.getContext();
-      // Fence the native read like a member load: the tuple read writes
-      // members and children lists into the target hierarchies' member
-      // caches on THIS thread, and without the fence those writes ignored
-      // bumpGeneration - a flush (member delete) racing the read was
-      // overwritten by pre-flush rows, resurrecting a deleted member with
-      // identity and children list from a result set that started before
-      // the delete. Inside the fence a generation bump silently discards
-      // the writes instead (the read result itself stays correct).
-      final List<MemberLoadRegistry> fencedRegistries = targetLoadRegistries();
-      // sampled BEFORE the read, validated after the put
+      // sampled BEFORE the read, validated after the put (the hierarchies' loaders fence their own loads)
       final long epochAtRead = flushEpoch.get();
-      MemberLoadRegistry.Fenced<TupleList> fenced =
-          MemberLoadRegistry.withMemberLoadFences( fencedRegistries, () -> {
+      Supplier<TupleList> reading = () -> {
         TupleList read;
         if ( args.length == 1 ) {
           read =
@@ -718,16 +695,9 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
               context, null, new ArrayList<>() ) );
         }
         return read;
-      } );
-      result = fenced.value();
-      // writesAllowed was decided INSIDE the bracket: a generation bump
-      // during the read means these rows predate a flush - the member
-      // caches discarded their writes, and the TUPLE cache below must not
-      // publish the stale list either (the resurrection otherwise just
-      // moved one cache level up)
-      boolean fencedWritesAllowed = fenced.writesAllowed();
-
-      if ( cacheUsable && fencedWritesAllowed ) {
+      };
+      result = reading.get();
+      if ( cacheUsable ) {
         TupleCacheKey key = new TupleCacheKey( parts );
         if ( hasEnumTargets ) {
           if ( newPartialResult != null ) {
@@ -863,32 +833,6 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
 		return memberList -> memberList.stream().noneMatch(memberInaccessible);
 	}
 
-    /**
-     * The load registries of every target hierarchy, identity-deduped.
-     * The native read publishes into their member caches, so each fences
-     * this thread for the duration of the read.
-     */
-    private List<MemberLoadRegistry> targetLoadRegistries() {
-      final List<MemberLoadRegistry> registries = new ArrayList<>();
-      for ( CrossJoinArg arg : args ) {
-        Level level = arg.getLevel();
-        if ( level == null || isBound( level ) ) {
-          // the bound tree's loader guards its own loads; it publishes into no ROLAP member cache
-          continue;
-        }
-        MemberReader reader = schemaReader.getMemberReader( level.getHierarchy() );
-        // walk delegating chains: role-restricted and ragged hierarchies
-        // wrap the caching reader, and a bare instanceof missed them -
-        // the fence was a no-op on every connection with a non-default role
-        MemberLoadRegistry registry = MemberLoadRegistry.of( reader );
-        if ( registry != null
-            && registries.stream().noneMatch( existing -> existing == registry ) ) {
-          registries.add( registry );
-        }
-      }
-      return registries;
-    }
-
     private void addLevel( TupleReader tr, CrossJoinArg arg ) {
       Level level = arg.getLevel();
       if ( level == null ) {
@@ -908,13 +852,6 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
       }
 
       Hierarchy hierarchy = level.getHierarchy();
-      // a level of the bound tree is placed through its hierarchy's loader (PlacingTarget), no builder needed
-      MemberBuilder mb = null;
-      if ( !isBound( level ) ) {
-        MemberReader mr = schemaReader.getMemberReader( hierarchy );
-        mb = mr.getMemberBuilder();
-        Util.assertTrue( mb != null, "MemberBuilder not found" );
-      }
 
       if ( arg instanceof MemberListCrossJoinArg memberListCrossJoinArg
         && memberListCrossJoinArg.hasCalcMembers() ) {
@@ -922,9 +859,9 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
         // where there are calculated members since in that case,
         // we produce the values by enumerating through the list
         // rather than generating the values through native sql
-        tr.addLevelMembers( level, mb, arg.getMembers() );
+        tr.addLevelMembers( level, arg.getMembers() );
       } else {
-        tr.addLevelMembers( level, mb, null );
+        tr.addLevelMembers( level, null );
       }
     }
 
@@ -1009,19 +946,12 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // appropriate LimitedRollupMember.
           contextMember =
             schemaReader.substitute( hierarchy.getAllMember() );
-        } else if ( !( hierarchy instanceof RolapHierarchy ) ) {
-          // the bound tree has no member reader to wrap a root of: its hidden All member stands there and
-          // constrains nothing; the role reaches the read through the arguments, which its catalog reader already
-          // cuts to the members the role sees (AccessControlTest testRollupPolicyWithNative*NoAll). A stand-in over
-          // the visible roots, as Mondrian's MultiCardinalityDefaultMember, read nothing here at all.
-          contextMember = hierarchy.getAllMember();
         } else {
-          // If there is no All member on a role restricted hierarchy,
-          // use a restricted member based on the set of accessible
-          // root members.
-          contextMember = new MultiCardinalityDefaultMember(
-            Star.of( hierarchy ).memberReader()
-              .getRootMembers().get( 0 ) );
+          // the hidden All member stands there and constrains nothing; the role reaches the read through
+          // the arguments, which its catalog reader already cuts to the members the role sees (AccessControlTest
+          // testRollupPolicyWithNative*NoAll). Mondrian's stand-in over the visible roots
+          // (MultiCardinalityDefaultMember) went with the ROLAP member reader.
+          contextMember = hierarchy.getAllMember();
         }
         evaluator.setContext( contextMember );
       }
@@ -1031,39 +961,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
     }
   }
 
-  public interface CatalogReaderWithMemberReaderAvailable
-    extends CatalogReader {
-    MemberReader getMemberReader( Hierarchy hierarchy );
-  }
 
-  private static class CatalogReaderWithMemberReaderCache
-    extends DelegatingCatalogReader
-    implements CatalogReaderWithMemberReaderAvailable {
-    private final Map<Hierarchy, MemberReader> hierarchyReaders =
-      new ConcurrentHashMap<>();
-
-    CatalogReaderWithMemberReaderCache( CatalogReader schemaReader ) {
-      super( schemaReader );
-    }
-
-    @Override
-	public MemberReader getMemberReader( Hierarchy hierarchy ) {
-      // get-then-putIfAbsent: reader construction does real work and must
-      // not run under a map lock; losing the race only builds a spare reader
-      MemberReader reader = hierarchyReaders.get( hierarchy );
-      if ( reader == null ) {
-        MemberReader created = ( (RolapHierarchy) hierarchy ).createMemberReader( schemaReader.getRole() );
-        MemberReader raced = hierarchyReaders.putIfAbsent( hierarchy, created );
-        reader = raced != null ? raced : created;
-      }
-      return reader;
-    }
-
-    @Override
-    public Context getContext() {
-        return schemaReader.getContext();
-    }
-  }
 
   public void flushCache() {
     // bump FIRST, clear last: a publisher that sampled before the bump

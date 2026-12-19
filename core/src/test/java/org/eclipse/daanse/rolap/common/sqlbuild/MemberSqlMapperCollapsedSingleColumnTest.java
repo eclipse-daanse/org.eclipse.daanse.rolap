@@ -20,13 +20,13 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
@@ -48,12 +48,12 @@ class MemberSqlMapperCollapsedSingleColumnTest {
 
     private static final String AGG = "agg_c_10_sales_fact_1997";
 
-    private RolapCubeLevel level(String uniqueName, AggStar aggStar, int bitPos, String column) {
+    private Bound.BoundLevel level(String uniqueName, AggStar aggStar, int bitPos, String column) {
         RolapStar.Column starColumn = mock(RolapStar.Column.class);
         when(starColumn.getBitPosition()).thenReturn(bitPos);
         when(starColumn.getInternalType()).thenReturn(BestFitColumnType.INT);
-        RolapCubeLevel level = mock(RolapCubeLevel.class);
-        when(level.getStarKeyColumn()).thenReturn(starColumn);
+        Bound.BoundLevel level = Bound.level();
+        when(level.starKeyColumn()).thenReturn(starColumn);
         when(level.starKeyColumn()).thenReturn(starColumn);
         when(level.getUniqueName()).thenReturn(uniqueName);
         AggStar.Table.Column aggColumn = mock(AggStar.Table.Column.class);
@@ -80,7 +80,7 @@ class MemberSqlMapperCollapsedSingleColumnTest {
     @Test
     void collapsedSingleColumnMemberChildrenPinsTheParentKeyWhere() {
         AggStar aggStar = mock(AggStar.class);
-        RolapCubeLevel quarter = level("[Time].[Quarter]", aggStar, 2, "quarter");
+        Bound.BoundLevel quarter = level("[Time].[Quarter]", aggStar, 2, "quarter");
 
         Predicate parentKeyGroup = Predicates.and(List.of(Predicates.comparison(
                 Expressions.column(TableAlias.of(AGG), "the_year"),

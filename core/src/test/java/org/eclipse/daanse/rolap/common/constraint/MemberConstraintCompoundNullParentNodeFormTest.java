@@ -20,16 +20,16 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.SqlRender;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -41,7 +41,7 @@ import org.junit.jupiter.api.Test;
  * ancestor bail.
  *
  * <p>Needs the Mockito inline mock maker ({@code src/test/resources/mockito-extensions}):
- * {@link RolapCubeLevel} finalizes hierarchy accessors.
+ * {@link Bound.BoundLevel} finalizes hierarchy accessors.
  */
 class MemberConstraintCompoundNullParentNodeFormTest {
 
@@ -49,12 +49,12 @@ class MemberConstraintCompoundNullParentNodeFormTest {
     private final RolapStar.Column address2Col = column(warehouse, "warehouse", "wa_address2");
     private final RolapStar.Column address1Col = column(warehouse, "warehouse", "wa_address1");
     private final RolapStar.Column nameCol = column(warehouse, "warehouse", "warehouse_name");
-    private final RolapCubeLevel address2Level = level(address2Col);
-    private final RolapCubeLevel address1Level = level(address1Col);
-    private final RolapCubeLevel nameLevel = level(nameCol);
+    private final Bound.BoundLevel address2Level = level(address2Col);
+    private final Bound.BoundLevel address1Level = level(address1Col);
+    private final Bound.BoundLevel nameLevel = level(nameCol);
 
     /** The shared null-keyed address2 parent of the corpus shape. */
-    private final RolapMember a2Null = member(Util.sqlNullValue, address2Level, null);
+    private final RuntimeMember a2Null = member(Util.sqlNullValue, address2Level, null);
 
     MemberConstraintCompoundNullParentNodeFormTest() {
         when(address2Level.getChildLevel()).thenReturn(address1Level);
@@ -75,18 +75,18 @@ class MemberConstraintCompoundNullParentNodeFormTest {
         return col;
     }
 
-    private static RolapCubeLevel level(RolapStar.Column starKeyColumn) {
-        RolapCubeLevel l = mock(RolapCubeLevel.class);
+    private static Bound.BoundLevel level(RolapStar.Column starKeyColumn) {
+        Bound.BoundLevel l = Bound.level();
         when(l.isUnique()).thenReturn(false);
-        when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
         when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
-        when(l.getDatatype()).thenReturn(Datatype.VARCHAR);
+        when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
+        when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         return l;
     }
 
-    private static RolapMember member(Object key, RolapCubeLevel level, RolapMember parent) {
-        RolapMember m = mock(RolapMember.class);
+    private static RuntimeMember member(Object key, Bound.BoundLevel level, RuntimeMember parent) {
+        RuntimeMember m = mock(RuntimeMember.class);
         when(m.getKey()).thenReturn(key);
         when(m.getLevel()).thenReturn(level);
         when(m.getParentMember()).thenReturn(parent);
@@ -94,8 +94,8 @@ class MemberConstraintCompoundNullParentNodeFormTest {
         return m;
     }
 
-    private RolapMember warehouseName(String name, String address1, RolapMember address2) {
-        RolapMember a1 = member(address1, address1Level, address2);
+    private RuntimeMember warehouseName(String name, String address1, RuntimeMember address2) {
+        RuntimeMember a1 = member(address1, address1Level, address2);
         return member(name, nameLevel, a1);
     }
 
@@ -122,10 +122,10 @@ class MemberConstraintCompoundNullParentNodeFormTest {
      */
     @Test
     void mixedNullNonNullParentsRenderTheRecorderCompoundModuloIsNullSpelling() {
-        RolapMember a2b = member("Suite 23", address2Level, null);
-        RolapMember nonNull = warehouseName("Jorge Garcia", "7647 Bursary St", a2b);
-        RolapMember underNull1 = warehouseName("Arnold and Sons", "5617 Saclan Terrace", a2Null);
-        RolapMember underNull2 = warehouseName("Bachmann", "3377 Coachman Place", a2Null);
+        RuntimeMember a2b = member("Suite 23", address2Level, null);
+        RuntimeMember nonNull = warehouseName("Jorge Garcia", "7647 Bursary St", a2b);
+        RuntimeMember underNull1 = warehouseName("Arnold and Sons", "5617 Saclan Terrace", a2Null);
+        RuntimeMember underNull2 = warehouseName("Bachmann", "3377 Coachman Place", a2Null);
 
         Optional<ColumnPredicate> cp = MemberConstraintWriter
                 .memberConstraintContributionCompoundNullParent(
@@ -166,8 +166,8 @@ class MemberConstraintCompoundNullParentNodeFormTest {
      */
     @Test
     void soleNullParentGroupCarriesTheOuterWrap() {
-        RolapMember underNull1 = warehouseName("Arnold and Sons", "5617 Saclan Terrace", a2Null);
-        RolapMember underNull2 = warehouseName("Bachmann", "3377 Coachman Place", a2Null);
+        RuntimeMember underNull1 = warehouseName("Arnold and Sons", "5617 Saclan Terrace", a2Null);
+        RuntimeMember underNull2 = warehouseName("Bachmann", "3377 Coachman Place", a2Null);
 
         Optional<ColumnPredicate> cp = MemberConstraintWriter
                 .memberConstraintContributionCompoundNullParent(
@@ -185,10 +185,10 @@ class MemberConstraintCompoundNullParentNodeFormTest {
      *  shape). */
     @Test
     void noNullParentGroupBails() {
-        RolapMember a2b = member("Suite 23", address2Level, null);
-        RolapMember a2c = member("Suite 5", address2Level, null);
-        RolapMember m1 = warehouseName("Jorge Garcia", "7647 Bursary St", a2b);
-        RolapMember m2 = warehouseName("Frank", "1 Main St", a2c);
+        RuntimeMember a2b = member("Suite 23", address2Level, null);
+        RuntimeMember a2c = member("Suite 5", address2Level, null);
+        RuntimeMember m1 = warehouseName("Jorge Garcia", "7647 Bursary St", a2b);
+        RuntimeMember m2 = warehouseName("Frank", "1 Main St", a2c);
 
         assertThat(MemberConstraintWriter.memberConstraintContributionCompoundNullParent(
                 null, List.of(m1, m2), false)).isEmpty();
@@ -198,14 +198,14 @@ class MemberConstraintCompoundNullParentNodeFormTest {
      *  not the compound — bail. */
     @Test
     void nonCompoundShapesBail() {
-        RolapCubeLevel uniqueLevel = level(nameCol);
+        Bound.BoundLevel uniqueLevel = level(nameCol);
         when(uniqueLevel.isUnique()).thenReturn(true);
-        RolapMember unique = member("Arnold and Sons", uniqueLevel, null);
+        RuntimeMember unique = member("Arnold and Sons", uniqueLevel, null);
         assertThat(MemberConstraintWriter.memberConstraintContributionCompoundNullParent(
                 null, List.of(unique), false)).isEmpty();
 
         // A single multi-level member is always a cross product of its per-level keys.
-        RolapMember single = warehouseName("Arnold and Sons", "5617 Saclan Terrace", a2Null);
+        RuntimeMember single = warehouseName("Arnold and Sons", "5617 Saclan Terrace", a2Null);
         assertThat(MemberConstraintWriter.memberConstraintContributionCompoundNullParent(
                 null, List.of(single), false)).isEmpty();
 

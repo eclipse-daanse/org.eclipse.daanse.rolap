@@ -33,7 +33,7 @@ import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Column;
-import org.eclipse.daanse.rolap.element.RolapCube;
+import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.junit.jupiter.api.Test;
 
@@ -62,9 +62,7 @@ class RolapStarTest {
     }
 
     RolapStar getRolapStar(Connection con, String starName) {
-        RolapCube cube =
-            (RolapCube) con.getCatalog().lookupCube(starName).orElseThrow();
-        return cube.getStar();
+        return Star.of(con.getCatalog().lookupCube(starName).orElseThrow()).star();
     }
 
     RolapStarForTests getStar(Connection connection, String starName) {

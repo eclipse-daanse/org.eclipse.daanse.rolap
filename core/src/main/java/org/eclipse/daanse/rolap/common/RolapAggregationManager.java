@@ -291,7 +291,7 @@ public abstract class RolapAggregationManager {
         if (aggregationList.equals(evaluator.getSlicerTuples())) {
             // slicer predicate is built once in the evaluator to
             // avoid unnecessary duplicate effort
-            predicateInfo = evaluator.getSlicerPredicateInfo();
+            predicateInfo = (CompoundPredicateInfo) evaluator.getSlicerPredicateInfo();
             // OlapElementBase.equals is equalsOlapElement (same class, same unique name)
             if (!((StoredMeasure) measure).getCube().equals(predicateInfo.getCube())) {
                 predicateInfo = new CompoundPredicateInfo(

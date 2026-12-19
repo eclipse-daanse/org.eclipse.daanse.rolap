@@ -24,6 +24,8 @@ import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.eclipse.daanse.olap.result.ResultEvaluatorRoot;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.olap.api.element.Member;
@@ -31,11 +33,8 @@ import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.rolap.common.result.RolapResult;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -62,7 +61,7 @@ class ContextContributionLazySlicerExpansionTest {
              MockedStatic<SlicerAnalyzer> slicer = mockStatic(SlicerAnalyzer.class)) {
             stubExpansionSeams(writer, agg, new RolapStar.Column[0], new Object[0]);
 
-            assertThat(scc.toContribution(mock(RolapCube.class), null).isSupported())
+            assertThat(scc.toContribution(Bound.cube(), null).isSupported())
                 .as("zero-column context translates to the EMPTY (supported, unrestricted) contribution")
                 .isTrue();
 
@@ -93,7 +92,7 @@ class ContextContributionLazySlicerExpansionTest {
             joinPlanner.when(() -> JoinPlanner.expressionFor(column)).thenReturn(
                 Expressions.star());
 
-            assertThat(scc.toContribution(mock(RolapCube.class), null).isSupported()).isTrue();
+            assertThat(scc.toContribution(Bound.cube(), null).isSupported()).isTrue();
 
             // The loop's first processed column fetches the map, exactly once.
             slicer.verify(() -> SlicerAnalyzer.getSlicerMemberMap(any()));
@@ -112,7 +111,7 @@ class ContextContributionLazySlicerExpansionTest {
         Field rootField = EvaluatorImpl.class.getDeclaredField("root");
         rootField.setAccessible(true);
         rootField.set(evaluator,
-            mock(RolapResult.RolapResultEvaluatorRoot.class));
+            mock(ResultEvaluatorRoot.class));
         SqlContextConstraint scc = constraintWith(evaluator);
 
         RolapStar.Column column = mock(RolapStar.Column.class);
@@ -129,7 +128,7 @@ class ContextContributionLazySlicerExpansionTest {
             joinPlanner.when(() -> JoinPlanner.expressionFor(column)).thenReturn(
                 Expressions.star());
 
-            assertThat(scc.toContribution(mock(RolapCube.class), null).isSupported())
+            assertThat(scc.toContribution(Bound.cube(), null).isSupported())
                 .as("the executed LIFTED dispatch expands and translates under a result root")
                 .isTrue();
 
@@ -142,7 +141,7 @@ class ContextContributionLazySlicerExpansionTest {
     private static RolapEvaluator mockEvaluator() {
         RolapEvaluator evaluator = mock(RolapEvaluator.class);
         when(evaluator.push()).thenReturn(evaluator);
-        when(evaluator.getMembers()).thenReturn(new Member[] {mock(RolapStoredMeasure.class)});
+        when(evaluator.getMembers()).thenReturn(new Member[] {Bound.measure()});
         return evaluator;
     }
 

@@ -13,9 +13,13 @@
  */
 package org.eclipse.daanse.rolap.common.writeback;
 
-import org.eclipse.daanse.rolap.element.RolapCube;
+import org.eclipse.daanse.mdx.model.api.expression.operation.FunctionOperationAtom;
 import org.eclipse.daanse.olap.api.element.StoredMeasure;
 import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.function.FunctionMetaData;
+import org.eclipse.daanse.olap.function.core.AbstractFunctionDefinition;
+import org.eclipse.daanse.olap.function.core.FunctionMetaDataR;
+import org.eclipse.daanse.olap.function.core.FunctionParameterR;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.AbstractMap;
 import java.util.ArrayList;
@@ -29,6 +33,10 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.eclipse.daanse.olap.api.DataType;
+import org.eclipse.daanse.olap.api.calc.compiler.ExpressionCompiler;
+import org.eclipse.daanse.olap.api.query.component.Expression;
+import org.eclipse.daanse.olap.api.query.component.ResolvedFunCall;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.result.NotLoaded;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
@@ -57,7 +65,6 @@ import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCalculatedMember;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -406,33 +413,6 @@ public class ScenarioImpl implements Scenario {
     }
 
     /**
-     * Returns the scenario inside a calculated member in the scenario
-     * dimension. For example, applied to [Scenario].[1], returns the Scenario
-     * object representing scenario #1.
-     * <p>
-     * Part of Mondrian's what-if mechanism, which is not wired up here: the
-     * mapping model has no scenario concept, so no catalog can declare the
-     * hierarchy this depends on. The allocation logic is kept for a future
-     * what-if feature; nothing reaches it today.
-     *
-     * @param member Wrapper member
-     * @return Wrapped scenario
- */
-    public static Scenario forMember(final Member member) {
-        if (isScenario(member.getHierarchy())) {
-            final Formula formula = ((RolapCalculatedMember) member)
-                .getFormula();
-            final ResolvedFunCallImpl resolvedFunCall =
-                (ResolvedFunCallImpl) formula.getExpression();
-            final Calc calc = resolvedFunCall.getFunDef()
-                .compileCall(null, null);
-            return ((ScenarioImpl.ScenarioCalc) calc).getScenario();
-        } else {
-            return null;
-        }
-    }
-
-    /**
      * Registers this Scenario with a Schema, creating a calulated member
      * [Scenario].[{id}] for each cube that has writeback enabled. (Currently
      * a cube has writeback enabled iff it has a dimension called "Scenario".)
@@ -453,7 +433,7 @@ public class ScenarioImpl implements Scenario {
                     Formula formula =
                             new FormulaImpl(
                                     new IdImpl(segments),
-                                    RolapCube.createDummyExp(new ScenarioImpl.ScenarioCalc(this)),
+                                    dummyExp(new ScenarioImpl.ScenarioCalc(this)),
                                     new MemberProperty[0]);
                     member = cube.createCalculatedMember(formula);
                     assert member != null;
@@ -880,4 +860,23 @@ public class ScenarioImpl implements Scenario {
         pending.clear();
     }
 
+
+    /** An expression whose compiled form is the given Calc -- for a member that carries a computed value. */
+    private static Expression dummyExp(
+            final Calc<?> calc) {
+        FunctionMetaData functionMetaData =
+                new FunctionMetaDataR(
+                        new FunctionOperationAtom("dummy"), null,
+                        DataType.NUMERIC,
+                        new FunctionParameterR[] {});
+        return new ResolvedFunCallImpl(
+                new AbstractFunctionDefinition(functionMetaData) {
+                    @Override
+                    public Calc<?> compileCall(
+                            ResolvedFunCall call,
+                            ExpressionCompiler compiler) {
+                        return calc;
+                    }
+                }, new Expression[0], calc.getType());
+    }
 }

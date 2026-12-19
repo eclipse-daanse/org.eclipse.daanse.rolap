@@ -28,14 +28,10 @@ package org.eclipse.daanse.rolap.common;
 
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Level;
-import java.sql.SQLException;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
-import org.eclipse.daanse.rolap.common.member.MemberCache;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 
 /**
  * Describes the public methods of {@link org.eclipse.daanse.rolap.common.SqlTupleReader}.
@@ -45,66 +41,14 @@ import org.eclipse.daanse.rolap.element.RolapLevel;
  */
 public interface TupleReader {
     /**
-     * Factory to create new members for a
-     * hierarchy from SQL result.
-     *
-     * @author av
-     * @since Nov 11, 2005
-     */
-    public interface MemberBuilder {
-
-        /**
-         * Returns the MemberCache to look up members before
-         * creating them.
-         *
-         * @return member cache
-         */
-        MemberCache getMemberCache();
-
-        /**
-         * Creates a new member (together with its properties).
-         *
-         * @param parentMember Parent member
-         * @param childLevel Child level
-         * @param value Member value
-         * @param captionValue Caption
-         * @param parentChild Whether a parent-child hierarchy
-         * @param stmt SQL statement
-         * @param key Member key
-         * @param column Column ordinal (0-based)
-         * @return new member
-         * @throws java.sql.SQLException on error
-         */
-        RolapMember makeMember(
-            RolapMember parentMember,
-            RolapLevel childLevel,
-            Object value,
-            Object captionValue,
-            boolean parentChild,
-            SqlStatement stmt,
-            Object key,
-            int column)
-            throws SQLException;
-
-        /**
-         * Returns the 'all' member of the hierarchy.
-         *
-         * @return The 'all' member
-         */
-        RolapMember allMember();
-    }
-
-    /**
      * Adds a hierarchy to retrieve members from.
      *
-     * @param level level that the members correspond to
-     * @param memberBuilder used to build new members for this level
+     * @param level level that the members correspond to; its hierarchy's loader places the members read
      * @param srcMembers if set, array of enumerated members that make up
      *     this level
      */
     void addLevelMembers(
         Level level,
-        MemberBuilder memberBuilder,
         List<? extends Member> srcMembers);
 
     /**

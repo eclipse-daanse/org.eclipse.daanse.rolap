@@ -31,7 +31,6 @@ import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.result.CellReader;
 import org.eclipse.daanse.olap.cellformatter.UserDefinedCellFormatter;
-import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.evaluator.CalculableMember;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
@@ -46,15 +45,9 @@ import org.eclipse.daanse.olap.runtime.RuntimeMember;
 import org.eclipse.daanse.olap.runtime.RuntimeSubcubeRollupMember;
 import org.eclipse.daanse.olap.cellformatter.FormatStringCellFormatter;
 import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluatorRoot;
-import org.eclipse.daanse.rolap.element.CompoundSlicerRolapMember;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapMeasure;
 
 /**
  * The relational result: {@link ResultImpl} with the answers only the
@@ -133,7 +126,7 @@ public class RolapResult extends ResultImpl {
         // and one a calculated measure of the cube names: ROLAP fails when it makes the member
         // (RolapCalculatedMeasure.setProperty); the bound tree makes it here, for the cube asked
         for ( Member measure : cube.getMeasures() ) {
-            if ( measure.isCalculated() && !( measure instanceof RolapMeasure ) ) {
+            if ( measure.isCalculated() ) {
                 formatterFor( measure );
             }
         }
@@ -152,16 +145,7 @@ public class RolapResult extends ResultImpl {
     }
 
     @Override
-    protected Hierarchy measuresHierarchy( Cube cube ) {
-        // a cube of the bound tree finds its measures hierarchy among its hierarchies
-        return cube instanceof RolapCube rolapCube ? rolapCube.getMeasuresHierarchy() : super.measuresHierarchy( cube );
-    }
-
-    @Override
     protected FormatStringCellFormatter formatterFor( Member measure ) {
-        if ( measure instanceof RolapMeasure rolapMeasure ) {
-            return rolapMeasure.getFormatter();
-        }
         // a measure of the bound tree carries its own, and so does the placeholder of a slicer over it
         if ( measure instanceof RuntimeMeasure providerMeasure
             && providerMeasure.formatter() != null ) {
@@ -195,31 +179,20 @@ public class RolapResult extends ResultImpl {
 
     @Override
     protected Member limitedRollupMember( Member source, Expression exp, HierarchyAccess access ) {
-        if ( source instanceof RuntimeMember member ) {
-            // the bound tree: the runtime's rollup member over the subselect's members, as the provider makes it
-            return source instanceof RuntimeLimitedMember ? source
-                : new RuntimeSubcubeRollupMember( member, exp, access );
-        }
-        return new RolapHierarchy.LimitedRollupMember( (RolapCubeMember) source, exp, access );
+        // the runtime's rollup member over the subselect's members, as the provider makes it
+        return source instanceof RuntimeMember member
+            && !( source instanceof RuntimeLimitedMember )
+                ? new RuntimeSubcubeRollupMember( member, exp, access ) : source;
     }
 
     @Override
     protected Member compoundSlicerPlaceholder( Member member, Calc calc, FormatStringCellFormatter formatter, TupleList tuples,
             int solveOrder ) {
-        if ( !( member.getHierarchy().getNullMember() instanceof RolapMember nullMember ) ) {
-            // the bound tree's members: the shared placeholder, with the formatter of the measure it stands for
-            Member placeholder = super.compoundSlicerPlaceholder( member, calc, formatter, tuples, solveOrder );
-            if ( formatter != null ) {
-                placeholderFormatters().put( placeholder, formatter );
-            }
-            return placeholder;
+        // the shared placeholder, with the formatter of the measure it stands for
+        Member placeholder = super.compoundSlicerPlaceholder( member, calc, formatter, tuples, solveOrder );
+        if ( formatter != null ) {
+            placeholderFormatters().put( placeholder, formatter );
         }
-        CompoundSlicerRolapMember placeholder = new CompoundSlicerRolapMember(
-                nullMember, calc, formatter, tuples, solveOrder );
-        placeholder.setProperty( StandardProperty.FORMAT_STRING.getName(),
-                member.getPropertyValue( StandardProperty.FORMAT_STRING.getName() ) );
-        placeholder.setProperty( StandardProperty.FORMAT_EXP_PARSED.getName(),
-                member.getPropertyValue( StandardProperty.FORMAT_EXP_PARSED.getName() ) );
         return placeholder;
     }
 
@@ -227,8 +200,7 @@ public class RolapResult extends ResultImpl {
     // every cell of the bound tree (ArrayStoreException)
 
     /**
-     * The result root with the relational answers: the scenario member and
-     * the hierarchy-usage naming of default members.
+     * The result root with the relational answer: the member of the connection's writeback scenario.
      */
     public static class RolapResultEvaluatorRoot extends ResultEvaluatorRoot {
 
@@ -239,11 +211,6 @@ public class RolapResult extends ResultImpl {
         @Override
         protected CalculableMember scenarioMemberFor( Hierarchy hierarchy ) {
             return RolapEvaluatorRoot.scenarioMember( connection, hierarchy );
-        }
-
-        @Override
-        protected void nameDefaultMember( Cube cube, Hierarchy hierarchy, CalculableMember defaultMember ) {
-            RolapEvaluatorRoot.nameByUsage( cube, hierarchy, defaultMember );
         }
     }
 }

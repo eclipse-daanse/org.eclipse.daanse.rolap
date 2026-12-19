@@ -13,14 +13,11 @@
 package org.eclipse.daanse.rolap.common.constraint;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.olap.query.component.IdImpl;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
-import org.eclipse.daanse.rolap.common.member.MemberLoadRegistry;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -66,14 +63,4 @@ class ChildByNameConstraintKeyTest {
         assertThat(single).isEqualTo(list);
     }
 
-    @Test
-    void loadRegistryDeduplicatesAcrossInstances() {
-        RolapMember parent = mock(RolapMember.class);
-        MemberLoadRegistry.ChildrenKey first = new MemberLoadRegistry.ChildrenKey(parent,
-            new ChildByNameConstraint(List.of(segment("A"), segment("B"))).getCacheKey());
-        MemberLoadRegistry.ChildrenKey second = new MemberLoadRegistry.ChildrenKey(parent,
-            new ChildByNameConstraint(List.of(segment("A"), segment("B"))).getCacheKey());
-
-        assertThat(first).isEqualTo(second).hasSameHashCodeAs(second);
-    }
 }

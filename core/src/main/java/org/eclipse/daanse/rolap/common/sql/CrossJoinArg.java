@@ -31,6 +31,7 @@ import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Level;
 import java.util.List;
 
+
 /**
  * "Light version" of a {@link org.eclipse.daanse.rolap.common.sql.TupleConstraint},
  * represents one of

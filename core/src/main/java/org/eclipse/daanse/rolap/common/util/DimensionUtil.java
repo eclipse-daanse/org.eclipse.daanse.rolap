@@ -14,7 +14,6 @@
 package org.eclipse.daanse.rolap.common.util;
 
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.rolap.element.RolapDimension;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.Dimension;
@@ -84,7 +83,7 @@ public class DimensionUtil {
 
     public static Dimension getDimension(PhysicalCube cube, Catalog schema, String dimensionName) {
         for (int i = 0; i < cube.getDimensionConnectors().size(); i++) {
-            if (RolapDimension.getDimensionName(cube.getDimensionConnectors().get(i)).equals(dimensionName)) {
+            if (dimensionName(cube.getDimensionConnectors().get(i)).equals(dimensionName)) {
                 return getDimension(schema, cube.getDimensionConnectors().get(i));
             }
         }
@@ -92,5 +91,12 @@ public class DimensionUtil {
             new StringBuilder("Cannot find dimension '").append(dimensionName).append("' in cube '")
                 .append(cube.getName()).append("'").toString());
 
+    }
+
+    /** The name a dimension connector shows its dimension under: the override, else the dimension's own. */
+    public static String dimensionName(
+            DimensionConnector connector) {
+        return connector.getOverrideDimensionName() != null ? connector.getOverrideDimensionName()
+                : connector.getDimension().getName();
     }
 }

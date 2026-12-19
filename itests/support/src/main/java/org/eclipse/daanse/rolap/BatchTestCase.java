@@ -39,6 +39,7 @@ import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.calc.ResultStyle;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.query.Quoting;
 import org.eclipse.daanse.olap.api.query.component.Query;
@@ -50,14 +51,11 @@ import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.binding.Star;
-import org.eclipse.daanse.rolap.common.member.MemberCacheImpl;
-import org.eclipse.daanse.rolap.common.member.CachingMemberReader;
 import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory.Listener;
 import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory.NativeEvent;
 import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory.TupleEvent;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeRegistry;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.eclipse.daanse.rolap.testkit.assertions.CellRequestFixture;
 import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlPattern;
@@ -401,19 +399,15 @@ public class BatchTestCase{
     private void clearCache(Connection connection, Cube cube) {
         // Clear the cache for the Sales cube, so the query runs as if
         // for the first time. (TODO: Cleaner way to do this.)
-        final Cube salesCube =
-                connection.getCatalog().lookupCube("Sales").orElse(null);
-        if (salesCube != null) {
-            // the ROLAP tree's member cache; the bound tree's loader is flushed by the cache control below
-            if (salesCube.lookupHierarchy(new IdImpl.NameSegmentImpl("Store", Quoting.UNQUOTED), false)
-                    instanceof RolapHierarchy hierarchy) {
-                CachingMemberReader memberReader =
-                    (CachingMemberReader) hierarchy.getMemberReader();
-                MemberCacheImpl memberCache = memberReader.memberCache;
-                memberCache.mapLevelToMembers.getCache().clear();
-                memberCache.mapMemberToChildren.getCache().clear();
+        // the Store hierarchy's members are read again: its loader forgets them (a member set of the cache control)
+        connection.getCatalog().lookupCube("Sales").ifPresent(salesCube -> {
+            Hierarchy store =
+                salesCube.lookupHierarchy(new IdImpl.NameSegmentImpl("Store", Quoting.UNQUOTED), false);
+            if (store != null) {
+                CacheControl members = connection.getCacheControl(null);
+                members.flush(members.createMemberSet(store.getAllMember(), true));
             }
-        }
+        });
         // Flush the cache, to ensure that the query gets executed.
         Star.of(cube).clearWorkingStores();
 
@@ -469,10 +463,6 @@ public class BatchTestCase{
         s = s.replace('`', '\"');
         s = s.replace('\'', '\"');
         return s;
-    }
-
-    void clearMemberCache(MemberCacheImpl helper) {
-        helper.flushCache();
     }
 
     protected RolapStar.Measure getMeasure(Connection connection, String cube, String measureName) {

@@ -22,6 +22,7 @@ import java.util.Optional;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.SqlStatement;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
@@ -31,8 +32,6 @@ import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.statement.api.Expressions;
@@ -46,7 +45,7 @@ import org.mockito.Mockito;
 
 /**
  * Verifies the SQL for the COMPUTED-expression member-children read WITH a fact join — the
- * star-join {@link MemberSqlMapper#childMemberSql(org.eclipse.daanse.rolap.element.RolapLevel,
+ * star-join {@link MemberSqlMapper#childMemberSql(org.eclipse.daanse.rolap.common.binding.Bound.BoundLevel,
  * boolean, Optional, List, List, Optional)} overload, with the computed key/ordinal/caption/property
  * projections travelling through the shared {@code projectLevel} RawVariant channel. Rendered with
  * the ANSI dialect (double quotes, {@code CASE WHEN … IS NULL} null collation):
@@ -59,7 +58,7 @@ import org.mockito.Mockito;
  *       trailing parent-key group).</li>
  * </ul>
  * Needs the Mockito inline mock maker ({@code src/test/resources/mockito-extensions}):
- * {@link RolapCubeLevel} finalizes {@code getHierarchy()}.
+ * {@link Bound.BoundLevel} finalizes {@code getHierarchy()}.
  */
 class MemberSqlMapperComputedFactJoinTest {
 
@@ -107,28 +106,28 @@ class MemberSqlMapperComputedFactJoinTest {
     }
 
     /** A cube level on a single-table relation whose star key lives on {@code starTable}. */
-    private RolapCubeLevel level(String uniqueName, SqlExpression keyExp, RolapStar.Table starTable,
+    private Bound.BoundLevel level(String uniqueName, SqlExpression keyExp, RolapStar.Table starTable,
             TableSource relation) {
-        RolapCubeLevel l = mock(RolapCubeLevel.class);
-        // RolapCubeLevel.getHierarchy() covariantly returns RolapCubeHierarchy — mock that type.
-        RolapCubeHierarchy h =
-                mock(RolapCubeHierarchy.class);
-        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+        Bound.BoundLevel l = Bound.level();
+        // org.eclipse.daanse.rolap.common.binding.Bound.BoundLevel.getHierarchy() covariantly returns org.eclipse.daanse.rolap.common.binding.Bound.BoundHierarchy — mock that type.
+        Bound.BoundHierarchy h =
+                Bound.hierarchy();
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.relation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
         Mockito.doReturn(List.of(l)).when(h).getLevels();
         Mockito.doReturn(h).when(l).getHierarchy();
         when(l.getDepth()).thenReturn(0);
         when(l.getUniqueName()).thenReturn(uniqueName);
-        when(l.getKeyExp()).thenReturn(keyExp);
         when(l.keyExp()).thenReturn(keyExp);
-        when(l.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(l.keyExp()).thenReturn(keyExp);
         when(l.internalType()).thenReturn(BestFitColumnType.STRING);
-        when(l.getOrdinalExps()).thenReturn(List.of());
+        when(l.internalType()).thenReturn(BestFitColumnType.STRING);
+        when(l.ordinalExps()).thenReturn(List.of());
         when(l.ordinalExps()).thenReturn(List.of());
         when(l.getProperties()).thenReturn(new RolapProperty[0]);
         when(l.starProperties()).thenReturn(new RolapProperty[0]);
         RolapStar.Column starColumn = mock(RolapStar.Column.class);
         when(starColumn.getTable()).thenReturn(starTable);
-        when(l.getStarKeyColumn()).thenReturn(starColumn);
+        when(l.starKeyColumn()).thenReturn(starColumn);
         when(l.starKeyColumn()).thenReturn(starColumn);
         return l;
     }
@@ -143,7 +142,7 @@ class MemberSqlMapperComputedFactJoinTest {
     }
 
     /** The ordered star-join overload under test. */
-    private String render(RolapCubeLevel level, Optional<Predicate> where,
+    private String render(Bound.BoundLevel level, Optional<Predicate> where,
             List<RolapStar.Table> joinTables,
             List<ConstraintContribution.ColumnPredicate> orderedPredicates,
             Optional<Predicate> memberKeyGroup) {
@@ -169,7 +168,7 @@ class MemberSqlMapperComputedFactJoinTest {
     void byNameExprKeyPosition() {
         RolapStar.Table fact = table("sales_fact_1997", "sales_fact_1997", null, null);
         when(star.getFactTable()).thenReturn(fact);
-        RolapCubeLevel level = level("[Promotions].[Promotion Name]",
+        Bound.BoundLevel level = level("[Promotions].[Promotion Name]",
                 computed("RTRIM(\"promotion_name\")"), promotionLeg(fact), tableSource("promotion"));
 
         String sql = render(level, Optional.empty(), List.of(), List.of(), Optional.empty());
@@ -192,11 +191,11 @@ class MemberSqlMapperComputedFactJoinTest {
     void byNameExprOrdinalPosition() {
         RolapStar.Table fact = table("sales_fact_1997", "sales_fact_1997", null, null);
         when(star.getFactTable()).thenReturn(fact);
-        RolapCubeLevel level = level("[Promotions].[Promotion Name]",
+        Bound.BoundLevel level = level("[Promotions].[Promotion Name]",
                 new RolapColumn("promotion", "promotion_name"), promotionLeg(fact),
                 tableSource("promotion"));
         Mockito.doReturn(List.of(computed("RTRIM(\"promotion_name\")")))
-                .when(level).getOrdinalExps();
+                .when(level).ordinalExps();
         Mockito.doReturn(List.of(computed("RTRIM(\"promotion_name\")"))).when(level).ordinalExps();
 
         String sql = render(level, Optional.empty(), List.of(), List.of(), Optional.empty());
@@ -220,12 +219,12 @@ class MemberSqlMapperComputedFactJoinTest {
     void byNameExprCaptionPosition() {
         RolapStar.Table fact = table("sales_fact_1997", "sales_fact_1997", null, null);
         when(star.getFactTable()).thenReturn(fact);
-        RolapCubeLevel level = level("[Promotions].[Promotion Name]",
+        Bound.BoundLevel level = level("[Promotions].[Promotion Name]",
                 new RolapColumn("promotion", "promotion_name"), promotionLeg(fact),
                 tableSource("promotion"));
         SqlExpression caption = computed("RTRIM(\"promotion_name\")");
-        when(level.hasCaptionColumn()).thenReturn(true);
-        when(level.getCaptionExp()).thenReturn(caption);
+// when(level.hasCaptionColumn()).thenReturn(true);  (the binding answers captionExp)
+        when(level.captionExp()).thenReturn(Optional.ofNullable(caption));
         when(level.captionExp()).thenReturn(Optional.ofNullable(caption));
 
         String sql = render(level, Optional.empty(), List.of(), List.of(), Optional.empty());
@@ -249,7 +248,7 @@ class MemberSqlMapperComputedFactJoinTest {
     void byNameExprPropertyPosition() {
         RolapStar.Table fact = table("sales_fact_1997", "sales_fact_1997", null, null);
         when(star.getFactTable()).thenReturn(fact);
-        RolapCubeLevel level = level("[Promotions].[Promotion Name]",
+        Bound.BoundLevel level = level("[Promotions].[Promotion Name]",
                 new RolapColumn("promotion", "promotion_name"), promotionLeg(fact),
                 tableSource("promotion"));
         RolapProperty nameProp = property("$name", computed("RTRIM(\"promotion_name\")"), false);
@@ -285,10 +284,10 @@ class MemberSqlMapperComputedFactJoinTest {
         when(star.getFactTable()).thenReturn(fact);
         RolapStar.Table customer = table("customer", "customer", fact,
                 join("sales_fact_1997", "customer_id", "customer", "customer_id"));
-        RolapCubeLevel level = level("[Customers].[Name]",
+        Bound.BoundLevel level = level("[Customers].[Name]",
                 new RolapColumn("customer", "customer_id"), customer, tableSource("customer"));
         SqlExpression fullName = computed("CONCAT(\"customer\".\"fname\", ' ', \"customer\".\"lname\")");
-        Mockito.doReturn(List.of(fullName)).when(level).getOrdinalExps();
+        Mockito.doReturn(List.of(fullName)).when(level).ordinalExps();
         Mockito.doReturn(List.of(fullName)).when(level).ordinalExps();
         RolapProperty nameProp = property("$name", fullName, true);
         RolapProperty genderProp = property("Gender", new RolapColumn("customer", "gender"), false);

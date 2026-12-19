@@ -23,11 +23,11 @@ import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
-import org.eclipse.daanse.rolap.common.member.SqlMemberSource;
 import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
+import org.eclipse.daanse.rolap.common.sqlbuild.AggLevels;
 import org.eclipse.daanse.rolap.common.sqlbuild.MemberSqlMapper;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
@@ -71,8 +71,8 @@ public final class MemberChildrenRouter {
             // MemberSqlMapper.aggChildMemberSql: the agg-mode contribution's orderedAggPredicates +
             // memberKeyGroup cover every conjunct (passing where() too would double-emit them). An
             // untranslatable contribution (empty, or no AggPlan) keeps the recorder.
-            if (!(SqlMemberSource.isLevelCollapsed(aggStar, level)
-                    && !SqlMemberSource.levelContainsMultipleColumns(level))) {
+            if (!(AggLevels.isLevelCollapsed(aggStar, level)
+                    && !AggLevels.levelContainsMultipleColumns(level))) {
                 ContributionResult contribution =
                     constraint.toContribution(null, aggStar, member);
                 if (contribution.isSupported() && contribution.contribution().aggPlan().isPresent()) {
@@ -82,7 +82,7 @@ public final class MemberChildrenRouter {
                     RolapUtil.SQL_GEN_LOGGER.debug(
                         "member-children level={}: {} -> builder authoritative",
                         level.getUniqueName(),
-                        SqlMemberSource.isLevelCollapsed(aggStar, level)
+                        AggLevels.isLevelCollapsed(aggStar, level)
                             ? "agg-mc-dimjoin" : "agg-mc-factjoin");
                     return new Route.Builder(
                         () -> MemberSqlMapper.aggChildMemberSql(level, aggStar, ngb,

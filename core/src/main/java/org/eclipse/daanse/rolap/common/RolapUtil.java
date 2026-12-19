@@ -31,7 +31,6 @@ package org.eclipse.daanse.rolap.common;
 
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.execution.GuardedStatement;
 import org.eclipse.daanse.olap.common.ExecutionConfig;
@@ -59,26 +58,9 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.olap.api.Context;
-import org.eclipse.daanse.olap.api.query.Segment;
-import org.eclipse.daanse.olap.api.element.MatchType;
-import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.execution.ExecutionContext;
-import org.eclipse.daanse.olap.api.query.NameSegment;
-import org.eclipse.daanse.olap.api.query.Quoting;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.olap.exceptions.MdxCantFindMemberException;
-import org.eclipse.daanse.olap.fun.FunUtil;
-import org.eclipse.daanse.olap.key.BitKey;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
-import org.eclipse.daanse.rolap.common.member.MemberReader;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
-import org.eclipse.daanse.rolap.common.star.RolapStar;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapHierarchy.LimitedRollupMember;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -209,73 +191,6 @@ public class RolapUtil {
         return ExecutionConfig.current().nullMemberRepresentation();
     }
 
-    static RolapMember[] toArray(List<RolapMember> v) {
-        return v.isEmpty()
-            ? new RolapMember[0]
-            : v.toArray(RolapMember[]::new);
-    }
-
-    public static RolapMember lookupMember(
-        MemberReader reader,
-        List<Segment> uniqueNameParts,
-        boolean failIfNotFound)
-    {
-        RolapMember member =
-            lookupMemberInternal(
-                uniqueNameParts, null, reader, failIfNotFound);
-        if (member != null) {
-            return member;
-        }
-
-        // If this hierarchy has an 'all' member, we can omit it.
-        // For example, '[Gender].[(All Gender)].[F]' can be abbreviated
-        // '[Gender].[F]'.
-        final List<RolapMember> rootMembers = reader.getRootMembers();
-        if (rootMembers.size() == 1) {
-            final RolapMember rootMember = rootMembers.getFirst();
-            if (rootMember.isAll()) {
-                member =
-                    lookupMemberInternal(
-                        uniqueNameParts, rootMember, reader, failIfNotFound);
-            }
-        }
-        return member;
-    }
-
-    private static RolapMember lookupMemberInternal(
-        List<Segment> segments,
-        RolapMember member,
-        MemberReader reader,
-        boolean failIfNotFound)
-    {
-        for (Segment segment : segments) {
-            if (!(segment instanceof NameSegment nameSegment)) {
-                break;
-            }
-            List<RolapMember> children;
-            if (member == null) {
-                children = reader.getRootMembers();
-            } else {
-                children = new ArrayList<>();
-                reader.getMemberChildren(member, children);
-                member = null;
-            }
-            for (RolapMember child : children) {
-                if (child.getName().equals(nameSegment.getName())) {
-                    member = child;
-                    break;
-                }
-            }
-            if (member == null) {
-                break;
-            }
-        }
-        if (member == null && failIfNotFound) {
-            throw new MdxCantFindMemberException(Util.implode(segments));
-        }
-        return member;
-    }
-
     /**
      * Executes a query, printing to the trace log if tracing is enabled.
      *
@@ -386,87 +301,6 @@ public class RolapUtil {
 
 
     /**
-     * Locates a member specified by its member name, from an array of
-     * members.  If an exact match isn't found, but a matchType of BEFORE
-     * or AFTER is specified, then the closest matching member is returned.
-     *
-     *
-     * @param members array of members to search from
-     * @param parent parent member corresponding to the member being searched
-     * for
-     * @param level level of the member
-     * @param searchName member name
-     * @param matchType match type
-     * @return matching member (if it exists) or the closest matching one
-     * in the case of a BEFORE or AFTER search
-     */
-    public static Member findBestMemberMatch(
-        List<? extends Member> members,
-        RolapMember parent,
-        RolapLevel level,
-        Segment searchName,
-        MatchType matchType)
-    {
-        if (!(searchName instanceof NameSegment nameSegment)) {
-            return null;
-        }
-        switch (matchType) {
-        case FIRST:
-            return members.getFirst();
-        case LAST:
-            return members.getLast();
-        default:
-            // fall through
-        }
-        // create a member corresponding to the member we're trying
-        // to locate so we can use it to hierarchically compare against
-        // the members array
-        Member searchMember =
-            level.getHierarchy().createMember(
-                parent, level, nameSegment.getName(), null);
-        Member bestMatch = null;
-        for (Member member : members) {
-            int rc;
-            if (searchName.getQuoting() == Quoting.KEY
-                && member instanceof RolapMember rolapMember
-                && rolapMember.getKey().toString().equals(
-                nameSegment.getName()))
-            {
-                return member;
-            }
-            if (matchType.isExact()) {
-                rc = Util.compareName(member.getName(), nameSegment.getName());
-            } else {
-                rc =
-                    FunUtil.compareSiblingMembers(
-                        member,
-                        searchMember);
-            }
-            if (rc == 0) {
-                return member;
-            }
-            if (matchType == MatchType.BEFORE) {
-                if (rc < 0
-                    && (bestMatch == null
-                        || FunUtil.compareSiblingMembers(member, bestMatch)
-                        > 0))
-                {
-                    bestMatch = member;
-                }
-            } else if (matchType == MatchType.AFTER && rc > 0
-                    && (bestMatch == null
-                        || FunUtil.compareSiblingMembers(member, bestMatch)
-                        < 0)) {
-                bestMatch = member;
-            }
-        }
-        if (matchType.isExact()) {
-            return null;
-        }
-        return bestMatch;
-    }
-
-    /**
      * The dialect-free inline-table payload — column names, column type names, and rows of raw cell values.
      * This is the extraction half of {@code RolapCube.convertInlineTableToRelation} WITHOUT the dialect-specific
      * SQL generation, so a caller can build a render-time {@code FromInline} node (the dialect generates the
@@ -502,80 +336,8 @@ public class RolapUtil {
         return new InlineTableData(columnNames, columnTypes, valueList);
     }
 
-    public static RolapMember strip(RolapMember member) {
-        if (member instanceof RolapCubeMember rolapCubeMember) {
-            return rolapCubeMember.getRolapMember();
-        }
-        return member;
-    }
-
     public static interface ExecuteQueryHook {
         void onExecuteQuery(String sql);
-    }
-
-    /**
-     * Modifies a bitkey so that it includes the proper bits
-     * for members in an array which should be considered
-     * as a limited rollup member.
-     */
-    public static void constraintBitkeyForLimitedMembers(
-        Evaluator evaluator,
-        Member[] members,
-        Cube cube,
-        BitKey levelBitKey)
-    {
-        // Limited Rollup Members have to be included in the bitkey
-        // so that we can pick the correct agg table.
-        for (Member curMember : members) {
-            if (curMember instanceof LimitedRollupMember limitedRollupMember) {
-                final int savepoint = evaluator.savepoint();
-                try {
-                    // set NonEmpty to false to avoid the possibility of
-                    // constraining member retrieval by context, which itself
-                    // requires determination of limited members, resulting
-                    // in infinite loop.
-                    evaluator.setNonEmpty(false);
-                    List<Member> lowestMembers =
-                        ((RolapHierarchy)curMember.getHierarchy())
-                            .getLowestMembersForAccess(
-                                evaluator,
-                                limitedRollupMember
-                                    .getHierarchyAccess(),
-                                FunUtil.getNonEmptyMemberChildrenWithDetails(
-                                    evaluator,
-                                    curMember));
-
-                    assert !lowestMembers.isEmpty();
-
-                    Member lowMember = lowestMembers.getFirst();
-
-                    while (true) {
-                        RolapStar.Column curColumn =
-                            Star.of(lowMember.getLevel()).starKeyColumn(cube);
-
-                        if (curColumn != null) {
-                            levelBitKey.set(curColumn.getBitPosition());
-                        }
-
-                        // If the level doesn't have unique members, we have to
-                        // add the parent levels until the keys are unique,
-                        // or all of them are added.
-                        if (!((RolapCubeLevel)lowMember
-                            .getLevel()).isUnique())
-                        {
-                            lowMember = lowMember.getParentMember();
-                            if (lowMember.isAll()) {
-                                break;
-                            }
-                        } else {
-                            break;
-                        }
-                    }
-                } finally {
-                    evaluator.restore(savepoint);
-                }
-            }
-        }
     }
 
     /**Generates rolap star key based on the fact
