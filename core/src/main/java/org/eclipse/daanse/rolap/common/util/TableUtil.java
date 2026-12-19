@@ -13,24 +13,8 @@
  */
 package org.eclipse.daanse.rolap.common.util;
 
-import java.util.Map;
-import java.util.stream.Collectors;
-
-import org.eclipse.daanse.rolap.mapping.model.database.source.TableQueryOptimizationHint;
-import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 
 
 public class TableUtil {
-	public static Map<String, String> getHintMap(TableSource table) {
 
-		if (table.getOptimizationHints() == null) {
-			return Map.of();
-		}
-		return table.getOptimizationHints().stream()
-				.collect(Collectors.toMap(TableQueryOptimizationHint::getType, TableQueryOptimizationHint::getValue));
-	}
-
-    public static String getFilter(TableSource table) {
-        return (table.getSqlWhereExpression() == null) ? null : table.getSqlWhereExpression().getBody();
-    }
 }

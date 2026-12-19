@@ -47,7 +47,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 
-import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.Expressions;
@@ -76,7 +75,6 @@ import org.eclipse.daanse.olap.api.execution.ExecutionMetadata;
 import org.eclipse.daanse.olap.api.execution.Statement;
 import org.eclipse.daanse.olap.api.query.component.Query;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
-import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.calc.base.type.tuplebase.ArrayTupleList;
 import org.eclipse.daanse.olap.calc.base.type.tuplebase.ListTupleList;
@@ -115,7 +113,6 @@ import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.DescendantsCrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
-import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -2109,22 +2106,6 @@ public TupleList readTuples(
       }
     }
     return false;
-  }
-
-  private void addAggColumnToSql(
-    QueryRecorder sqlQuery, WhichSelect whichSelect, AggStar aggStar,
-    Level level, Dialect dialect ) {
-    RolapStar.Column starColumn =
-      Star.of( level ).starKeyColumn();
-    AggStar.Table.Column aggColumn = getAggColumn( aggStar, level );
-    String aggColExp = aggColumn.generateExprString( dialect );
-    final String colAlias =
-      sqlQuery.addSelectGroupBy( aggColExp, starColumn.getInternalType() );
-    if ( whichSelect == WhichSelect.ONLY ) {
-      sqlQuery.addOrderBy(
-        aggColExp, colAlias, SortingDirection.ASC, false, true, true );
-    }
-    aggColumn.getTable().addToFrom( sqlQuery, false, true );
   }
 
 

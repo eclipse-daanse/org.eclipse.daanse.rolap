@@ -46,14 +46,6 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
-import org.eclipse.daanse.cwm.model.cwm.objectmodel.instance.DataSlot;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Row;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.RowSet;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.ColumnSets;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.RowSets;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.Rows;
-import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
@@ -299,42 +291,6 @@ public class RolapUtil {
         }
     }
 
-
-    /**
-     * The dialect-free inline-table payload — column names, column type names, and rows of raw cell values.
-     * This is the extraction half of {@code RolapCube.convertInlineTableToRelation} WITHOUT the dialect-specific
-     * SQL generation, so a caller can build a render-time {@code FromInline} node (the dialect generates the
-     * {@code VALUES} SQL at render) instead of carrying a {@code Dialect} to resolve the FROM while building.
-     */
-    public record InlineTableData(List<String> columnNames, List<String> columnTypes, List<String[]> rows) {
-    }
-
-    /** Extracts the {@link InlineTableData} from an inline-table source (no dialect — see {@link InlineTableData}). */
-    public static InlineTableData inlineTableData(
-            InlineTableSource inlineTable) {
-        List<Column> cols = ColumnSets.columns(inlineTable.getTable());
-        List<String> columnNames = cols.stream().map(Column::getName).toList();
-        List<String> columnTypes = cols.stream().map(c -> c.getType().getName()).toList();
-        final int columnCount = cols.size();
-
-        List<String[]> valueList = new ArrayList<>();
-        RowSet extent = inlineTable.getTable().getExtent();
-        List<Row> rows = extent == null ? List.of() : RowSets.rows(extent);
-        for (Row row : rows) {
-            String[] values = new String[columnCount];
-            for (DataSlot value : Rows.slots(row)) {
-                Column col = (Column) value.getFeature();
-                final int columnOrdinal = columnNames.indexOf(col.getName());
-                if (columnOrdinal < 0) {
-                    throw Util.newError(
-                        new StringBuilder("Unknown column '").append(col.getName()).append("'").toString());
-                }
-                values[columnOrdinal] = value.getDataValue();
-            }
-            valueList.add(values);
-        }
-        return new InlineTableData(columnNames, columnTypes, valueList);
-    }
 
     public static interface ExecuteQueryHook {
         void onExecuteQuery(String sql);

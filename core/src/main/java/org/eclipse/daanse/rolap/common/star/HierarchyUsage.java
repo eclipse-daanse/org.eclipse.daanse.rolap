@@ -307,10 +307,6 @@ public class HierarchyUsage {
     public SqlExpression getJoinExp() {
         return this.joinExp;
     }
-
-    public boolean isShared() {
-        return this.kind == Kind.SHARED;
-    }
     @Override
 	public boolean equals(Object o) {
         if (o instanceof HierarchyUsage other) {

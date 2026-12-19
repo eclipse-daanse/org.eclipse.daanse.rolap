@@ -93,10 +93,6 @@ public class ChildByNameConstraint extends DefaultMemberChildrenConstraint {
         return cacheKey;
     }
 
-    public List<String> getChildNames() {
-        return childNames;
-    }
-
     /**
      * The dimension-only contribution: the inherited parent-key restriction AND the by-name filter on the
      * child level being read — the same {@code memberKeyConstraint(parent)} +

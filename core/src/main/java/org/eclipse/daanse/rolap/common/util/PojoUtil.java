@@ -16,9 +16,10 @@ package org.eclipse.daanse.rolap.common.util;
 import java.util.List;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableQueryOptimizationHint;
+
+
 
 public class PojoUtil {
 	public static final String BAD_RELATION_TYPE = "bad relation type ";
@@ -122,21 +123,4 @@ public class PojoUtil {
         return val == null ? 0 : val;
     }
 
-    // TODO: migrate to util.Converter
-	public static NamedColumnSet getPhysicalTable(NamedColumnSet table) {
-		if (table != null) {
-            //String name = table.getName();
-            //List<org.eclipse.daanse.cwm.model.cwm.resource.relational.Column> columns = getColumns(table.getFeature().stream().filter(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class::isInstance).map(org.eclipse.daanse.cwm.model.cwm.resource.relational.Column.class::cast).toList());
-            //org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema schema = getDatabaseSchema(table.getSchema());
-            //String description = table.getDescription();
-            //org.eclipse.daanse.cwm.model.cwm.resource.relational.Table t = ((PhysicalTableMappingImpl.Builder) PhysicalTableMappingImpl.builder()
-            //        .withName(name).withColumns(columns).withsSchema(schema).withsDdescription(description)).build();
-            //if (t.getColumns() != null) {
-            //    t.getColumns().forEach(c -> ((org.eclipse.daanse.cwm.model.cwm.resource.relational.Column)c).setTable(table));
-            //}
-            //return t;
-			return table;
-        }
-        return null;
-	}
 }
