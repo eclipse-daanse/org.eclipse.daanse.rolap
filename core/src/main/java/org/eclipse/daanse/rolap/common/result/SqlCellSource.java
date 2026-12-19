@@ -40,13 +40,13 @@ import java.util.concurrent.Future;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.eclipse.daanse.olap.api.result.ErrorValue;
+import org.eclipse.daanse.olap.api.result.ObjectValue;
 import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.olap.api.monitor.event.CellCacheEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.eclipse.daanse.olap.api.result.CellValue;
-import org.eclipse.daanse.olap.api.result.NotLoaded;
 import org.eclipse.daanse.olap.api.result.NullValue;
 import org.eclipse.daanse.olap.api.agg.OlapAggregationManager;
 import org.eclipse.daanse.olap.api.cache.CacheCommand;
@@ -59,10 +59,20 @@ import org.eclipse.daanse.olap.spi.SegmentBody;
 import org.eclipse.daanse.olap.spi.SegmentHeader;
 import org.eclipse.daanse.olap.spi.SegmentIdentity;
 import  org.eclipse.daanse.olap.util.Pair;
-import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
-import org.eclipse.daanse.olap.api.result.CellReader;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
+import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.provider.api.spi.CellQuery;
+import org.eclipse.daanse.olap.provider.api.spi.CellSink;
+import org.eclipse.daanse.olap.provider.api.spi.CellSource;
+import org.eclipse.daanse.olap.provider.api.spi.LevelRef;
+import org.eclipse.daanse.olap.provider.api.spi.ProviderCapabilities;
+import org.eclipse.daanse.olap.provider.api.spi.QueryContext;
+import org.eclipse.daanse.olap.runtime.KnownCells;
+import org.eclipse.daanse.olap.runtime.LoadsCells;
+import org.eclipse.daanse.olap.runtime.RuntimeCube;
+import org.eclipse.daanse.olap.runtime.RuntimeMeasure;
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.agg.Segment;
@@ -70,51 +80,27 @@ import org.eclipse.daanse.rolap.common.agg.SegmentBuilder;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager.SegmentCacheIndexRegistry;
 import org.eclipse.daanse.rolap.common.agg.SegmentWithData;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 
 /**
- * A BatchingCellReader doesn't really Read cells: when asked
- * to look up the values of stored measures, it lies, and records the fact
- * that the value was asked for.  Later, we can look over the values which
- * are required, fetch them in an efficient way, and re-run the evaluation
- * with a real evaluator.
+ * The cell source of the SQL family: the shared cell reader of the runtime asks it for the cells a pass could
+ * not answer ({@link LoadsCells}); it turns them into cell requests, batches them, serves what the segment
+ * cache already holds and loads the rest into the segment cache ({@link #managesOwnCellCache()}).
  *
- * NOTE: When it doesn't know the answer, it lies by returning an error
- * object.  The calling code must be able to deal with that.
- *
- * This class tries to minimize the amount of storage needed to record the
- * fact that a cell was requested.
+ * <p>Cell requests are recorded compactly; nothing is evaluated here -- the reader re-runs the pass once the
+ * cells are loaded.
  */
-public class BatchingCellReader implements CellReader {
+public class SqlCellSource implements CellSource, LoadsCells, ProviderCapabilities {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(BatchingCellReader.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(SqlCellSource.class);
 
 
     private final int cellRequestLimit;
 
     private final Cube cube;
 
-    /**
-     * Records the number of requests. The field is used for correctness: if
-     * the request count stays the same during an operation, you know that the
-     * BatchingCellReader has not told any lies during that operation, and
-     * therefore the result is true. The field is also useful for debugging.
- */
-    private int missCount;
 
-    /**
-     * Number of occasions that a requested cell was already in cache.
- */
-    private int hitCount;
 
-    /**
-     * Number of occasions that requested cell was in the process of being
-     * loaded into cache but not ready.
- */
-    // never incremented: the monitor's cell-cache pending metric reads 0
-    // until a monitor round defines what counts as pending here
-    private int pendingCount;
 
     private final AggregationManager aggMgr;
 
@@ -191,10 +177,6 @@ public class BatchingCellReader implements CellReader {
     private final SegmentCacheManager cacheMgr;
 
 
-    /**
-     * Indicates that the reader has given incorrect results.
- */
-    private boolean dirty;
 
     private final List<CellRequest> cellRequests = new ArrayList<>();
 
@@ -206,24 +188,29 @@ public class BatchingCellReader implements CellReader {
      */
     private final Set<SegmentIdentity> peekedIdentities = new HashSet<>();
 
+    /** Whether this execution has asked for a cell nobody knew; until then a cell's segment is peeked. */
+    private boolean missedOnce;
+
+    /** The request of every cell this execution read, by measure, coordinate and member lists. */
+    private final Map<List<Object>, CellRequest> requests = new HashMap<>();
+
     private final Execution execution;
 
     /**
-     * Creates a BatchingCellReader.
+     * The cell source of one execution over a cube.
      *
-     * @param execution Execution that calling statement belongs to. Allows us
-     *                  to check for cancel
-     * @param cube      Cube that requests belong to
-     * @param aggMgr    Aggregation manager
- */
-    public BatchingCellReader(
+     * @param execution the execution the calling statement belongs to, checked for cancel
+     * @param cube      the cube the requests belong to
+     * @param aggMgr    the aggregation manager
+     */
+    public SqlCellSource(
         Execution execution,
         Cube cube,
         OlapAggregationManager aggMgr)
     {
         this.execution = execution;
         if (cube == null || execution == null) {
-            throw new IllegalArgumentException("BatchingCellReader: cube and execution should not be null");
+            throw new IllegalArgumentException("SqlCellSource: cube and execution should not be null");
         }
         this.cube = cube;
         this.aggMgr = (AggregationManager)aggMgr;
@@ -237,86 +224,128 @@ public class BatchingCellReader implements CellReader {
                 : cellBatchSize;
     }
 
+    /**
+     * The cell as the working store and the segment cache know it now. Its request is formed as
+     * {@link RolapAggregationManager#makeRequest(Member[], List, java.util.function.Predicate)} forms it; a
+     * cell no aggregation can hold is known to be empty. As long as this execution has asked for nothing it
+     * did not know, a segment the cache manager holds for the cell's identity is peeked synchronously: a warm
+     * query then takes one pass.
+     */
     @Override
-	public CellValue get(Evaluator evaluator0) {
-        final RolapEvaluator evaluator = (RolapEvaluator) evaluator0;
-        final CellRequest request =
-            RolapAggregationManager.makeRequest(evaluator);
-
+    public Object known(RuntimeCube queryCube, RuntimeMeasure measure, List<RuntimeMember> coordinate,
+            List<List<List<RuntimeMember>>> lists) {
+        final CellRequest request = requestFor(measure, coordinate, lists);
         if (request == null || request.isUnsatisfiable()) {
-            return NullValue.INSTANCE; // request not satisfiable.
+            return KnownCells.EMPTY;
         }
-
-        // The probe API uses the object convention (raw value /
-        // NullValue.INSTANCE / null-for-absent); this reader is the
-        // CellValue boundary.
-        final Object o = aggMgr.getCellFromCache(request);
-
-        if (o != null) {
-            ++hitCount;
-            return RolapAggregationManager.toCellValue(o, NullValue.INSTANCE);
-        }
-
-        // If this query has not had any cache misses, it's worth doing a
-        // synchronous request for the cell segment. If it is in the cache, it
-        // will be worth the wait, because we can avoid the effort of batching
-        // up requests that could have been satisfied by the same segment.
-        if (cacheEnabled
-            && missCount == 0
+        Object o = aggMgr.getCellFromCache(request);
+        if (o == null
+            && cacheEnabled
+            && !missedOnce
             && peekedIdentities.add(request.segmentIdentity()))
         {
             SegmentWithData segmentWithData = cacheMgr.peek(request);
             if (segmentWithData != null) {
                 segmentWithData.getStar().register(segmentWithData);
-                final Object o2 =
-                    aggMgr.getCellFromCache(request);
-                if (o2 != null) {
-                    ++hitCount;
-                    return RolapAggregationManager.toCellValue(o2, NullValue.INSTANCE);
-                }
+                o = aggMgr.getCellFromCache(request);
             }
         }
-
-        // if there is no such cell, record that we need to fetch it, and
-        // return 'error'
-        recordCellRequest(request);
-        return NotLoaded.INSTANCE;
+        if (o == null) {
+            missedOnce = true;
+            return null;
+        }
+        return switch (RolapAggregationManager.toCellValue(o, NullValue.INSTANCE)) {
+            case NullValue n -> KnownCells.EMPTY;
+            case ObjectValue v -> v.value();
+            case ErrorValue err -> err.cause();
+            default -> o;
+        };
     }
 
+    /** Loads the cells asked for: their requests, batched, rolled up and read as {@link #loadAggregations()} does. */
     @Override
-	public int getMissCount() {
-        return missCount;
+    public void load(List<CellAsk> asks, QueryContext context) {
+        for (CellAsk ask : asks) {
+            CellRequest request = requestFor(ask.measure(), ask.coordinate(), ask.lists());
+            if (request != null && !request.isUnsatisfiable()) {
+                cellRequests.add(request);
+            }
+        }
+        loadAggregations();
     }
 
-    public int getHitCount() {
-        return hitCount;
+    /** This source loads by itself ({@link #load}); it forms no answer to a cell query. */
+    @Override
+    public void fetch(CellQuery query, QueryContext context, CellSink sink) {
+        throw new UnsupportedOperationException("SqlCellSource loads the cells a pass booked through load(..)");
     }
 
-    public int getPendingCount() {
-        return pendingCount;
+    /** Keeps its own cache: the segments. */
+    @Override
+    public boolean managesOwnCellCache() {
+        return true;
+    }
+
+    /**
+     * Never from the children in the reader: the segment cache rolls up by itself, and a rollup in the reader
+     * would change the SQL a query sends.
+     */
+    @Override
+    public boolean rollupSafe(LevelRef level) {
+        return false;
+    }
+
+    /** The request of one cell, made once per execution. */
+    private CellRequest requestFor(RuntimeMeasure measure, List<RuntimeMember> coordinate,
+            List<List<List<RuntimeMember>>> lists) {
+        List<Object> key = new ArrayList<>(3);
+        key.add(measure);
+        key.add(coordinate);
+        key.add(lists);
+        if (requests.containsKey(key)) {
+            return requests.get(key);
+        }
+        List<Member> members = new ArrayList<>(coordinate.size() + 1);
+        members.add(measure);
+        for (RuntimeMember member : coordinate) {
+            if (!member.isAll()) {
+                members.add(member);
+            }
+        }
+        @SuppressWarnings({ "unchecked", "rawtypes" })
+        List<List<List<Member>>> asMembers = (List) lists;
+        CellRequest request = RolapAggregationManager.makeRequest(members.toArray(new Member[0]), asMembers,
+            unrelated -> unrelatedStays(measure, unrelated));
+        requests.put(key, request);
+        return request;
+    }
+
+    /**
+     * Whether a member of a dimension the measure's cube does not reach is left standing (the cell is then read at
+     * the dimension's top) instead of making the cell empty: what the evaluator answered through
+     * mightReturnNullForUnrelatedDimension and needToReturnNullForUnrelatedDimension -- the context switch
+     * ignoreMeasureForNonJoiningDimension, a cube that draws from other cubes, and either the usage keeping
+     * unrelated dimensions or the measure reaching the member's dimension after all.
+     */
+    private boolean unrelatedStays(RuntimeMeasure measure, Member member) {
+        if (!cube.getCatalog().getInternalConnection().getContext().getConfig()
+            .ignoreMeasureForNonJoiningDimension() || !cube.drawsFromOtherCubes()) {
+            return false;
+        }
+        return cube.unrelatedDimensionsStayFor(measure)
+            || measure.dimensionsNotReached(new Member[] {member}).isEmpty();
     }
 
     public final void recordCellRequest(CellRequest request) {
         if (request.isUnsatisfiable()) {
             throw new IllegalArgumentException("request.isUnsatisfiable is true");
         }
-        ++missCount;
         cellRequests.add(request);
         if (cellRequests.size() % cellRequestLimit == 0) {
             // Signal that it's time to ask the cache manager if it has cells
             // we need in the cache. Not really an exception.
             throw CellRequestQuantumExceededException.INSTANCE;
         }
-    }
-
-    /**
-     * Returns whether this reader has told a lie. This is the case if there
-     * are pending batches to load or if {@link #setDirty(boolean)} has been
-     * called.
- */
-    @Override
-	public boolean isDirty() {
-        return dirty || !cellRequests.isEmpty();
     }
 
     /**
@@ -356,7 +385,7 @@ public class BatchingCellReader implements CellReader {
      * @return Whether any aggregations were loaded.
  */
     public boolean loadAggregations() {
-        if (!isDirty()) {
+        if (cellRequests.isEmpty()) {
             return false;
         }
 
@@ -576,7 +605,6 @@ public class BatchingCellReader implements CellReader {
             // set of cell requests.
         }
 
-        dirty = false;
         cellRequests.clear();
         return true;
     }
@@ -719,12 +747,6 @@ public class BatchingCellReader implements CellReader {
         }
     }
 
-    /**
-     * Sets the flag indicating that the reader has told a lie.
- */
-    void setDirty(boolean dirty) {
-        this.dirty = dirty;
-    }
 
 }
 
