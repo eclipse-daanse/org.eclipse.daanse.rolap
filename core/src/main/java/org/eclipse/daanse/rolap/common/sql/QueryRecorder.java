@@ -627,22 +627,6 @@ public class QueryRecorder {
         return alias;
     }
 
-    /**
-     * Adds an expression to the SELECT and GROUP BY clauses. Uses the alias in
-     * the GROUP BY clause, if the dialect requires it.
-     *
-     * @param expression Expression
-     * @return Alias of expression
-     */
-    public String addSelectGroupBy(
-        final String expression,
-        BestFitColumnType type)
-    {
-        final String alias = addSelect(expression, type);
-        addGroupBy(expression, alias);
-        return alias;
-    }
-
     private String nextColumnAlias() {
         return COLUMN_ALIAS_PREFIX + aliasCounter;
     }

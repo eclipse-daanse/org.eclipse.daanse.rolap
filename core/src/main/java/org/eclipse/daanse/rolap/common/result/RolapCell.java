@@ -392,6 +392,7 @@ public class RolapCell extends ResultCell implements RelationalCell {
      * @param logger Logger. If not null and debug is enabled, log SQL here
      * @return executed SQL statement
  */
+    @Override
     public SqlStatementI drillThroughInternal(
         int maxRowCount,
         int firstRowOrdinal,

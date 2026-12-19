@@ -27,18 +27,6 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
  */
 public class ViewCodeSet {
 
-    /** The per-dialect variants of a mapping-model view/table SQL definition. */
-    public static ViewCodeSet fromMappingSqlStatement(
-            List<? extends SqlStatement> sqls) {
-        ViewCodeSet codeSet = new ViewCodeSet();
-        for (SqlStatement sql : sqls) {
-            for (String dialect : sql.getDialects()) {
-                codeSet.put(dialect, sql.getBody());
-            }
-        }
-        return codeSet;
-    }
-
     /** The per-dialect variants of an olap-api expression's SQL statements. */
     public static ViewCodeSet fromOlapSqlStatement(List<org.eclipse.daanse.olap.api.SqlStatement> sqls) {
         ViewCodeSet codeSet = new ViewCodeSet();

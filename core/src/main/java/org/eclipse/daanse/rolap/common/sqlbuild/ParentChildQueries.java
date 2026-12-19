@@ -120,19 +120,6 @@ public final class ParentChildQueries {
     }
 
     /**
-     * Children of a PC member queried via an intermediate parent-child level
-     * ({@code SqlMemberSource.makeChildMemberSqlPCForLevel}): {@code WHERE parentChildLevel.parentExp =
-     * member.key}, projecting the member's own level.
-     */
-    public static SelectStatement parentChildChildrenForLevelSql(
-            Member member, Level parentChildLevel,
-            boolean viewAware) {
-        Level level = member.getLevel();
-        return pcLevelSelect(level, Star.of(parentChildLevel).parentExp().orElse(null),
-                parentEqualsKey(Star.of(parentChildLevel).parentExp().orElse(null), Star.keyOf(member).key(), level, viewAware), viewAware);
-    }
-
-    /**
      * The children of several members of a parent-child level in one read: {@code WHERE parentExp IN (keys)},
      * the parent column projected so that the rows can be told apart by parent. The loader asks for the
      * children of every parent of one depth at once, so a hierarchy takes one read per depth, not one per

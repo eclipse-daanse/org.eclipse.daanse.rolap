@@ -26,25 +26,16 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
-import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.rolap.common.binding.SqlHierarchyBinding;
-import org.eclipse.daanse.rolap.common.binding.Star;
-
-import java.util.Collections;
-import java.util.List;
 import java.util.Set;
 
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
-import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeCrossJoin;
-import org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint;
 import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.constraint.DefaultTupleConstraint;
-import org.eclipse.daanse.rolap.common.constraint.DescendantsConstraint;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 
 /**
@@ -165,55 +156,6 @@ public class SqlConstraintFactory {
         return true;
     }
 
-    public MemberChildrenConstraint getChildByNameConstraint(
-        Member parent,
-        NameSegment childName, int levelPreCacheThreshold)
-    {
-        // Ragged hierarchies span multiple levels, so SQL WHERE does not work
-        // there
-        if (useDefaultMemberChildrenConstraint(parent, levelPreCacheThreshold)) {
-            return DefaultMemberChildrenConstraint.instance();
-        }
-        return new ChildByNameConstraint(childName);
-    }
-
-    public MemberChildrenConstraint getChildrenByNamesConstraint(
-        Member parent,
-        List<NameSegment> childNames, int levelPreCacheThreshold)
-    {
-        if (useDefaultMemberChildrenConstraint(parent, levelPreCacheThreshold)) {
-            return DefaultMemberChildrenConstraint.instance();
-        }
-        return new ChildByNameConstraint(childNames);
-    }
-
-    private boolean useDefaultMemberChildrenConstraint(Member parent, int levelPreCacheThreshold) {
-        boolean nativeNonEmpty = parent.getHierarchy().getDimension().getCatalog().getInternalConnection()
-            .getContext().getConfig().enableNativeNonEmpty();
-        return !nativeNonEmpty
-            || parent.getHierarchy().isRagged()
-            || (!isDegenerate(parent.getLevel())
-            && levelPreCacheThreshold > 0
-            && getChildLevelCardinality(parent) < levelPreCacheThreshold);
-    }
-
-    private boolean isDegenerate(Level level) {
-        if (Star.isCubeLevel(level)
-                && Star.of(level.getHierarchy()) instanceof SqlHierarchyBinding hierarchy) {
-            return hierarchy.usingCubeFact();
-        }
-        return false;
-    }
-
-    private int getChildLevelCardinality(Member parent) {
-        Level level = parent.getLevel().getChildLevel();
-        if (level == null) {
-            // couldn't determine child level, give most pessimistic answer
-            return Integer.MAX_VALUE;
-        }
-        return getLevelCardinality(level);
-    }
-
     private int getLevelCardinality(Level level) {
         return getCatalogReader(level)
             .getLevelCardinality(level, true, true);
@@ -223,21 +165,4 @@ public class SqlConstraintFactory {
         return level.getHierarchy().getDimension().getCatalog().getCatalogReaderWithDefaultRole();
     }
 
-    /**
-     * Returns a constraint that allows to read all children of multiple parents
-     * at once using a LevelMember query style. This does not work
-     * for parent/child hierarchies.
-     *
-     * @param parentMembers List of parents (all must belong to same level)
-     * @param mcc           The constraint that would return the children for
-     *                      each single parent
-     * @return constraint
-     */
-    public TupleConstraint getDescendantsConstraint(
-        List<? extends Member> parentMembers,
-        MemberChildrenConstraint mcc)
-    {
-        // a read-only view: the member readers hand their own (ROLAP-typed) lists
-        return new DescendantsConstraint(Collections.unmodifiableList(parentMembers), mcc);
-    }
 }

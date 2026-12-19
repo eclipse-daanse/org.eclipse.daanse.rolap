@@ -32,8 +32,6 @@ import java.util.List;
 import java.util.RandomAccess;
 
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.rolap.common.nativize.RolapNativeCrossJoin;
-import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 
 /**
  * Base helper class for the SQL tuple readers
@@ -113,10 +111,5 @@ public abstract class TargetBase {
 
     public void add(final Member member) {
         this.getList().add(member);
-    }
-
-    RolapNativeCrossJoin.NonEmptyCrossJoinConstraint
-    castToNonEmptyCJConstraint(TupleConstraint constraint) {
-        return (RolapNativeCrossJoin.NonEmptyCrossJoinConstraint) constraint;
     }
 }

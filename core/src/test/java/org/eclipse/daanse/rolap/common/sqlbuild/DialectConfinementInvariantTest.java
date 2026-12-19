@@ -60,7 +60,6 @@ class DialectConfinementInvariantTest {
         "common/sqlbuild/JoinPlanner.java",
         "common/agg/AbstractQuerySpec.java",
         "common/agg/DrillThroughQuerySpec.java",
-        "common/SqlTupleReader.java",
         // --- scheduled removals (tracked in docs/analysis/dialect-constraint-sql-api.md) ---
         "common/aggmatcher/AggStar.java",                 // P1.3: quoteIdentifier -> column node
         "common/star/RolapStar.java",                     // P1.3: generateExprString debug shim

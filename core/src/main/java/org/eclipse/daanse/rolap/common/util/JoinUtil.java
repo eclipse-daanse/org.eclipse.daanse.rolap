@@ -38,11 +38,6 @@ public class JoinUtil {
         throw new RolapRuntimeException("Join right error");
     }
 
-    public static void changeLeftRight(JoinSource join, RelationalSource left, RelationalSource right) {
-        join.getLeft().setSource(left);
-        join.getRight().setSource(right);
-    }
-
     /**
      * Returns the alias of the left join key, defaulting to left's
      * alias if left is a table.
@@ -60,25 +55,6 @@ public class JoinUtil {
         }
         throw Util.newInternal(
             new StringBuilder("alias is required because ").append(left).append(" is not a table").toString());
-    }
-
-    /**
-     * Returns the alias of the right join key, defaulting to right's
-     * alias if right is a table.
-     */
-    public static String getRightAlias(JoinSource join) {
-        if (join.getRight() != null && join.getRight().getAlias() != null) {
-            return join.getRight().getAlias();
-        }
-        RelationalSource right = right(join);
-        if (right instanceof JoinSource j) {
-            return getLeftAlias(j);
-        }
-        if (right != null) {
-            return RelationUtil.getAlias(right);
-        }
-        throw Util.newInternal(
-            new StringBuilder("alias is required because ").append(right).append(" is not a table").toString());
     }
 
 }
