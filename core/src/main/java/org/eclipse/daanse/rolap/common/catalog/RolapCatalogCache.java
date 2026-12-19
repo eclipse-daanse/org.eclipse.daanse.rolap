@@ -258,25 +258,11 @@ public class RolapCatalogCache implements CatalogCache {
      * @param key             the cache key for the catalog
      * @return a new RolapCatalog instance
      */
-    /**
-     * The tree a catalog is built as: {@code rolap} (the ROLAP element tree,
-     * the default) or {@code provider} (the tree the common binder builds, bound by {@link SqlCatalogBinding}).
-     * System property {@value}.
-     */
-    public static final String TREE_PROPERTY = "daanse.rolap.tree";
-
-    static boolean providerTree() {
-        return "provider".equalsIgnoreCase(System.getProperty(TREE_PROPERTY, "rolap"));
-    }
-
     private SqlCatalog createCatalog(RolapContext context, ConnectionProps connectionProps, RolapCatalogKey key) {
-        // a catalog described without a mapping has only the tree the common binder builds: the ROLAP element tree
-        // is built from the mapping
-        boolean bound = providerTree() || context.getCatalogMapping() == null;
-        LOGGER.debug("Creating new catalog for key: {} ({} tree)", key, bound ? "provider" : "rolap");
+        LOGGER.debug("Creating new catalog for key: {}", key);
         long start = System.nanoTime();
-        SqlCatalog catalog = bound ? SqlCatalogBinding.bind(context, connectionProps, key)
-                : new RolapCatalog(key, connectionProps, context);
+        // the common binder builds the tree, the SQL family binds and reads it
+        SqlCatalog catalog = SqlCatalogBinding.bind(context, connectionProps, key);
         loadCount.increment();
         loadNanos.add(System.nanoTime() - start);
         registerGcCleanup(key, catalog);

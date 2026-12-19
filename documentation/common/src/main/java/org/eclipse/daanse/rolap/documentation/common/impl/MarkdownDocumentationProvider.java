@@ -34,6 +34,15 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
+import org.eclipse.daanse.olap.metadata.model.HierarchyDef;
+import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
+import org.eclipse.daanse.olap.metadata.relational.UsageJoin;
+import org.eclipse.daanse.olap.runtime.RuntimeDimension;
+import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
+import org.eclipse.daanse.rolap.common.binding.Star;
+import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
+import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
 import org.eclipse.daanse.sql.jdbc.api.DatabaseService;
 import org.eclipse.daanse.sql.jdbc.api.MetadataProvider;
 import org.eclipse.daanse.sql.jdbc.api.meta.IndexInfo;
@@ -63,10 +72,6 @@ import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.documentation.api.ContextDocumentationProvider;
 import org.eclipse.daanse.rolap.documentation.common.api.Constants;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeDimension;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationExclude;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationForeignKey;
 import org.eclipse.daanse.rolap.mapping.model.database.aggregation.AggregationMeasureFactCount;
@@ -76,8 +81,6 @@ import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
-import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
-import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ExplicitHierarchy;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.ParentChildHierarchy;
@@ -94,7 +97,6 @@ import org.osgi.service.component.annotations.ReferencePolicy;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Row;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.SQLSimpleType;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.ColumnSets;
 import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
@@ -391,8 +393,9 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         if (dimensionUsageOrDimensions != null) {
             int i = 0;
             for (Dimension d : dimensionUsageOrDimensions) {
-                if (d instanceof RolapCubeDimension rcd) {
-                    result.addAll(dimensionConnections(catalogReader, rcd, cubeName, cubeIndex, i));
+                if (d instanceof RuntimeDimension dimension
+                        && dimension.usage().isPresent()) {
+                    result.addAll(dimensionConnections(catalogReader, dimension, cubeName, cubeIndex, i));
                 }
                 i++;
             }
@@ -400,12 +403,14 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return result;
     }
 
-    private List<String> dimensionConnections(CatalogReader catalogReader, RolapCubeDimension d, String cubeName,
-            int cubeIndex, int dimensionIndex) {
+    private List<String> dimensionConnections(CatalogReader catalogReader,
+            RuntimeDimension d, String cubeName, int cubeIndex,
+            int dimensionIndex) {
         List<String> result = new ArrayList<>();
-
-        result.addAll(hierarchyConnections(catalogReader, cubeName, d.getDimension(),
-                getColumnName(d.getDimensionConnector().getForeignKey()), cubeIndex, dimensionIndex));
+        // the foreign key the usage joins the facts by, as the description holds it
+        UsageJoin join = d.usage().get().join();
+        result.addAll(hierarchyConnections(catalogReader, cubeName, d,
+                join == null ? null : columnName(join.foreignKey()), cubeIndex, dimensionIndex));
         /*
          * if (d instanceof MappingVirtualCubeDimension vcd) { String cubeN =
          * vcd.cubeName(); String name = vcd.name(); if (cubeN != null && name != null)
@@ -427,12 +432,15 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         int i = 0;
         String dName = new StringBuilder("d").append(cubeIndex).append(dimensionIndex).toString();
         for (Hierarchy h : hList) {
-        	Column primaryKey = ((RolapHierarchy) h).getHierarchyMapping().getPrimaryKey();
-            result.add(connection1(cubeName, dName, foreignKey, getColumnName(primaryKey)));
+            // the column a row of the hierarchy is keyed by, as the description holds it
+            String primaryKey = h instanceof RuntimeHierarchy bound
+                    && bound.binding() instanceof HierarchyDef def
+                    && def.rows().isPresent() ? columnName(def.rows().get().primaryKey()) : null;
+            result.add(connection1(cubeName, dName, foreignKey, primaryKey));
             for (org.eclipse.daanse.olap.api.element.Level l : catalogReader.getHierarchyLevels(h)) {
                 result.add(connection1(dName,
                         new StringBuilder("h").append(cubeIndex).append(dimensionIndex).append(i).toString(),
-                        getColumnName(primaryKey), getColumnName(((RolapLevel) l).getKeyExp())));
+                        primaryKey, getColumnName(Star.of(l).keyExp())));
             }
             i++;
         }
@@ -495,6 +503,12 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
             return column.getName();
         }
         return null;
+    }
+
+    /** The name of a column of the description; null for an expression column. */
+    private static String columnName(ColumnDef column) {
+        return column instanceof PhysicalColumnDef physical
+                ? physical.name() : null;
     }
 
     private String getColumnName(SqlExpression expression) {
@@ -837,7 +851,8 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
 
     private void writeAggregationSection(FileWriter writer, CatalogReader catalogReader, Cube cube,
             RolapContext context) {
-        Optional<TableSource> tableQuery = getFactTableQuery((RolapCube) cube);
+        Optional<TableSource> tableQuery =
+                getFactTableQuery(context, cube);
         if (tableQuery.isPresent() && tableQuery.get().getAggregationTables() != null) {
             try (Connection connection = context.getDataSource().getConnection()) {
                 List<? extends AggregationTable> aggregationTables = tableQuery.get().getAggregationTables();
@@ -943,11 +958,20 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         return tablesConnections;
     }
 
-    private Optional<TableSource> getFactTableQuery(RolapCube cube) {
-        if (cube.getFact() != null && cube.getFact() instanceof TableSource tableQuery) {
-            return Optional.of(tableQuery);
+    /** The fact table of the cube as the catalog file names it, found by the cube's name in the mapping. */
+    private Optional<TableSource> getFactTableQuery(
+            RolapContext context, Cube cube) {
+        org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping = context.getCatalogMapping();
+        if (mapping == null) {
+            return Optional.empty();
         }
-        return Optional.empty();
+        return Packages.available(mapping,
+                org.eclipse.daanse.rolap.mapping.model.olap.cube.Cube.class).stream().filter(c -> cube.getName().equals(c.getName()))
+                .filter(PhysicalCube.class::isInstance)
+                .map(PhysicalCube.class::cast)
+                .map(PhysicalCube::getSource)
+                .filter(TableSource.class::isInstance)
+                .map(TableSource.class::cast).findFirst();
     }
 
     private String prepare(String name) {
@@ -1078,7 +1102,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
     private void writeHierarchy(FileWriter writer, int index, Hierarchy h, CatalogReader catalogReader) {
         try {
             String name = h.getName() == null ? "Hierarchy" + index : h.getName();
-            String tables = getTable(((RolapHierarchy) h).getDescribedRelation());
+            String tables = getTable(Star.of(h).relation());
             String levels = h.getLevels() != null ? catalogReader.getHierarchyLevels(h).stream().map(l -> l.getName())
                     .collect(Collectors.joining(", ")) : EMPTY_STRING;
             writer.write("##### Hierarchy ");
@@ -1106,7 +1130,7 @@ public class MarkdownDocumentationProvider extends AbstractContextDocumentationP
         try {
             String name = level.getName();
             String description = level.getDescription();
-            String columns = getColumnName(((RolapLevel) level).getKeyExp());
+            String columns = getColumnName(Star.of(level).keyExp());
             writer.write("###### Level \"");
             writer.write(name);
             writer.write("\" :");

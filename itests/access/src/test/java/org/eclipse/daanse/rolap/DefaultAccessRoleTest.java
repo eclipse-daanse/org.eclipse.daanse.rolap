@@ -110,8 +110,8 @@ class DefaultAccessRoleTest {
     void aDefaultRoleTheCatalogDoesNotHaveIsNamedWhenTheCatalogLoads(Context<?> context) {
         assertThatThrownBy(() -> context.getConnection(new ConnectionProps(List.of(DefaultAccessRoleCatalog.ANALYST))))
                 .satisfies(e -> assertThat(messages(e)).anySatisfy(message -> assertThat(message)
-                        .contains("'" + DefaultAccessRoleCatalog.VISITOR + "'")
-                        .contains("owned or imported")));
+                        .contains(DefaultAccessRoleCatalog.VISITOR)
+                        .contains("default role")));
     }
 
     private static double number(Result result, int... coordinates) {
