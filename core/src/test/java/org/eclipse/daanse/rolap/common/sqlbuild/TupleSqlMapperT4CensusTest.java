@@ -22,14 +22,12 @@ import java.util.Optional;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.SqlStatement;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.junit.jupiter.api.Test;
@@ -42,7 +40,7 @@ import org.mockito.Mockito;
  * {@code t4-projection-scope}) plus the defensive {@code t4-none} for a supported shape.
  * <p>
  * Needs the Mockito inline mock maker ({@code src/test/resources/mockito-extensions}):
- * {@link RolapCubeLevel} finalizes {@code getHierarchy()}.
+ * {@link Bound.BoundLevel} finalizes {@code getHierarchy()}.
  */
 class TupleSqlMapperT4CensusTest {
 
@@ -87,27 +85,27 @@ class TupleSqlMapperT4CensusTest {
     }
 
     /** A plain-column cube level on a single-table relation, star key on {@code starTable}. */
-    private RolapCubeLevel level(String table, String column, RolapStar.Table starTable) {
-        RolapCubeLevel l = mock(RolapCubeLevel.class);
-        RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
+    private Bound.BoundLevel level(String table, String column, RolapStar.Table starTable) {
+        Bound.BoundLevel l = Bound.level();
+        Bound.BoundHierarchy h = Bound.hierarchy();
         TableSource relation = tableSource(table); // built OUTSIDE the stubbing (no nested when())
-        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.relation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
         Mockito.doReturn(List.of(l)).when(h).getLevels();
         Mockito.doReturn(h).when(l).getHierarchy();
         when(l.getDepth()).thenReturn(0);
         when(l.getUniqueName()).thenReturn("[" + table + "].[" + column + "]");
-        when(l.getKeyExp()).thenReturn(new RolapColumn(table, column));
         when(l.keyExp()).thenReturn(new RolapColumn(table, column));
-        when(l.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(l.keyExp()).thenReturn(new RolapColumn(table, column));
         when(l.internalType()).thenReturn(BestFitColumnType.STRING);
-        when(l.getOrdinalExps()).thenReturn(List.of());
+        when(l.internalType()).thenReturn(BestFitColumnType.STRING);
+        when(l.ordinalExps()).thenReturn(List.of());
         when(l.ordinalExps()).thenReturn(List.of());
         when(l.getProperties()).thenReturn(new RolapProperty[0]);
         when(l.starProperties()).thenReturn(new RolapProperty[0]);
         if (starTable != null) {
             RolapStar.Column starColumn = mock(RolapStar.Column.class);
             when(starColumn.getTable()).thenReturn(starTable);
-            when(l.getBaseStarKeyColumn(null)).thenReturn(starColumn);
+            when(l.starKeyColumn(null)).thenReturn(starColumn);
             when(l.starKeyColumn(null)).thenReturn(starColumn);
         }
         return l;
@@ -124,16 +122,16 @@ class TupleSqlMapperT4CensusTest {
         return e;
     }
 
-    private String token(List<RolapLevel> targets, boolean unionArm) {
+    private String token(List<Bound.BoundLevel> targets, boolean unionArm) {
         return TupleSqlMapper.t4SubToken(targets, null, unionArm, List.of(), List.of());
     }
 
     /** A NOT_LAST union arm with a computed-expression level. */
     @Test
     void armWithComputedLevelIsArmComputed() {
-        RolapCubeLevel name = level("customer", "customer_id", customer);
+        Bound.BoundLevel name = level("customer", "customer_id", customer);
         SqlExpression fullName = computed("CONCAT(\"customer\".\"fname\", ' ', \"customer\".\"lname\")");
-        Mockito.doReturn(List.of(fullName)).when(name).getOrdinalExps();
+        Mockito.doReturn(List.of(fullName)).when(name).ordinalExps();
         Mockito.doReturn(List.of(fullName)).when(name).ordinalExps();
 
         assertThat(token(List.of(name), true)).isEqualTo("t4-arm-computed");
@@ -144,7 +142,7 @@ class TupleSqlMapperT4CensusTest {
     /** A first target whose star key does not resolve on the base cube. */
     @Test
     void firstTargetWithoutStarKeyIsNoStarKeySurvivor() {
-        RolapCubeLevel noKey = level("customer", "customer_id", null);
+        Bound.BoundLevel noKey = level("customer", "customer_id", null);
 
         assertThat(token(List.of(noKey), false)).isEqualTo("t4-no-star-key-survivor:first");
     }
@@ -152,8 +150,8 @@ class TupleSqlMapperT4CensusTest {
     /** A further target whose star key does not resolve on the base cube. */
     @Test
     void furtherTargetWithoutStarKeyIsNoStarKeySurvivorFurther() {
-        RolapCubeLevel first = level("customer", "customer_id", customer);
-        RolapCubeLevel further = level("store", "store_type", null);
+        Bound.BoundLevel first = level("customer", "customer_id", customer);
+        Bound.BoundLevel further = level("store", "store_type", null);
 
         assertThat(token(List.of(first, further), false))
                 .isEqualTo("t4-no-star-key-survivor:further");
@@ -167,7 +165,7 @@ class TupleSqlMapperT4CensusTest {
     @Test
     void degenerateFirstTargetIsNoFactAdjacentWithCondition() {
         // Star key directly on the fact: parent chain is null → no fact-adjacent table.
-        RolapCubeLevel degenerate = level("sales_fact_1997", "promotion_id", fact);
+        Bound.BoundLevel degenerate = level("sales_fact_1997", "promotion_id", fact);
 
         assertThat(token(List.of(degenerate), false))
                 .startsWith("t4-no-fact-adjacent:single-target");
@@ -176,8 +174,8 @@ class TupleSqlMapperT4CensusTest {
     /** A further target projecting a column outside its chain / the first relation / the fact. */
     @Test
     void furtherTargetProjectionOutsideScopeIsProjectionScope() {
-        RolapCubeLevel first = level("customer", "customer_id", customer);
-        RolapCubeLevel further = level("store", "store_type", store);
+        Bound.BoundLevel first = level("customer", "customer_id", customer);
+        Bound.BoundLevel further = level("store", "store_type", store);
         RolapProperty outside = property(new RolapColumn("warehouse", "warehouse_name"));
         when(further.getProperties()).thenReturn(new RolapProperty[] { outside });
         when(further.starProperties()).thenReturn(new RolapProperty[] { outside });
@@ -188,8 +186,8 @@ class TupleSqlMapperT4CensusTest {
     /** Defensive: a shape the strict gate accepts is no T4 decline at all. */
     @Test
     void supportedShapeIsNone() {
-        RolapCubeLevel first = level("customer", "customer_id", customer);
-        RolapCubeLevel further = level("store", "store_type", store);
+        Bound.BoundLevel first = level("customer", "customer_id", customer);
+        Bound.BoundLevel further = level("store", "store_type", store);
 
         assertThat(token(List.of(first, further), false)).isEqualTo("t4-none");
     }

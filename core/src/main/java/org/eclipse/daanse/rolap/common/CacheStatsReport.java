@@ -12,28 +12,17 @@
  */
 package org.eclipse.daanse.rolap.common;
 
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
-import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.runtime.RuntimeCatalog;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheStats;
-import org.eclipse.daanse.olap.cache.BoundedCache;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogCache;
 import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
-import org.eclipse.daanse.rolap.common.member.CachingMemberReader;
-import org.eclipse.daanse.rolap.common.member.MemberCacheImpl;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -102,41 +91,16 @@ public final class CacheStatsReport {
         CacheStats memberLists = CacheStats.empty();
         int visited = 0;
         Map<String, CacheStats> nativeStats = new LinkedHashMap<>();
-        // identity: the shared hierarchy's cache appears behind several
-        // cube hierarchies, and one snapshot must count it once
-        Set<MemberCacheImpl> seen =
-            Collections.newSetFromMap(new IdentityHashMap<>());
-
         for (Object pooled : context.getCatalogCache().getCachedCatalogs()) {
-            SqlCatalog catalog = pooled instanceof RolapCatalog rolap ? rolap
-                    : ((RuntimeCatalog) pooled).family();
+            SqlCatalog catalog =
+                    ((RuntimeCatalog) pooled).family();
             // key by catalog KEY, not name: content-identical catalogs
             // under different connections are distinct pools and must not
             // silently sum into one bucket
             catalog.nativeRegistry().nativeCacheStats().forEach((name, stats) ->
                 nativeStats.merge(catalog.getKey() + "/" + name, stats, CacheStats::plus));
-            // the member caches below are the ROLAP tree's; the binder's tree keeps its members in its loaders
-            for (Cube cube : catalog.getCubes()) {
-                for (Hierarchy hierarchy : cube.getHierarchies()) {
-                    if (hierarchy instanceof RolapCubeHierarchy cubeHierarchy) {
-                        if (cubeHierarchy.getMemberReader()
-                                instanceof RolapCubeHierarchy.RolapCubeHierarchyMemberReader cubeReader
-                                && cubeReader.getRolapCubeMemberCache()
-                                    instanceof MemberCacheImpl wrapper
-                                && seen.add(wrapper)) {
-                            memberLists = memberLists.plus(listStats(wrapper));
-                            visited++;
-                        }
-                        RolapHierarchy shared = cubeHierarchy.getRolapHierarchy();
-                        if (shared != null && shared.getMemberReader()
-                                instanceof CachingMemberReader caching
-                                && seen.add(caching.memberCache)) {
-                            memberLists = memberLists.plus(listStats(caching.memberCache));
-                            visited++;
-                        }
-                    }
-                }
-            }
+            // members live in the hierarchies' loaders, which keep no weight-bounded list caches, so there are no
+            // member list figures to report
         }
 
         List<SegmentCacheStats> stores = List.of();
@@ -161,18 +125,4 @@ public final class CacheStatsReport {
         return snapshot;
     }
 
-    /** The three weight-bounded list caches of one member cache, summed. */
-    private static CacheStats listStats(MemberCacheImpl memberCache) {
-        CacheStats sum = CacheStats.empty();
-        sum = plusIfBounded(sum, memberCache.mapLevelToMembers.getCache());
-        sum = plusIfBounded(sum, memberCache.mapMemberToChildren.getCache());
-        sum = plusIfBounded(sum, memberCache.mapParentToNamedChildren.getCache());
-        return sum;
-    }
-
-    private static CacheStats plusIfBounded(CacheStats sum, Object cache) {
-        return cache instanceof BoundedCache<?, ?> bounded
-            ? sum.plus(bounded.stats())
-            : sum;
-    }
 }

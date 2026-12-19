@@ -17,8 +17,8 @@ import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.connector.mapping.RelationalHalf;
 
 /**
- * The description of a mapping relation for a test that mocks a hierarchy: what {@code RolapHierarchy
- * .getDescribedRelation()} answers for the real one, translated the same way.
+ * The description of a mapping relation for a test that mocks a hierarchy, translated the way the binder translates
+ * the relation of a real one.
  */
 public final class DescribedForTests {
 

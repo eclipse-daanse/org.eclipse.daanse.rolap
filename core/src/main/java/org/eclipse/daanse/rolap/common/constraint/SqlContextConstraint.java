@@ -50,7 +50,6 @@ import org.eclipse.daanse.olap.api.query.component.Query;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.key.BitKey;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
@@ -65,7 +64,6 @@ import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
-import org.eclipse.daanse.rolap.element.MultiCardinalityDefaultMember;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.Predicates;
@@ -303,7 +301,7 @@ public class SqlContextConstraint
     * methods will never accept a calculated member as parent.
     */
     public SqlContextConstraint(RolapEvaluator evaluator, boolean strict) {
-        this.evaluator = evaluator.push();
+        this.evaluator = (RolapEvaluator) evaluator.push();
         this.strict = strict;
         cacheKey = new ArrayList<>();
         cacheKey.add(getClass());
@@ -758,7 +756,7 @@ public class SqlContextConstraint
         }
         try {
             // Throwaway push() copy — never mutate this constraint's (possibly cached) evaluator.
-            RolapEvaluator ev = evaluator.push();
+            RolapEvaluator ev = (RolapEvaluator) evaluator.push();
             if (parent != null) {
                 ev.setContext(parent);
             }
@@ -1018,7 +1016,7 @@ public class SqlContextConstraint
             // Throwaway push() copy: never mutate this constraint's (possibly cached, reused) evaluator —
             // a mutation would corrupt member/level enumeration for subsequent queries. Copy discarded;
             // no savepoint/restore.
-            RolapEvaluator ev = evaluator.push();
+            RolapEvaluator ev = (RolapEvaluator) evaluator.push();
             parent.ifPresent(ev::setContext);
             // Slicer routing — mirror ContextConstraintWriter.addContextConstraint: use the
             // tuple-IN Or(And(...)) predicate ONLY when the tuple list is disjoint OR multi-level. A plain
@@ -1457,8 +1455,7 @@ public class SqlContextConstraint
         // members[0] is the Measure, so loop starts at 1
         for (int i = 1; i < members.length; i++) {
             if (!members[i].isAll()
-                || members[i] instanceof LimitedMember
-                || members[i] instanceof MultiCardinalityDefaultMember)
+                || members[i] instanceof LimitedMember)
             {
                 return true;
             }

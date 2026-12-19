@@ -16,7 +16,6 @@ package org.eclipse.daanse.rolap.common.sqlbuild;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.common.binding.Star;
-import org.eclipse.daanse.rolap.common.member.SqlMemberSource;
 import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
@@ -276,9 +275,9 @@ public final class AggTupleQueries {
                     continue;
                 }
                 Level cubeLevel = lvl;
-                boolean collapsed = SqlMemberSource
+                boolean collapsed = AggLevels
                         .isLevelCollapsed(aggStar, cubeLevel);
-                boolean multipleCols = SqlMemberSource
+                boolean multipleCols = AggLevels
                         .levelContainsMultipleColumns(lvl);
                 if (collapsed && !multipleCols) {
                     // addAggColumnToSql: agg column projection only (see projectAggLevel) + the agg
@@ -628,8 +627,8 @@ public final class AggTupleQueries {
             List<Map.Entry<ProjectionRef, SortSpec>> levelOrders,
             boolean projectParent) {
         Level cubeLevel = level;
-        if (SqlMemberSource.isLevelCollapsed(aggStar, cubeLevel)
-                && !SqlMemberSource
+        if (AggLevels.isLevelCollapsed(aggStar, cubeLevel)
+                && !AggLevels
                         .levelContainsMultipleColumns(level)) {
             projectAggCollapsedColumn(q, cubeLevel, aggStar, orderedColumns, levelOrders);
             return;
@@ -654,7 +653,7 @@ public final class AggTupleQueries {
                 || captionExp != null
                 || (properties != null && properties.length > 0);
         return anyExtra
-                && SqlMemberSource.levelContainsMultipleColumns(level);
+                && AggLevels.levelContainsMultipleColumns(level);
     }
 
     /**

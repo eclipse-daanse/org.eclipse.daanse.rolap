@@ -56,7 +56,7 @@ class RolapEvaluatorTest {
             + "* { Store.[USA].[CA], Store.[USA].[WA]}");
         RolapEvaluator evalulator = (RolapEvaluator) result.getRootEvaluator();
         final CompoundPredicateInfo slicerPredicateInfo =
-            evalulator.getSlicerPredicateInfo();
+            (CompoundPredicateInfo) evalulator.getSlicerPredicateInfo();
         // SEMANTIC pin (the compound STRUCTURE legitimately differs per dialect: tuple-IN on
         // multi-value-IN dialects, OR-expansion elsewhere): every constrained column and every
         // slicer value must appear; satisfiability must hold.
@@ -80,8 +80,8 @@ class RolapEvaluatorTest {
             + "WHERE {[Time].[1997].Q1, [Time].[1997].Q2} "
             + "* Head([Warehouse].[Country].members, 2)");
         RolapEvaluator evalulator = (RolapEvaluator) result.getRootEvaluator();
-        assertFalse(evalulator.getSlicerPredicateInfo().isSatisfiable());
-        assertNull(evalulator.getSlicerPredicateInfo().getPredicate());
+        assertFalse(((CompoundPredicateInfo) evalulator.getSlicerPredicateInfo()).isSatisfiable());
+        assertNull(((CompoundPredicateInfo) evalulator.getSlicerPredicateInfo()).getPredicate());
     }
     */
 
@@ -92,7 +92,7 @@ class RolapEvaluatorTest {
           + "WHERE {[Product].[Drink],[Product].[Non-Consumable]} ");
       RolapEvaluator evalulator = (RolapEvaluator) result.getRootEvaluator();
       final CompoundPredicateInfo slicerPredicateInfo =
-          evalulator.getSlicerPredicateInfo();
+          (CompoundPredicateInfo) evalulator.getSlicerPredicateInfo();
       assertEquals(
           "product_class.product_family in (Drink,Non-Consumable)",
           unquoted(slicerPredicateInfo));
@@ -106,7 +106,7 @@ class RolapEvaluatorTest {
           + "WHERE {[Product].[Drink].[Beverages],[Product].[Food].[Produce],[Product].[Non-Consumable]} ");
       RolapEvaluator evalulator = (RolapEvaluator) result.getRootEvaluator();
       final CompoundPredicateInfo slicerPredicateInfo =
-          evalulator.getSlicerPredicateInfo();
+          (CompoundPredicateInfo) evalulator.getSlicerPredicateInfo();
       // SEMANTIC pin — see testGetSlicerPredicateInfo.
       String p3 = unquoted(slicerPredicateInfo);
       for (String required : new String[] {"product_class.product_family",

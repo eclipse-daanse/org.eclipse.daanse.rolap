@@ -23,6 +23,7 @@ import java.util.Optional;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.SqlStatement;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
@@ -35,8 +36,6 @@ import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.Predicates;
@@ -123,33 +122,33 @@ class MemberSqlMapperAggTest {
         return column;
     }
 
-    private RolapCubeLevel level(RolapCubeHierarchy hierarchy, String uniqueName,
+    private Bound.BoundLevel level(Bound.BoundHierarchy hierarchy, String uniqueName,
             SqlExpression key, RolapColumn caption,
             List<RolapColumn> ordinals, int bitPos) {
         RolapStar.Column starColumn = mock(RolapStar.Column.class);
         when(starColumn.getBitPosition()).thenReturn(bitPos);
-        RolapCubeLevel level = mock(RolapCubeLevel.class);
+        Bound.BoundLevel level = Bound.level();
         when(level.getHierarchy()).thenReturn(hierarchy);
         when(level.getUniqueName()).thenReturn(uniqueName);
-        when(level.getKeyExp()).thenReturn(key);
         when(level.keyExp()).thenReturn(key);
-        when(level.hasCaptionColumn()).thenReturn(caption != null);
-        when(level.getCaptionExp()).thenReturn(caption);
+        when(level.keyExp()).thenReturn(key);
+// when(level.hasCaptionColumn()).thenReturn(caption != null);  (the binding answers captionExp)
         when(level.captionExp()).thenReturn(Optional.ofNullable(caption));
-        when(level.getOrdinalExps()).thenAnswer(inv -> ordinals);
+        when(level.captionExp()).thenReturn(Optional.ofNullable(caption));
+        when(level.ordinalExps()).thenAnswer(inv -> ordinals);
         when(level.ordinalExps()).thenAnswer(inv -> ordinals);
         when(level.getProperties()).thenReturn(new RolapProperty[0]);
         when(level.starProperties()).thenReturn(new RolapProperty[0]);
-        when(level.getStarKeyColumn()).thenReturn(starColumn);
+        when(level.starKeyColumn()).thenReturn(starColumn);
         when(level.starKeyColumn()).thenReturn(starColumn);
         return level;
     }
 
-    private RolapCubeHierarchy hierarchy(
+    private Bound.BoundHierarchy hierarchy(
             RelationalSource relation) {
-        RolapCubeHierarchy h =
-                mock(RolapCubeHierarchy.class);
-        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+        Bound.BoundHierarchy h =
+                Bound.hierarchy();
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.relation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
         return h;
     }
 
@@ -192,8 +191,8 @@ class MemberSqlMapperAggTest {
      */
     @Test
     void c1UnconstrainedFactJoinChildrenEmitNoWhere() {
-        RolapCubeHierarchy h = hierarchy(tableSource("store", "store"));
-        RolapCubeLevel level = level(h, "[Store].[Store].[Store Country]",
+        Bound.BoundHierarchy h = hierarchy(tableSource("store", "store"));
+        Bound.BoundLevel level = level(h, "[Store].[Store].[Store Country]",
                 new RolapColumn("store", "store_country"), null, List.of(), 1);
 
         AggStar.Table aggFact = aggDimTable(AGG, null, null);
@@ -234,7 +233,7 @@ class MemberSqlMapperAggTest {
         var productCat = tableSource("product_cat", "product_cat");
         var cat = tableSource("cat", "cat");
         var relation = join(productCsv, "prod_cat", join(productCat, "cat", cat, "cat"), "prod_cat");
-        RolapCubeHierarchy h = hierarchy(relation);
+        Bound.BoundHierarchy h = hierarchy(relation);
 
         AggStar.Table aggFact = aggFactTable("test_lp_xxx_fact");
         // Helper mocks BEFORE the when() chains (Mockito unfinished-stubbing trap, see AggJoinPlannerTest).
@@ -246,12 +245,12 @@ class MemberSqlMapperAggTest {
         when(aggStar.lookupColumn(5)).thenReturn(productCategoryCol);
         when(aggStar.lookupColumn(4)).thenReturn(categoryCol);
 
-        RolapCubeLevel level = level(h, "[Product].[Product].[Product Category]",
+        Bound.BoundLevel level = level(h, "[Product].[Product].[Product Category]",
                 new RolapColumn("product_cat", "name2"), new RolapColumn("product_cat", "cap"),
                 List.of(new RolapColumn("product_cat", "ord")), 5);
-        RolapCubeLevel parent = level(h, "[Product].[Product].[Category]",
+        Bound.BoundLevel parent = level(h, "[Product].[Product].[Category]",
                 new RolapColumn("cat", "cat"), null, List.of(), 4);
-        RolapCubeLevel all = level(h, "[Product].[Product].[All]",
+        Bound.BoundLevel all = level(h, "[Product].[Product].[All]",
                 new RolapColumn("product_csv", "prod_cat"), null, List.of(), 0);
         when(all.isAll()).thenReturn(true);
         when(level.getParentLevel()).thenReturn(parent);
@@ -300,7 +299,7 @@ class MemberSqlMapperAggTest {
      */
     @Test
     void c3ComputedKeyProjectsThroughTheRawVariantChannel() {
-        RolapCubeHierarchy h = hierarchy(tableSource("promotion", "promotion"));
+        Bound.BoundHierarchy h = hierarchy(tableSource("promotion", "promotion"));
 
         SqlStatement computedSql =
                 mock(SqlStatement.class);
@@ -311,7 +310,7 @@ class MemberSqlMapperAggTest {
         when(computedKey.getSqls()).thenAnswer(inv -> List.of(computedSql));
         when(computedKey.getSortingDirection()).thenReturn(SortingDirection.ASC);
 
-        RolapCubeLevel level = level(h, "[Promotions].[Promotions].[Promotion Name]",
+        Bound.BoundLevel level = level(h, "[Promotions].[Promotions].[Promotion Name]",
                 computedKey, null, List.of(), 2);
 
         AggStar.Table aggFact = aggDimTable(AGG, null, null);

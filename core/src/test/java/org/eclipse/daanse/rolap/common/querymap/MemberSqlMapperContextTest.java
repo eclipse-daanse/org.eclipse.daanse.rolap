@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
@@ -30,8 +31,6 @@ import org.eclipse.daanse.rolap.common.sqlbuild.MemberSqlMapper;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Condition.JoinColumn;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.statement.api.Expressions;
@@ -45,7 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 /**
- * Verifies the SQL the context-constrained {@link MemberSqlMapper#childMemberSql(RolapLevel,
+ * Verifies the SQL the context-constrained {@link MemberSqlMapper#childMemberSql(org.eclipse.daanse.rolap.common.binding.Bound.BoundLevel,
  * boolean, Optional, List)} star-join overload produces: FROM = the dimension relation as root,
  * the fact joined into it on the dimension's own fact edge, then the context table joined to the
  * fact (all ANSI JOIN…ON); WHERE = each context predicate as its own conjunct, with the multi-part
@@ -92,16 +91,16 @@ class MemberSqlMapperContextTest {
         when(ncs.getName()).thenReturn("customer");
         when(customerSource.getTable()).thenReturn(ncs);
 
-        RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
-        RolapLevel level = mock(RolapLevel.class);
+        Bound.BoundHierarchy hierarchy = Bound.hierarchy();
+        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        Bound.BoundLevel level = Bound.level();
         when(level.getHierarchy()).thenReturn(hierarchy);
-        when(level.getKeyExp()).thenReturn(new RolapColumn("customer", "gender"));
         when(level.keyExp()).thenReturn(new RolapColumn("customer", "gender"));
-        when(level.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(level.keyExp()).thenReturn(new RolapColumn("customer", "gender"));
         when(level.internalType()).thenReturn(BestFitColumnType.STRING);
-        when(level.hasCaptionColumn()).thenReturn(false);
-        when(level.getOrdinalExps()).thenReturn(List.of());
+        when(level.internalType()).thenReturn(BestFitColumnType.STRING);
+// when(level.hasCaptionColumn()).thenReturn(false);  (the binding answers captionExp)
+        when(level.ordinalExps()).thenReturn(List.of());
         when(level.ordinalExps()).thenReturn(List.of());
         when(level.getProperties()).thenReturn(new RolapProperty[0]);
         when(level.starProperties()).thenReturn(new RolapProperty[0]);
@@ -151,20 +150,20 @@ class MemberSqlMapperContextTest {
         when(ncs.getName()).thenReturn("customer");
         when(customerSource.getTable()).thenReturn(ncs);
 
-        RolapLevel level = mock(RolapLevel.class);
-        RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        Bound.BoundLevel level = Bound.level();
+        Bound.BoundHierarchy hierarchy = Bound.hierarchy();
+        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getLevels()).thenReturn((List) List.of(level));
         when(level.getHierarchy()).thenReturn(hierarchy);
         when(level.getDepth()).thenReturn(0);
         when(level.isAll()).thenReturn(false);
         when(level.getUniqueName()).thenReturn("[Customers].[Name]");
-        when(level.getKeyExp()).thenReturn(new RolapColumn("customer", "customer_id"));
         when(level.keyExp()).thenReturn(new RolapColumn("customer", "customer_id"));
-        when(level.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(level.keyExp()).thenReturn(new RolapColumn("customer", "customer_id"));
         when(level.internalType()).thenReturn(BestFitColumnType.STRING);
-        when(level.hasCaptionColumn()).thenReturn(false);
-        when(level.getOrdinalExps()).thenReturn(List.of());
+        when(level.internalType()).thenReturn(BestFitColumnType.STRING);
+// when(level.hasCaptionColumn()).thenReturn(false);  (the binding answers captionExp)
+        when(level.ordinalExps()).thenReturn(List.of());
         when(level.ordinalExps()).thenReturn(List.of());
         when(level.getProperties()).thenReturn(new RolapProperty[0]);
         when(level.starProperties()).thenReturn(new RolapProperty[0]);

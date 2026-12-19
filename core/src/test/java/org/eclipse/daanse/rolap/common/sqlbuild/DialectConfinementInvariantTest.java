@@ -65,7 +65,6 @@ class DialectConfinementInvariantTest {
         "common/aggmatcher/AggStar.java",                 // P1.3: quoteIdentifier -> column node
         "common/star/RolapStar.java",                     // P1.3: generateExprString debug shim
         "common/util/SqlExpressionResolver.java",         // P1.3: legacy render shim
-        "element/RolapCube.java",                         // writeback render seam (fact view rendered once)
         // --- permanent out-of-scope: DDL/DBA suggestion-text tool, not on the query pipeline ---
         "common/aggmatcher/AggGen.java");
 

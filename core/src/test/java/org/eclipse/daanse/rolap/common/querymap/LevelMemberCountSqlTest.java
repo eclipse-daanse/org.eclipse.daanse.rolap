@@ -23,17 +23,13 @@ import java.util.List;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.element.Dimension;
-import org.eclipse.daanse.olap.api.element.HideMemberCondition;
-import org.eclipse.daanse.olap.api.element.LevelType;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
-import org.eclipse.daanse.olap.element.OlapMetaDataBase;
+import org.eclipse.daanse.rolap.common.binding.Bound;
+import org.eclipse.daanse.rolap.common.binding.BoundLevels;
 import org.eclipse.daanse.rolap.common.sqlbuild.CountQueries;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.rolap.common.sqlbuild.TupleSqlMapper;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
-import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.relational.DialectSqlView;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlSelectSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
@@ -56,7 +52,7 @@ import org.mockito.Mockito;
  * false for a degenerate single relation with an empty view body and for a parent-child level on a
  * single view/inline relation.
  *
- * <p>The levels are REAL {@link RolapLevel} instances (only the hierarchy is a mock): the mapper
+ * <p>The levels are REAL {@link Bound.BoundLevel} instances (only the hierarchy is a mock): the mapper
  * reads {@code isAll()}/{@code isUnique()}, which are final and therefore not stubbable.
  */
 class LevelMemberCountSqlTest {
@@ -66,7 +62,7 @@ class LevelMemberCountSqlTest {
      * (all) &gt; Country &gt; State Province (unique) &gt; City. Depths match list indexes, as
      * {@code hierarchy.getLevels()} guarantees for the walk in {@code levelMemberCountSql}.
      */
-    private static List<RolapLevel> customerLevels() {
+    private static List<Bound.BoundLevel> customerLevels() {
         TableSource customerSource = mock(TableSource.class);
         when(customerSource.getAlias()).thenReturn("customer");
         NamedColumnSet ncs =
@@ -74,32 +70,28 @@ class LevelMemberCountSqlTest {
         when(ncs.getName()).thenReturn("customer");
         when(customerSource.getTable()).thenReturn(ncs);
 
-        RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        Bound.BoundHierarchy hierarchy = Bound.hierarchy();
+        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getUniqueName()).thenReturn("[Customer]");
         when(hierarchy.getDimension()).thenReturn(mock(Dimension.class));
-        when(hierarchy.tableExists("customer")).thenReturn(true);
-        // Live list: RolapLevel's constructor walks getParentLevel() -> getLevels().get(depth - 1),
+        // Live list: org.eclipse.daanse.rolap.common.binding.Bound.BoundLevel's constructor walks getParentLevel() -> getLevels().get(depth - 1),
         // so each level must see its ancestors while being built.
-        List<RolapLevel> levels = new ArrayList<>();
+        List<Bound.BoundLevel> levels = new ArrayList<>();
         doReturn(levels).when(hierarchy).getLevels();
 
         levels.add(level(hierarchy, "(All)", 0, null, null,
-                RolapLevel.FLAG_ALL | RolapLevel.FLAG_UNIQUE));
+                BoundLevels.ALL | BoundLevels.UNIQUE));
         levels.add(level(hierarchy, "Country", 1, new RolapColumn("customer", "country"), null,
-                RolapLevel.FLAG_UNIQUE));
+                BoundLevels.UNIQUE));
         levels.add(level(hierarchy, "State Province", 2,
-                new RolapColumn("customer", "state_province"), null, RolapLevel.FLAG_UNIQUE));
+                new RolapColumn("customer", "state_province"), null, BoundLevels.UNIQUE));
         levels.add(level(hierarchy, "City", 3, new RolapColumn("customer", "city"), null, 0));
         return levels;
     }
 
-    private static RolapLevel level(RolapHierarchy hierarchy, String name, int depth,
+    private static Bound.BoundLevel level(Bound.BoundHierarchy hierarchy, String name, int depth,
             SqlExpression keyExp, SqlExpression parentExp, int flags) {
-        return new RolapLevel(hierarchy, name, null, true, null, depth, keyExp, null, null,
-                null, parentExp, null, null, RolapProperty.emptyArray, flags, null, null,
-                HideMemberCondition.NEVER, LevelType.REGULAR, "",
-                OlapMetaDataBase.empty());
+        return BoundLevels.level(hierarchy, name, depth, keyExp, parentExp, flags);
     }
 
     private static String render(SelectStatement stmt) {
@@ -109,7 +101,7 @@ class LevelMemberCountSqlTest {
     /** Single-key count: [Customer].[Country] — its unique key alone in the DISTINCT subquery. */
     @Test
     void singleKeyLevelCountMatchesCorpusSql() {
-        List<RolapLevel> levels = customerLevels();
+        List<Bound.BoundLevel> levels = customerLevels();
         assertThat(CountQueries.countSupports(levels.get(1))).isTrue();
         assertThat(render(CountQueries.levelMemberCountSql(levels.get(1)))).isEqualTo(
                 "select count(*) as \"c0\" from"
@@ -121,7 +113,7 @@ class LevelMemberCountSqlTest {
      *  and stops — two DISTINCT keys, target first. */
     @Test
     void multiLevelCountStopsAtUniqueLevelAndMatchesCorpusSql() {
-        List<RolapLevel> levels = customerLevels();
+        List<Bound.BoundLevel> levels = customerLevels();
         assertThat(CountQueries.countSupports(levels.get(3))).isTrue();
         assertThat(render(CountQueries.levelMemberCountSql(levels.get(3)))).isEqualTo(
                 "select count(*) as \"c0\" from"
@@ -135,11 +127,11 @@ class LevelMemberCountSqlTest {
      *  into the live list at its depth.) */
     @Test
     void parentChildLevelSupportedAndRendersItsKey() {
-        List<RolapLevel> levels = customerLevels();
-        RolapHierarchy hierarchy = levels.get(0).getHierarchy();
-        RolapLevel parentChild = level(hierarchy, "Employee", 1,
+        List<Bound.BoundLevel> levels = customerLevels();
+        Bound.BoundHierarchy hierarchy = (Bound.BoundHierarchy) levels.get(0).getHierarchy();
+        Bound.BoundLevel parentChild = level(hierarchy, "Employee", 1,
                 new RolapColumn("customer", "customer_id"),
-                new RolapColumn("customer", "parent_id"), RolapLevel.FLAG_UNIQUE);
+                new RolapColumn("customer", "parent_id"), BoundLevels.UNIQUE);
         levels.set(1, parentChild);
         assertThat(CountQueries.countSupports(parentChild)).isTrue();
         assertThat(render(CountQueries.levelMemberCountSql(parentChild))).isEqualTo(
@@ -151,10 +143,10 @@ class LevelMemberCountSqlTest {
     /** A computed (non-column) key is accepted too — the RawVariant carries it. */
     @Test
     void computedKeySupported() {
-        List<RolapLevel> levels = customerLevels();
-        RolapHierarchy hierarchy = levels.get(0).getHierarchy();
-        RolapLevel computed = level(hierarchy, "FullName", 1, mock(SqlExpression.class), null,
-                RolapLevel.FLAG_UNIQUE);
+        List<Bound.BoundLevel> levels = customerLevels();
+        Bound.BoundHierarchy hierarchy = (Bound.BoundHierarchy) levels.get(0).getHierarchy();
+        Bound.BoundLevel computed = level(hierarchy, "FullName", 1, mock(SqlExpression.class), null,
+                BoundLevels.UNIQUE);
         levels.set(1, computed);
         assertThat(CountQueries.countSupports(computed)).isTrue();
     }
@@ -165,7 +157,7 @@ class LevelMemberCountSqlTest {
      */
     @Test
     void viewBackedSingleRelationSupportedAndRendersCorpusSql() {
-        List<RolapLevel> levels = viewLevels("select 0 as promo_id");
+        List<Bound.BoundLevel> levels = viewLevels("select 0 as promo_id");
         assertThat(CountQueries.countSupports(levels.get(1))).isTrue();
         assertThat(render(CountQueries.levelMemberCountSql(levels.get(1)))).isEqualTo(
                 "select count(*) as \"c0\" from"
@@ -180,7 +172,7 @@ class LevelMemberCountSqlTest {
      */
     @Test
     void emptyViewRelationDeclined() {
-        List<RolapLevel> levels = viewLevels("");
+        List<Bound.BoundLevel> levels = viewLevels("");
         assertThat(CountQueries.countSupports(levels.get(1))).isFalse();
     }
 
@@ -188,10 +180,10 @@ class LevelMemberCountSqlTest {
      *  excludes parent-child). */
     @Test
     void parentChildViewRelationDeclined() {
-        List<RolapLevel> levels = viewLevels("select 0 as promo_id");
-        RolapHierarchy hierarchy = levels.get(0).getHierarchy();
-        RolapLevel pc = level(hierarchy, "Promo", 1, new RolapColumn("v", "promo_id"),
-                new RolapColumn("v", "parent_id"), RolapLevel.FLAG_UNIQUE);
+        List<Bound.BoundLevel> levels = viewLevels("select 0 as promo_id");
+        Bound.BoundHierarchy hierarchy = (Bound.BoundHierarchy) levels.get(0).getHierarchy();
+        Bound.BoundLevel pc = level(hierarchy, "Promo", 1, new RolapColumn("v", "promo_id"),
+                new RolapColumn("v", "parent_id"), BoundLevels.UNIQUE);
         levels.set(1, pc);
         assertThat(CountQueries.countSupports(pc)).isFalse();
     }
@@ -200,7 +192,7 @@ class LevelMemberCountSqlTest {
      * A single-VIEW hierarchy {@code (all) > Promo (unique)} backed by a lone {@link SqlSelectSource}
      * whose {@code generic} body is {@code bodySql}. An empty {@code bodySql} gives a degenerate view.
      */
-    private static List<RolapLevel> viewLevels(String bodySql) {
+    private static List<Bound.BoundLevel> viewLevels(String bodySql) {
         SqlStatement stmt = mock(SqlStatement.class);
         when(stmt.getDialects()).thenReturn(new BasicEList<>(List.of("generic")));
         when(stmt.getBody()).thenReturn(bodySql);
@@ -210,17 +202,16 @@ class LevelMemberCountSqlTest {
         when(view.getAlias()).thenReturn("v");
         when(view.getSql()).thenReturn(dsv);
 
-        RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = DescribedForTests.of(view); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        Bound.BoundHierarchy hierarchy = Bound.hierarchy();
+        { var described = DescribedForTests.of(view); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getUniqueName()).thenReturn("[Promo]");
         when(hierarchy.getDimension()).thenReturn(mock(Dimension.class));
-        when(hierarchy.tableExists("v")).thenReturn(true);
-        List<RolapLevel> levels = new ArrayList<>();
+        List<Bound.BoundLevel> levels = new ArrayList<>();
         doReturn(levels).when(hierarchy).getLevels();
         levels.add(level(hierarchy, "(All)", 0, null, null,
-                RolapLevel.FLAG_ALL | RolapLevel.FLAG_UNIQUE));
+                BoundLevels.ALL | BoundLevels.UNIQUE));
         levels.add(level(hierarchy, "Promo", 1, new RolapColumn("v", "promo_id"), null,
-                RolapLevel.FLAG_UNIQUE));
+                BoundLevels.UNIQUE));
         return levels;
     }
 }

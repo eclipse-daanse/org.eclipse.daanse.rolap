@@ -31,6 +31,7 @@ import static org.eclipse.daanse.olap.common.Util.makeFqName;
 import java.text.MessageFormat;
 import java.util.Locale;
 
+import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.query.Segment;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.element.Dimension;
@@ -58,7 +59,7 @@ public class RolapProperty extends PropertyBase implements LevelProperty, OlapEl
     private final MemberPropertyFormatter formatter;
     private final String caption;
     private final boolean dependsOnLevelValue;
-    private RolapLevel level;
+    private Level level;
 
     /** The column or expression which yields the property's value. */
     private final SqlExpression exp;
@@ -87,7 +88,7 @@ public class RolapProperty extends PropertyBase implements LevelProperty, OlapEl
         Boolean dependsOnLevelValue,
         boolean internal,
         String description,
-        RolapLevel level)
+        Level level)
     {
         super(name, type, internal, false, false, description);
         this.exp = exp;
@@ -190,11 +191,11 @@ public class RolapProperty extends PropertyBase implements LevelProperty, OlapEl
         return level != null && level.isVisible();
     }
 
-    public RolapLevel getLevel() {
+    public Level getLevel() {
         return this.level;
     }
 
-    public void setLevel(RolapLevel level) {
+    public void setLevel(Level level) {
         this.level = level;
     }
 }

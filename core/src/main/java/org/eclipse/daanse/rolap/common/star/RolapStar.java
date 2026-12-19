@@ -49,7 +49,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import javax.sql.DataSource;
 
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -74,10 +73,7 @@ import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
-import org.eclipse.daanse.rolap.element.RolapBaseCubeMeasure;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -1217,16 +1213,10 @@ public class RolapStar {
             return getDescribedRelation() instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table t && t.table() != null ? t.table().name() : null;
         }
 
-        // makeMeasure, makeColumns and addJoin build the star from the element tree, on the ROLAP element types
-        public void makeMeasure(RolapBaseCubeMeasure measure) {
-            measure.setStarMeasure(makeMeasure(measure.getName(), measure.getCube().getName(), measure.getAggregator(),
-                    measure.getDaanseDefExpression(), measure.getDatatype())); // reverse mapping
-        }
-
         /**
          * The measure of this table for a stored measure of a cube: the one made before for the same name, cube,
-         * expression, type and aggregator, else a new column. The StarBinder makes the measures of the
-         * tree the binder builds through this; the ROLAP tree through {@link #makeMeasure(RolapBaseCubeMeasure)}.
+         * expression, type and aggregator, else a new column. The StarBinder makes every stored measure
+         * through this.
          */
         public Measure makeMeasure(String name, String cubeName, Aggregator aggregator, RolapSqlExpression expression,
                 Datatype datatype) {
@@ -1275,40 +1265,6 @@ public class RolapStar {
         public Column makeColumns(LevelShape shape, Column parentColumn, String usagePrefix) {
           synchronized (star) {
             return makeColumnsLocked(shape, parentColumn, usagePrefix);
-          }
-        }
-
-        /**
-         * This is only called by RolapCube. If the RolapLevel has a non-null
-         * name expression then two columns will be made, otherwise only one.
-         * Updates the RolapLevel to RolapStar.Column mapping associated with
-         * this cube.
-         *
-         * @param cube Cube
-         * @param level Level
-         * @param parentColumn Parent column
- */
-        public Column makeColumns(
-            RolapCube cube,
-            RolapCubeLevel level,
-            Column parentColumn,
-            String usagePrefix)
-        {
-          // star-wide state, same lock as makeMeasure
-          synchronized (star) {
-            // a parent-child level's column carries the mapping's level name, as Mondrian and the bound tree name it
-            // (drill-through "Employee Id (Key)"); the level itself is named per depth
-            Level mapped =
-                level.getRolapLevel().getLevelMapping();
-            String starName = level.isParentChild() && mapped != null && mapped.getName() != null
-                ? mapped.getName() : level.getName();
-            Column column = makeColumnsLocked(new LevelShape(starName, level.getUniqueName(), level.getKeyExp(),
-                    level.getNameExp(), level.getDatatype(), level.getKeyColumnPhysicalDatatype(), level.getInternalType(),
-                    level.getApproxRowCount(), level.getProperties()), parentColumn, usagePrefix);
-            if (column != null) {
-                level.setStarKeyColumn(column);
-            }
-            return column;
           }
         }
 

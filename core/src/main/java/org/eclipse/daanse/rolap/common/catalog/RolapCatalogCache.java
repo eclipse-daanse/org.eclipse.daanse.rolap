@@ -31,7 +31,6 @@ import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.ConnectionKey;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
-import org.eclipse.daanse.rolap.element.RolapCatalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 
 import org.slf4j.Logger;
@@ -53,7 +52,7 @@ import com.github.benmanes.caffeine.cache.stats.CacheStats;
  * after a flush passed the key is by construction a post-flush catalog).
  * Every removal - explicit flush, size eviction, expiry - runs the
  * same-thread removal listener, which tears the catalog down via
- * {@link RolapCatalog#finalCleanUp()} (idempotent). An evicted or expired
+ * {@link SqlCatalog#finalCleanUp()} (idempotent). An evicted or expired
  * catalog is therefore REBUILT on its next request; there is no second
  * "parked" tier. A retrospective audit removed that tier: keeping an
  * evicted catalog revivable required a multi-round lock-free validation
@@ -77,7 +76,7 @@ import com.github.benmanes.caffeine.cache.stats.CacheStats;
  * </ul>
  *
  * @see CatalogCache
- * @see RolapCatalog
+ * @see SqlCatalogBinding
  */
 public class RolapCatalogCache implements CatalogCache {
 

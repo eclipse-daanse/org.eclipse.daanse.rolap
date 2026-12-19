@@ -23,19 +23,15 @@ import java.util.List;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.olap.api.element.Dimension;
-import org.eclipse.daanse.olap.api.element.HideMemberCondition;
-import org.eclipse.daanse.olap.api.element.LevelType;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
-import org.eclipse.daanse.olap.element.OlapMetaDataBase;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
+import org.eclipse.daanse.rolap.common.binding.Bound;
+import org.eclipse.daanse.rolap.common.binding.BoundLevels;
 import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedForTests;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
-import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -52,7 +48,7 @@ import org.mockito.Mockito;
 class MemberChildrenRouterTest {
 
     /** (all) &gt; Country &gt; State Province (unique) &gt; City on the single table customer. */
-    private static List<RolapLevel> customerLevels() {
+    private static List<Bound.BoundLevel> customerLevels() {
         TableSource customerSource =
             mock(TableSource.class);
         when(customerSource.getAlias()).thenReturn("customer");
@@ -61,35 +57,33 @@ class MemberChildrenRouterTest {
         when(ncs.getName()).thenReturn("customer");
         when(customerSource.getTable()).thenReturn(ncs);
 
-        RolapHierarchy hierarchy = mock(RolapHierarchy.class);
-        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
+        Bound.BoundHierarchy hierarchy = Bound.hierarchy();
+        { var described = DescribedForTests.of(customerSource); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); Mockito.lenient().when(hierarchy.relation()).thenReturn(described); }
         when(hierarchy.getUniqueName()).thenReturn("[Customer]");
         when(hierarchy.getDimension()).thenReturn(mock(Dimension.class));
-        when(hierarchy.tableExists("customer")).thenReturn(true);
-        List<RolapLevel> levels = new ArrayList<>();
+        List<Bound.BoundLevel> levels = new ArrayList<>();
         doReturn(levels).when(hierarchy).getLevels();
         levels.add(level(hierarchy, "(All)", 0, null,
-            RolapLevel.FLAG_ALL | RolapLevel.FLAG_UNIQUE));
+            BoundLevels.ALL | BoundLevels.UNIQUE));
         levels.add(level(hierarchy, "Country", 1, new RolapColumn("customer", "country"),
-            RolapLevel.FLAG_UNIQUE));
+            BoundLevels.UNIQUE));
         levels.add(level(hierarchy, "State Province", 2,
-            new RolapColumn("customer", "state_province"), RolapLevel.FLAG_UNIQUE));
+            new RolapColumn("customer", "state_province"), BoundLevels.UNIQUE));
         levels.add(level(hierarchy, "City", 3, new RolapColumn("customer", "city"), 0));
         return levels;
     }
 
-    private static RolapLevel level(RolapHierarchy hierarchy, String name, int depth,
+    private static Bound.BoundLevel level(Bound.BoundHierarchy hierarchy, String name, int depth,
             SqlExpression keyExp, int flags) {
-        return new RolapLevel(hierarchy, name, null, true, null, depth, keyExp, null, null,
-            null, null, null, null, RolapProperty.emptyArray, flags,
-            Datatype.VARCHAR, null,
-            HideMemberCondition.NEVER, LevelType.REGULAR, "",
-            OlapMetaDataBase.empty());
+        Bound.BoundLevel level =
+            BoundLevels.level(hierarchy, name, depth, keyExp, null, flags);
+        Mockito.lenient().when(level.keyDatatype()).thenReturn(Datatype.VARCHAR);
+        return level;
     }
 
     /** A [State Province] parent whose children ([City]) are read. */
-    private static RolapMember stateParent(List<RolapLevel> levels) {
-        RolapMember parent = mock(RolapMember.class);
+    private static RuntimeMember stateParent(List<Bound.BoundLevel> levels) {
+        RuntimeMember parent = mock(RuntimeMember.class);
         doReturn(levels.get(2)).when(parent).getLevel();
         when(parent.getKey()).thenReturn("CA");
         when(parent.isAll()).thenReturn(false);
@@ -100,8 +94,8 @@ class MemberChildrenRouterTest {
 
     @Test
     void dimensionOnlyConstraintRoutesToAuthoritativeBuild() {
-        List<RolapLevel> levels = customerLevels();
-        RolapHierarchy hierarchy = levels.get(0).getHierarchy();
+        List<Bound.BoundLevel> levels = customerLevels();
+        Bound.BoundHierarchy hierarchy = (Bound.BoundHierarchy) levels.get(0).getHierarchy();
         MemberChildrenRouter.Route route = MemberChildrenRouter.route(
             hierarchy, stateParent(levels), null, DefaultMemberChildrenConstraint.instance());
         assertThat(route).isInstanceOf(MemberChildrenRouter.Route.Builder.class);
@@ -115,8 +109,8 @@ class MemberChildrenRouterTest {
 
     @Test
     void nonTranslatingConstraintRoutesToThrowWithReason() {
-        List<RolapLevel> levels = customerLevels();
-        RolapHierarchy hierarchy = levels.get(0).getHierarchy();
+        List<Bound.BoundLevel> levels = customerLevels();
+        Bound.BoundHierarchy hierarchy = (Bound.BoundHierarchy) levels.get(0).getHierarchy();
         MemberChildrenConstraint opaque = new MemberChildrenConstraint() {
             @Override
             public Object getCacheKey() {

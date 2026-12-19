@@ -15,7 +15,6 @@ package org.eclipse.daanse.rolap.common.binding;
 
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
-import org.eclipse.daanse.rolap.common.member.MemberReader;
 
 /** The hierarchy in the SQL family. Read through {@link Star#of(org.eclipse.daanse.olap.api.element.Hierarchy)}. */
 public interface StarHierarchyBinding {
@@ -25,11 +24,6 @@ public interface StarHierarchyBinding {
      * columns are not constrained in a cell request. A hierarchy outside any cube answers false.
      */
     boolean isClosure();
-
-    /**
-     * The reader of the hierarchy's members.
-     */
-    MemberReader memberReader();
 
     /**
      * Where the hierarchy's rows come from, on the description (HierarchyRows.source); {@code null} when they are

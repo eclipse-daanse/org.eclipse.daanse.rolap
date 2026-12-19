@@ -26,9 +26,9 @@ import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
@@ -57,20 +57,20 @@ class AggJoinPlannerTest {
 
     // ---- fixtures ----
 
-    private RolapCubeLevel level(RolapColumn key, List<RolapColumn> ordinals, RolapColumn caption,
+    private Bound.BoundLevel level(RolapColumn key, List<RolapColumn> ordinals, RolapColumn caption,
             RolapProperty[] properties, int bitPos) {
         RolapStar.Column starColumn = mock(RolapStar.Column.class);
         when(starColumn.getBitPosition()).thenReturn(bitPos);
-        RolapCubeLevel level = mock(RolapCubeLevel.class);
-        when(level.getKeyExp()).thenReturn(key);
+        Bound.BoundLevel level = Bound.level();
         when(level.keyExp()).thenReturn(key);
-        when(level.getOrdinalExps()).thenAnswer(inv -> ordinals);
+        when(level.keyExp()).thenReturn(key);
         when(level.ordinalExps()).thenAnswer(inv -> ordinals);
-        when(level.getCaptionExp()).thenReturn(caption);
+        when(level.ordinalExps()).thenAnswer(inv -> ordinals);
+        when(level.captionExp()).thenReturn(Optional.ofNullable(caption));
         when(level.captionExp()).thenReturn(Optional.ofNullable(caption));
         when(level.getProperties()).thenReturn(properties);
         when(level.starProperties()).thenReturn(properties);
-        when(level.getStarKeyColumn()).thenReturn(starColumn);
+        when(level.starKeyColumn()).thenReturn(starColumn);
         when(level.starKeyColumn()).thenReturn(starColumn);
         return level;
     }
@@ -129,7 +129,7 @@ class AggJoinPlannerTest {
         RolapColumn key = new RolapColumn("time_by_day", "quarter");
         RolapColumn ord = new RolapColumn("time_by_day", "quarter_ord");
         RolapColumn cap = new RolapColumn("time_by_day", "quarter_cap");
-        RolapCubeLevel level = level(key, List.of(ord), cap, new RolapProperty[0], 2);
+        Bound.BoundLevel level = level(key, List.of(ord), cap, new RolapProperty[0], 2);
 
         Map<SqlExpression, SqlExpression> map = AggJoinPlanner.levelTargetExpMap(level, null);
 
@@ -144,7 +144,7 @@ class AggJoinPlannerTest {
         RolapColumn key = new RolapColumn("time_by_day", "quarter");
         RolapColumn ord = new RolapColumn("time_by_day", "quarter_ord");
         RolapColumn cap = new RolapColumn("time_by_day", "quarter_cap");
-        RolapCubeLevel level = level(key, List.of(ord), cap, new RolapProperty[0], 2);
+        Bound.BoundLevel level = level(key, List.of(ord), cap, new RolapProperty[0], 2);
         RolapColumn aggKey = new RolapColumn(AGG, "quarter");
         AggStar.Table.Column rawAggColumn = aggColumn(aggKey);
         AggStar aggStar = mock(AggStar.class);
@@ -167,7 +167,7 @@ class AggJoinPlannerTest {
         RolapColumn cap = new RolapColumn("time_by_day", "cap");
         RolapColumn propExp = new RolapColumn("time_by_day", "fiscal_period");
         RolapColumn otherPropExp = new RolapColumn("time_by_day", "day_name");
-        RolapCubeLevel level = level(key, List.of(ord1, ord2), cap,
+        Bound.BoundLevel level = level(key, List.of(ord1, ord2), cap,
                 new RolapProperty[] { property("Fiscal Period", propExp), property("Day Name", otherPropExp) }, 2);
 
         RolapColumn aggKey = new RolapColumn(AGG, "quarter");
@@ -199,7 +199,7 @@ class AggJoinPlannerTest {
     void fullySubstitutedLevelNeedsNoDimJoin() {
         RolapColumn key = new RolapColumn("time_by_day", "quarter");
         RolapColumn ord = new RolapColumn("time_by_day", "ord");
-        RolapCubeLevel level = level(key, List.of(ord), null, new RolapProperty[0], 2);
+        Bound.BoundLevel level = level(key, List.of(ord), null, new RolapProperty[0], 2);
         RolapColumn aggKey = new RolapColumn(AGG, "quarter");
         RolapColumn aggOrd = new RolapColumn(AGG, "ord");
         AggStar.Table.Level aggLevel = mock(AggStar.Table.Level.class);
@@ -269,7 +269,7 @@ class AggJoinPlannerTest {
 
     @Test
     void dimToAggEdgeEquatesTheLevelKeyWithTheAggColumn() {
-        RolapCubeLevel level = level(new RolapColumn("time_by_day", "month_of_year"),
+        Bound.BoundLevel level = level(new RolapColumn("time_by_day", "month_of_year"),
                 List.of(), null, new RolapProperty[0], 3);
         AggStar.Table.Column monthAggColumn = aggColumn(new RolapColumn(AGG, "month_of_year"));
         AggStar aggStar = mock(AggStar.class);

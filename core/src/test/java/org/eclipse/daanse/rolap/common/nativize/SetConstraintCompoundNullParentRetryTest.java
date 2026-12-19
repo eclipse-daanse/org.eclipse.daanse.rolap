@@ -23,10 +23,11 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
@@ -36,9 +37,6 @@ import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCube;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapStoredMeasure;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -60,10 +58,10 @@ class SetConstraintCompoundNullParentRetryTest {
     private final RolapStar.Column address2Col = column(warehouse, "warehouse", "wa_address2");
     private final RolapStar.Column address1Col = column(warehouse, "warehouse", "wa_address1");
     private final RolapStar.Column nameCol = column(warehouse, "warehouse", "warehouse_name");
-    private final RolapCubeLevel address2Level = level(address2Col);
-    private final RolapCubeLevel address1Level = level(address1Col);
-    private final RolapCubeLevel nameLevel = level(nameCol);
-    private final RolapMember a2Null = member(Util.sqlNullValue, address2Level, null);
+    private final Bound.BoundLevel address2Level = level(address2Col);
+    private final Bound.BoundLevel address1Level = level(address1Col);
+    private final Bound.BoundLevel nameLevel = level(nameCol);
+    private final RuntimeMember a2Null = member(Util.sqlNullValue, address2Level, null);
 
     SetConstraintCompoundNullParentRetryTest() {
         when(address2Level.getChildLevel()).thenReturn(address1Level);
@@ -96,7 +94,7 @@ class SetConstraintCompoundNullParentRetryTest {
     void allMemberArgAddsNothingAndStaysUnrestricted() throws Exception {
         // An all-member arg: the arg loop skips it. toContribution returns the present,
         // unrestricted base contribution.
-        RolapMember all = member("All Warehouses", nameLevel, null);
+        RuntimeMember all = member("All Warehouses", nameLevel, null);
         when(all.isAll()).thenReturn(true);
         RolapNativeSet.SetConstraint sc = setConstraintWith(memberListArg(List.of(all)));
 
@@ -117,9 +115,9 @@ class SetConstraintCompoundNullParentRetryTest {
     private RolapNativeSet.SetConstraint setConstraintWith(CrossJoinArg arg) throws Exception {
         RolapEvaluator evaluator = mock(RolapEvaluator.class);
         when(evaluator.push()).thenReturn(evaluator);
-        when(evaluator.getMembers()).thenReturn(new Member[] {mock(RolapStoredMeasure.class)});
+        when(evaluator.getMembers()).thenReturn(new Member[] {Bound.measure()});
         when(evaluator.getNonAllMembers()).thenReturn(new Member[0]);
-        when(evaluator.getCube()).thenReturn(mock(RolapCube.class));
+        when(evaluator.getCube()).thenReturn(Bound.cube());
         when(evaluator.getCatalogReader())
             .thenReturn(mock(CatalogReader.class));
 
@@ -172,18 +170,18 @@ class SetConstraintCompoundNullParentRetryTest {
         return col;
     }
 
-    private static RolapCubeLevel level(RolapStar.Column starKeyColumn) {
-        RolapCubeLevel l = mock(RolapCubeLevel.class);
+    private static Bound.BoundLevel level(RolapStar.Column starKeyColumn) {
+        Bound.BoundLevel l = Bound.level();
         when(l.isUnique()).thenReturn(false);
-        when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
         when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
-        when(l.getDatatype()).thenReturn(Datatype.VARCHAR);
+        when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
+        when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         return l;
     }
 
-    private static RolapMember member(Object key, RolapCubeLevel level, RolapMember parent) {
-        RolapMember m = mock(RolapMember.class);
+    private static RuntimeMember member(Object key, Bound.BoundLevel level, RuntimeMember parent) {
+        RuntimeMember m = mock(RuntimeMember.class);
         when(m.getKey()).thenReturn(key);
         when(m.getLevel()).thenReturn(level);
         when(m.getParentMember()).thenReturn(parent);
@@ -191,8 +189,8 @@ class SetConstraintCompoundNullParentRetryTest {
         return m;
     }
 
-    private RolapMember warehouseName(String name, String address1, RolapMember address2) {
-        RolapMember a1 = member(address1, address1Level, address2);
+    private RuntimeMember warehouseName(String name, String address1, RuntimeMember address2) {
+        RuntimeMember a1 = member(address1, address1Level, address2);
         return member(name, nameLevel, a1);
     }
 

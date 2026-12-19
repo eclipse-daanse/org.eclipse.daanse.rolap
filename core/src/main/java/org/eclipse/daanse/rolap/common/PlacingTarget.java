@@ -50,7 +50,7 @@ final class PlacingTarget extends TargetBase {
     private final UnaryOperator<Member> substitute;
 
     PlacingTarget(Level level, List<Member> srcMembers, UnaryOperator<Member> substitute) {
-        super(srcMembers, level, null);
+        super(srcMembers, level);
         for (Level each : level.getHierarchy().getLevels()) {
             if (!each.isAll() && each.getDepth() <= level.getDepth()) {
                 path.add(each);

@@ -23,6 +23,7 @@ import java.util.Optional;
 
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.NamedColumnSet;
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.JoinedQueryElement;
@@ -34,9 +35,6 @@ import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
-import org.eclipse.daanse.rolap.element.RolapLevel;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
@@ -122,38 +120,38 @@ class AggTupleSqlMapperTest {
         return column;
     }
 
-    private static RolapCubeLevel level(int depth, RolapColumn key, List<RolapColumn> ordinals,
+    private static Bound.BoundLevel level(int depth, RolapColumn key, List<RolapColumn> ordinals,
             RolapColumn caption, int bitPos, String uniqueName) {
         RolapStar.Column starColumn = mock(RolapStar.Column.class);
         when(starColumn.getBitPosition()).thenReturn(bitPos);
         when(starColumn.getInternalType()).thenReturn(BestFitColumnType.STRING);
-        RolapCubeLevel l = mock(RolapCubeLevel.class);
+        Bound.BoundLevel l = Bound.level();
         when(l.getDepth()).thenReturn(depth);
-        when(l.getKeyExp()).thenReturn(key);
         when(l.keyExp()).thenReturn(key);
-        when(l.getOrdinalExps()).thenAnswer(inv -> ordinals);
+        when(l.keyExp()).thenReturn(key);
         when(l.ordinalExps()).thenAnswer(inv -> ordinals);
-        when(l.getCaptionExp()).thenReturn(caption);
+        when(l.ordinalExps()).thenAnswer(inv -> ordinals);
+        when(l.captionExp()).thenReturn(Optional.ofNullable(caption));
         when(l.captionExp()).thenReturn(Optional.ofNullable(caption));
         when(l.getProperties()).thenReturn(new RolapProperty[0]);
         when(l.starProperties()).thenReturn(new RolapProperty[0]);
-        when(l.getInternalType()).thenReturn(BestFitColumnType.STRING);
+        when(l.internalType()).thenReturn(BestFitColumnType.STRING);
         when(l.internalType()).thenReturn(BestFitColumnType.STRING);
         when(l.getUniqueName()).thenReturn(uniqueName);
-        when(l.getStarKeyColumn()).thenReturn(starColumn);
         when(l.starKeyColumn()).thenReturn(starColumn);
-        when(l.getBaseStarKeyColumn(null)).thenReturn(starColumn);
+        when(l.starKeyColumn()).thenReturn(starColumn);
+        when(l.starKeyColumn(null)).thenReturn(starColumn);
         when(l.starKeyColumn(null)).thenReturn(starColumn);
         return l;
     }
 
-    private static RolapCubeHierarchy hierarchy(
+    private static Bound.BoundHierarchy hierarchy(
             RelationalSource relation,
-            RolapCubeLevel... levels) {
-        RolapCubeHierarchy h = mock(RolapCubeHierarchy.class);
-        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.getDescribedRelation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
+            Bound.BoundLevel... levels) {
+        Bound.BoundHierarchy h = Bound.hierarchy();
+        { var described = DescribedForTests.of(relation); Mockito.lenient().when(h.relation()).thenReturn(described); Mockito.lenient().when(h.relation()).thenReturn(described); }
         Mockito.doReturn(List.of(levels)).when(h).getLevels();
-        for (RolapCubeLevel level : levels) {
+        for (Bound.BoundLevel level : levels) {
             when(level.getHierarchy()).thenReturn(h);
         }
         return h;
@@ -193,15 +191,15 @@ class AggTupleSqlMapperTest {
                 List.of(new RolapColumn(agg, "testmonthord")));
         when(aggStar.lookupLevel(3)).thenReturn(aggLevel3);
 
-        RolapCubeLevel year = level(0, new RolapColumn("time_by_day", "the_year"),
+        Bound.BoundLevel year = level(0, new RolapColumn("time_by_day", "the_year"),
                 List.of(), null, 1, "[TimeExtra].[Year]");
-        RolapCubeLevel quarter = level(1, new RolapColumn("time_by_day", "quarter"),
+        Bound.BoundLevel quarter = level(1, new RolapColumn("time_by_day", "quarter"),
                 List.of(), null, 2, "[TimeExtra].[Quarter]");
-        RolapCubeLevel month = level(2, new RolapColumn("time_by_day", "the_month"),
+        Bound.BoundLevel month = level(2, new RolapColumn("time_by_day", "the_month"),
                 List.of(new RolapColumn("time_by_day", "month_of_year")), null, 3,
                 "[TimeExtra].[Month]");
         hierarchy(tableSource("time_by_day", "time_by_day"), year, quarter, month);
-        RolapCubeLevel gender = level(0, new RolapColumn("customer", "gender"),
+        Bound.BoundLevel gender = level(0, new RolapColumn("customer", "gender"),
                 List.of(), null, 4, "[Gender].[Gender]");
         hierarchy(tableSource("customer", "customer"), gender);
 
@@ -262,14 +260,14 @@ class AggTupleSqlMapperTest {
         AggStar.Table.Level aggLevel3 = aggLevel(new RolapColumn(agg, "month_of_year"), List.of());
         when(aggStar.lookupLevel(3)).thenReturn(aggLevel3);
 
-        RolapCubeLevel year = level(0, new RolapColumn("time_by_day", "the_year"),
+        Bound.BoundLevel year = level(0, new RolapColumn("time_by_day", "the_year"),
                 List.of(), null, 1, "[TimeExtra].[Year]");
-        RolapCubeLevel quarter = level(1, new RolapColumn("time_by_day", "quarter"),
+        Bound.BoundLevel quarter = level(1, new RolapColumn("time_by_day", "quarter"),
                 List.of(), null, 2, "[TimeExtra].[Quarter]");
-        RolapCubeLevel month = level(2, new RolapColumn("time_by_day", "month_of_year"),
+        Bound.BoundLevel month = level(2, new RolapColumn("time_by_day", "month_of_year"),
                 List.of(), new RolapColumn("time_by_day", "the_month"), 3, "[TimeExtra].[Month]");
         hierarchy(tableSource("time_by_day", "time_by_day"), year, quarter, month);
-        RolapCubeLevel gender = level(0, new RolapColumn("customer", "gender"),
+        Bound.BoundLevel gender = level(0, new RolapColumn("customer", "gender"),
                 List.of(), null, 4, "[Gender].[Gender]");
         hierarchy(tableSource("customer", "customer"), gender);
 
@@ -358,13 +356,13 @@ class AggTupleSqlMapperTest {
         var productCat = tableSource("product_cat", "product_cat");
         var cat = tableSource("cat", "cat");
         var relation = join(productCsv, "prod_cat", join(productCat, "cat", cat, "cat"), "prod_cat");
-        RolapCubeLevel category = level(0, new RolapColumn("cat", "cat"),
+        Bound.BoundLevel category = level(0, new RolapColumn("cat", "cat"),
                 List.of(new RolapColumn("cat", "ord")), new RolapColumn("cat", "cap"), 4,
                 "[Product].[Product].[Category]");
-        RolapCubeHierarchy h = hierarchy(relation, category);
+        Bound.BoundHierarchy h = hierarchy(relation, category);
 
         String sql = render(AggTupleQueries.aggTupleLevelMembersSql(
-                List.of((RolapLevel) category), aggStar, true,
+                List.of((Bound.BoundLevel) category), aggStar, true,
                 Optional.empty(), List.of(),
                 List.of(new AggTupleQueries.HavingJoin(h, new RolapColumn("cat", "cap"))),
                 Optional.empty(),
@@ -404,13 +402,13 @@ class AggTupleSqlMapperTest {
         var productCat = tableSource("product_cat", "product_cat");
         var cat = tableSource("cat", "cat");
         var relation = join(productCsv, "prod_cat", join(productCat, "cat", cat, "cat"), "prod_cat");
-        RolapCubeLevel category = level(0, new RolapColumn("cat", "cat"),
+        Bound.BoundLevel category = level(0, new RolapColumn("cat", "cat"),
                 List.of(new RolapColumn("cat", "ord")), new RolapColumn("cat", "cap"), 4,
                 "[Product].[Product].[Category]");
         hierarchy(relation, category);
 
         String sql = render(AggTupleQueries.aggTupleLevelMembersSql(
-                List.of((RolapLevel) category), aggStar, true,
+                List.of((Bound.BoundLevel) category), aggStar, true,
                 Optional.empty(), List.of(), List.of(), Optional.empty(), Optional.empty(),
                 false, null, true));
 
@@ -442,9 +440,9 @@ class AggTupleSqlMapperTest {
         AggStar.Table.Column col11_store = aggColumn(store, new RolapColumn("store", "store_state"));
         when(aggStar.lookupColumn(11)).thenReturn(col11_store);
 
-        RolapCubeLevel country = level(0, new RolapColumn("store", "store_country"),
+        Bound.BoundLevel country = level(0, new RolapColumn("store", "store_country"),
                 List.of(), null, 10, "[Store].[Store Country]");
-        RolapCubeLevel state = level(1, new RolapColumn("store", "store_state"),
+        Bound.BoundLevel state = level(1, new RolapColumn("store", "store_state"),
                 List.of(), null, 11, "[Store].[Store State]");
         hierarchy(tableSource("store", "store"), country, state);
 
@@ -452,7 +450,7 @@ class AggTupleSqlMapperTest {
                 Predicates.raw("\"agg_c_14_sales_fact_1997\".\"the_year\" = 1997"));
 
         String sql = render(AggTupleQueries.aggTupleLevelMembersSql(
-                List.of((RolapLevel) state), aggStar, true,
+                List.of((Bound.BoundLevel) state), aggStar, true,
                 Optional.empty(), List.of(roleAccess), List.of(), Optional.empty(),
                 Optional.of(Predicates.raw("c1 IS NOT NULL AND UPPER(c1) REGEXP '.*CA.*'")),
                 true, null, true));
@@ -496,14 +494,14 @@ class AggTupleSqlMapperTest {
         AggStar.Table.Level aggLevel3 = aggLevel(new RolapColumn(agg, "month_of_year"), List.of());
         when(aggStar.lookupLevel(3)).thenReturn(aggLevel3);
 
-        RolapCubeLevel year = level(0, new RolapColumn("time_by_day", "the_year"),
+        Bound.BoundLevel year = level(0, new RolapColumn("time_by_day", "the_year"),
                 List.of(), null, 1, "[Time].[Year]");
-        RolapCubeLevel month = level(1, new RolapColumn("time_by_day", "month_of_year"),
+        Bound.BoundLevel month = level(1, new RolapColumn("time_by_day", "month_of_year"),
                 List.of(), new RolapColumn("time_by_day", "the_month"), 3, "[Time].[Month]");
         hierarchy(tableSource("time_by_day", "time_by_day"), year, month);
 
         String sql = render(AggTupleQueries.aggTupleLevelMembersSql(
-                List.of((RolapLevel) month), aggStar, true,
+                List.of((Bound.BoundLevel) month), aggStar, true,
                 Optional.empty(), List.of(), List.of(), Optional.empty(), Optional.empty(),
                 true, null, true));
 
@@ -540,9 +538,9 @@ class AggTupleSqlMapperTest {
         AggStar.Table.Column col2_fact = aggColumn(fact, new RolapColumn(agg, "quarter"));
         when(aggStar.lookupColumn(2)).thenReturn(col2_fact);
 
-        RolapCubeLevel year = level(0, new RolapColumn("time_by_day", "the_year"),
+        Bound.BoundLevel year = level(0, new RolapColumn("time_by_day", "the_year"),
                 List.of(), null, 1, "[Time].[Year]");
-        RolapCubeLevel quarter = level(1, new RolapColumn("time_by_day", "quarter"),
+        Bound.BoundLevel quarter = level(1, new RolapColumn("time_by_day", "quarter"),
                 List.of(), null, 2, "[Time].[Quarter]");
         hierarchy(tableSource("time_by_day", "time_by_day"), year, quarter);
 

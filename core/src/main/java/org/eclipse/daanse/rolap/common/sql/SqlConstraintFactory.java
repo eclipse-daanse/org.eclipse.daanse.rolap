@@ -27,6 +27,7 @@
 package org.eclipse.daanse.rolap.common.sql;
 
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.rolap.common.binding.SqlHierarchyBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 
 import java.util.Collections;
@@ -40,7 +41,6 @@ import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeCrossJoin;
-import org.eclipse.daanse.rolap.element.RolapCubeHierarchy;
 import org.eclipse.daanse.rolap.common.constraint.ChildByNameConstraint;
 import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.constraint.DefaultTupleConstraint;
@@ -198,10 +198,9 @@ public class SqlConstraintFactory {
     }
 
     private boolean isDegenerate(Level level) {
-        if (Star.isCubeLevel(level)) {
-            RolapCubeHierarchy hier = (RolapCubeHierarchy)level
-                .getHierarchy();
-            return hier.isUsingCubeFact();
+        if (Star.isCubeLevel(level)
+                && Star.of(level.getHierarchy()) instanceof SqlHierarchyBinding hierarchy) {
+            return hierarchy.usingCubeFact();
         }
         return false;
     }

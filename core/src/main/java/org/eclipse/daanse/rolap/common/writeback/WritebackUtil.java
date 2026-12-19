@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.writeback;
 
+import org.eclipse.daanse.rolap.common.binding.SqlLevelBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,11 +42,6 @@ import org.eclipse.daanse.olap.api.result.AllocationPolicy;
 import org.eclipse.daanse.olap.api.result.Axis;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.query.IdentifierParser;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
-import org.eclipse.daanse.rolap.element.RolapCubeMember;
-import org.eclipse.daanse.rolap.element.RolapHierarchy;
-import org.eclipse.daanse.rolap.element.RolapLevel;
-import org.eclipse.daanse.rolap.element.RolapParentChildMemberNoClosure;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -266,16 +262,30 @@ public class WritebackUtil {
         return filterList.stream().filter(l -> (l.size() > 0 && name.equals(l.get(0).getName()))).findFirst();
 	}
 
-	// the member listings below read the hierarchy's role reader and the ROLAP member kinds
+	/** The members of a level a role sees, read through the cube's catalog reader for that role. */
+	private static List<Member> membersOf(Cube cube, Level level, Role role) {
+	    return cube.getCatalogReader(role).withLocus().getLevelMembers(level, false);
+	}
+
+	/**
+	 * Whether a member is a leaf a write allocates to in a parent-child hierarchy without a closure: no
+	 * children, and the level reads no closure.
+	 */
+	private static boolean isLeafWithoutClosure(Member member) {
+	    return member.getDimension().getCatalog().getCatalogReaderWithDefaultRole().getMemberChildren(member).isEmpty()
+	            && Star.of(member.getLevel()) instanceof SqlLevelBinding binding
+	            && binding.closureColumn() == null;
+	}
+
 	private static Optional<Member> getHierarchy(List<? extends Level> levels, List<String> memberNames, Cube cube, Hierarchy hierarchy, Role role) {
-        Optional<RolapMember> result = Optional.empty();
+        Optional<Member> result = Optional.empty();
         if (levels.size() > memberNames.size()) {
             Level level = null;
             for (int i = 0; i < memberNames.size(); i++) {
                 int index = i;
                 if (i == 0) {
                     for (Level l : levels) {
-                        List<RolapMember> members = ((RolapHierarchy)hierarchy).createMemberReader(role).getMembersInLevel((RolapLevel)l);
+                        List<Member> members = membersOf(cube, l, role);
                         result = members.stream().filter(m -> m.getName().equals(memberNames.get(index))).findFirst();
                         if (result.isPresent()) {
                             level = l.getChildLevel();
@@ -285,7 +295,7 @@ public class WritebackUtil {
                 } else {
                     if (result.isPresent() && level != null) {
                         Member mem = result.get();
-                        List<RolapMember> members = ((RolapHierarchy)hierarchy).createMemberReader(role).getMembersInLevel((RolapLevel)level);
+                        List<Member> members = membersOf(cube, level, role);
                         result =
                             members.stream().filter(m -> m.getName().equals(memberNames.get(index)) && m.getUniqueName().startsWith(mem.getUniqueName())).findFirst();
                         level = level.getChildLevel();
@@ -295,7 +305,7 @@ public class WritebackUtil {
             }
         }
         if (result.isPresent()) {
-            return Optional.of((Member) result.get());
+            return Optional.of(result.get());
         }
         return Optional.empty();
     }
@@ -317,7 +327,7 @@ public class WritebackUtil {
             if (level.getChildLevel() != null) {
                 result.addAll(getLevelLeafMembers(level.getChildLevel(), oRolapMember, rolapCube, hierarchy, role));
             } else {
-                List<RolapMember> members = ((RolapHierarchy)hierarchy).createMemberReader(role).getMembersInLevel((RolapLevel)level);
+                List<Member> members = membersOf(rolapCube, level, role);
                 if (members != null) {
                     for (Member member : members) {
                         if (member.getUniqueName().startsWith(oRolapMember.get().getUniqueName())) {
@@ -344,15 +354,13 @@ public class WritebackUtil {
         if (!isParentChild && level.getChildLevel() != null) {
             result.addAll(getLevelLeafMembers(level.getChildLevel(), oRolapMember, rolapCube, hierarchy, role));
         } else {
-            List<RolapMember> members = ((RolapHierarchy)hierarchy).createMemberReader(role).getMembersInLevel((RolapLevel)level);
+            List<Member> members = membersOf(rolapCube, level, role);
             if (members != null) {
                 for (Member member : members) {
                     if (oRolapMember.isPresent()) {
                         if (member.getUniqueName().startsWith(oRolapMember.get().getUniqueName())) {
                             if (isParentChild) {
-                                if (member.getDimension().getCatalog().getCatalogReaderWithDefaultRole() .getMemberChildren(member).isEmpty()
-                                        && member instanceof RolapCubeMember rolapCubeMember
-                                        && rolapCubeMember.getRolapMember() instanceof RolapParentChildMemberNoClosure) {
+                                if (isLeafWithoutClosure(member)) {
                                     result.add(member);
                                 }
                             } else {
@@ -361,9 +369,7 @@ public class WritebackUtil {
                         }
                     } else {
                         if (isParentChild) {
-                            if (member.getDimension().getCatalog().getCatalogReaderWithDefaultRole() .getMemberChildren(member).isEmpty()
-                                    && member instanceof RolapCubeMember rolapCubeMember
-                                    && rolapCubeMember.getRolapMember() instanceof RolapParentChildMemberNoClosure) {
+                            if (isLeafWithoutClosure(member)) {
                                 result.add(member);
                             }
                         } else {

@@ -272,7 +272,7 @@ class StarPredicateTranslatorTest {
         RolapStar.Column year = column("d", "year", Datatype.INTEGER);
         MemberTuplePredicate tuple = mock(MemberTuplePredicate.class);
         when(tuple.getConstrainedColumnList()).thenReturn(List.of(year));
-        // two values but only one column (a non-RolapCubeLevel level was skipped): must decline.
+        // two values but only one column (a non-org.eclipse.daanse.rolap.common.binding.Bound.BoundLevel level was skipped): must decline.
         when(tuple.getBoundSpecs()).thenReturn(List.of(
                 new MemberTuplePredicate.BoundSpec(List.of(1997, "Q1"),
                         MemberTuplePredicate.BoundRelation.EQ)));

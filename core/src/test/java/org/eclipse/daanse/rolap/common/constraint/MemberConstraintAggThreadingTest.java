@@ -14,6 +14,7 @@
 package org.eclipse.daanse.rolap.common.constraint;
 
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.runtime.RuntimeMember;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -21,15 +22,14 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
-import org.eclipse.daanse.rolap.api.element.RolapMember;
 import org.eclipse.daanse.rolap.common.SqlRender;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution.ColumnPredicate;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.element.RolapCubeLevel;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
@@ -44,7 +44,7 @@ import org.junit.jupiter.api.Test;
  * {@link MemberConstraintWriter#aggMemberTable}.
  * <p>
  * Needs the Mockito inline mock maker ({@code src/test/resources/mockito-extensions}):
- * {@link RolapCubeLevel} finalizes hierarchy accessors.
+ * {@link Bound.BoundLevel} finalizes hierarchy accessors.
  */
 class MemberConstraintAggThreadingTest {
 
@@ -53,14 +53,14 @@ class MemberConstraintAggThreadingTest {
     private final RolapStar.Table customer = table("customer");
     private final RolapStar.Column cityCol = column(customer, "customer", "city", 3);
     private final RolapStar.Column stateCol = column(customer, "customer", "state_province", 4);
-    private final RolapCubeLevel stateLevel = level(stateCol, true);
-    private final RolapCubeLevel cityLevel = level(cityCol, false);
+    private final Bound.BoundLevel stateLevel = level(stateCol, true);
+    private final Bound.BoundLevel cityLevel = level(cityCol, false);
 
     private final AggStar aggStar = mock(AggStar.class);
     private final AggStar.Table aggTable = aggTable(AGG);
 
-    private final RolapMember ca = member("CA", stateLevel, null);
-    private final RolapMember or = member("OR", stateLevel, null);
+    private final RuntimeMember ca = member("CA", stateLevel, null);
+    private final RuntimeMember or = member("OR", stateLevel, null);
 
     MemberConstraintAggThreadingTest() {
         aggColumn(aggStar, aggTable, 3, "city");
@@ -96,18 +96,18 @@ class MemberConstraintAggThreadingTest {
         return c;
     }
 
-    private static RolapCubeLevel level(RolapStar.Column starKeyColumn, boolean unique) {
-        RolapCubeLevel l = mock(RolapCubeLevel.class);
+    private static Bound.BoundLevel level(RolapStar.Column starKeyColumn, boolean unique) {
+        Bound.BoundLevel l = Bound.level();
         when(l.isUnique()).thenReturn(unique);
-        when(l.getBaseStarKeyColumn(null)).thenReturn(starKeyColumn);
         when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
-        when(l.getDatatype()).thenReturn(Datatype.VARCHAR);
+        when(l.starKeyColumn(null)).thenReturn(starKeyColumn);
+        when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         when(l.keyDatatype()).thenReturn(Datatype.VARCHAR);
         return l;
     }
 
-    private static RolapMember member(String key, RolapCubeLevel level, RolapMember parent) {
-        RolapMember m = mock(RolapMember.class);
+    private static RuntimeMember member(String key, Bound.BoundLevel level, RuntimeMember parent) {
+        RuntimeMember m = mock(RuntimeMember.class);
         when(m.getKey()).thenReturn(key);
         when(m.getLevel()).thenReturn(level);
         when(m.getParentMember()).thenReturn(parent);
@@ -115,7 +115,7 @@ class MemberConstraintAggThreadingTest {
         return m;
     }
 
-    private RolapMember city(String key, RolapMember state) {
+    private RuntimeMember city(String key, RuntimeMember state) {
         return member(key, cityLevel, state);
     }
 
@@ -173,13 +173,13 @@ class MemberConstraintAggThreadingTest {
      *  form falls back to the level key expression. */
     @Test
     void noStarKeyLevelBailsUnderAgg() {
-        RolapCubeLevel shared = mock(RolapCubeLevel.class);
+        Bound.BoundLevel shared = Bound.level();
         when(shared.isUnique()).thenReturn(true);
-        when(shared.getKeyExp()).thenReturn(new RolapColumn("shared_dim", "key_col"));
         when(shared.keyExp()).thenReturn(new RolapColumn("shared_dim", "key_col"));
-        when(shared.getDatatype()).thenReturn(Datatype.VARCHAR);
+        when(shared.keyExp()).thenReturn(new RolapColumn("shared_dim", "key_col"));
         when(shared.keyDatatype()).thenReturn(Datatype.VARCHAR);
-        RolapMember m = member("X", shared, null);
+        when(shared.keyDatatype()).thenReturn(Datatype.VARCHAR);
+        RuntimeMember m = member("X", shared, null);
 
         assertThat(MemberConstraintWriter.generateSingleValueInPredicatePure(
                 null, aggStar, List.of(m), shared, false, false, true)).isEmpty();
@@ -248,7 +248,7 @@ class MemberConstraintAggThreadingTest {
         assertThat(MemberConstraintWriter.aggMemberTable(null, mock(AggStar.class), cityLevel))
                 .isEmpty();
         // unresolvable: level without a star key
-        RolapCubeLevel shared = mock(RolapCubeLevel.class);
+        Bound.BoundLevel shared = Bound.level();
         assertThat(MemberConstraintWriter.aggMemberTable(null, aggStar, shared)).isEmpty();
     }
 }
