@@ -28,6 +28,7 @@
 
 package org.eclipse.daanse.rolap.common;
 
+import java.util.function.Predicate;
 import org.eclipse.daanse.olap.api.element.StoredMeasure;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Level;
@@ -43,7 +44,6 @@ import java.util.Map;
 
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.OlapElement;
-import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.api.result.CellValue;
 import org.eclipse.daanse.olap.api.result.NullValue;
@@ -51,8 +51,6 @@ import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.agg.DrillThroughCellRequest;
 import org.eclipse.daanse.rolap.common.agg.CompoundPredicateInfo;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
-import org.eclipse.daanse.olap.api.result.CellReader;
 import org.eclipse.daanse.rolap.common.result.RolapCell;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
@@ -209,62 +207,33 @@ public abstract class RolapAggregationManager {
     }
 
     /**
-     * Creates a request to evaluate the cell identified by the context
-     * specified in evaluator.
+     * Creates a request to evaluate the cell of {@code members} (the measure first, then the members that are not
+     * at their All member), narrowed by the member lists the cell is aggregated over -- a compound slicer, an
+     * aggregation the engine pushed. The evaluator is not needed: the reader expands Aggregate members of a list
+     * before, so every list holds stored members only.
      *
-     * If any of the members from the context is the null member, returns
-     * null, since there is no cell. If the measure is calculated, returns
-     * null.
+     * If any of the members is the null member, or the measure is calculated, returns null; a member of a dimension
+     * the measure does not reach makes the request null unless {@code unrelatedStays} leaves it standing.
      *
-     * @param evaluator the cell specified by the evaluator context
-     * @return Cell request, or null if the requst is unsatisfiable
- */
+     * @return Cell request, or null if the request is unsatisfiable
+     */
     public static CellRequest makeRequest(
-        RolapEvaluator evaluator)
+        Member[] members,
+        List<List<List<Member>>> lists,
+        Predicate<Member> unrelatedStays)
     {
         final CellRequest request =
             makeCellRequest(
-                evaluator.getNonAllMembers(),
-                false,
-                false,
-                null,
-                evaluator, null,
+                members, false, false, null, unrelatedStays, null,
                 Collections.<OlapElement>emptyList());
-        if (request == null) {
-            // Current request cannot be processed. Per API, return null.
-            return null;
-        }
-		List<?> aggList = evaluator.getAggregationLists();
-		if (aggList == null || aggList.isEmpty()) {
+        if (request == null || lists == null || lists.isEmpty()) {
             return request;
         }
-        // convert aggregation lists to compound predicates
-        if (!applyCompoundPredicates(evaluator, request)) {
-            // unsatisfiable
-            return null;
-        }
-        return request;
-    }
-
-    /**
-     * Retrieves CompoundPredicateInfo for each tuple in the evaluator's
-     * aggregationLists.  Uses this to add the predicate (and its string
-     * representation) to the cell request.
-     * Returns false if any predicate results in an unsatisfiable request.
- */
-    private static boolean applyCompoundPredicates(
-        RolapEvaluator evaluator, CellRequest request)
-    {
-        final Member[] currentMembers = evaluator.getNonAllMembers();
-        final Member measure = currentMembers[0];
-        for (List<List<Member>> aggregationList
-            : evaluator.getAggregationLists())
-        {
-            CompoundPredicateInfo predicateInfo =
-                    getCompoundPredicateInfo(
-                        evaluator, measure, aggregationList);
+        final Member measure = members[0];
+        for (List<List<Member>> list : lists) {
+            CompoundPredicateInfo predicateInfo = new CompoundPredicateInfo(list, measure, null);
             if (!predicateInfo.isSatisfiable()) {
-                return false;
+                return null;
             }
             if (predicateInfo.getPredicate() != null) {
                 request.addAggregateList(
@@ -273,36 +242,7 @@ public abstract class RolapAggregationManager {
                     predicateInfo.getWirePredicate());
             }
         }
-        return true;
-    }
-
-    /**
-     * Retrieves CompoundPredicateInfo for the aggregationList.
-     * If the aggregationList is the slicer, will attempt to retrieve the
-     * pre-built slicer predicate info from the evaluator.  This avoids the
-     * overhead of building the slicer predicates for every cell request.
- */
-    private static CompoundPredicateInfo getCompoundPredicateInfo(
-        RolapEvaluator evaluator,
-        Member measure,
-        List<List<Member>> aggregationList)
-    {
-        CompoundPredicateInfo predicateInfo;
-        if (aggregationList.equals(evaluator.getSlicerTuples())) {
-            // slicer predicate is built once in the evaluator to
-            // avoid unnecessary duplicate effort
-            predicateInfo = (CompoundPredicateInfo) evaluator.getSlicerPredicateInfo();
-            // OlapElementBase.equals is equalsOlapElement (same class, same unique name)
-            if (!((StoredMeasure) measure).getCube().equals(predicateInfo.getCube())) {
-                predicateInfo = new CompoundPredicateInfo(
-                    aggregationList, measure, evaluator);
-                evaluator.setSlicerPredicateInfo(predicateInfo);
-            }
-        } else {
-            predicateInfo =  new CompoundPredicateInfo(
-                aggregationList, measure, evaluator);
-        }
-        return predicateInfo;
+        return request;
     }
 
     private static CellRequest makeCellRequest(
@@ -310,7 +250,7 @@ public abstract class RolapAggregationManager {
         boolean drillThrough,
         final boolean extendedContext,
         Cube cube,
-        Evaluator evaluator, List<OlapElement> fieldsList,
+        Predicate<Member> unrelatedStays, List<OlapElement> fieldsList,
         List<OlapElement> nonApplicableFields)
     {
         // Need cube for drill-through requests
@@ -405,10 +345,7 @@ public abstract class RolapAggregationManager {
                 if (needToReturnNull) {
                     // check to see if the current member is part of an ignored
                     // unrelated dimension
-                    if (evaluator == null
-                        || !evaluator.mightReturnNullForUnrelatedDimension()
-                        || evaluator.needToReturnNullForUnrelatedDimension(
-                            new Member[] {member})) {
+                    if (unrelatedStays == null || !unrelatedStays.test(member)) {
                         return null;
                     }
                 }
@@ -553,39 +490,6 @@ public abstract class RolapAggregationManager {
         StarPredicate starPredicateSlicer,
         List<OlapElement> fields,
         boolean countOnly);
-
-    /**
-     * Returns a {@link org.eclipse.daanse.olap.api.result.CellReader} which reads cells from cache.
- */
-    public CellReader getCacheCellReader() {
-        return new CellReader() {
-            // implement CellReader
-            @Override
-			public CellValue get(Evaluator evaluator) {
-                CellRequest request = makeRequest((RolapEvaluator) evaluator);
-                if (request == null || request.isUnsatisfiable()) {
-                    // request out of bounds
-                    return NullValue.INSTANCE;
-                }
-                final Object o = getCellFromCache(request);
-                // This reader never lies: a cell that is in no aggregation
-                // is treated as an evaluated NULL. The probe API keeps the
-                // object convention (raw value / NullValue.INSTANCE / null);
-                // the CellValue boundary starts at this reader.
-                return toCellValue(o, NullValue.INSTANCE);
-            }
-
-            @Override
-			public int getMissCount() {
-                return 0; // RolapAggregationManager never lies
-            }
-
-            @Override
-			public boolean isDirty() {
-                return false;
-            }
-        };
-    }
 
     /**
      * Bridges the object convention of the cache probe API (raw value,

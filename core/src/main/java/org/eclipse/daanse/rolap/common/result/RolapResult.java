@@ -18,7 +18,6 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-import org.eclipse.daanse.olap.api.access.HierarchyAccess;
 import org.eclipse.daanse.olap.api.agg.OlapAggregationManager;
 import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
@@ -26,26 +25,21 @@ import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.execution.Execution;
-import org.eclipse.daanse.olap.api.formatter.CellFormatter;
-import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.result.CellReader;
-import org.eclipse.daanse.olap.cellformatter.UserDefinedCellFormatter;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.evaluator.CalculableMember;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
-import org.eclipse.daanse.olap.format.FormatterCreateContext;
-import org.eclipse.daanse.olap.format.FormatterFactory;
 import org.eclipse.daanse.olap.result.CellInfo;
 import org.eclipse.daanse.olap.result.ResultEvaluatorRoot;
 import org.eclipse.daanse.olap.result.ResultImpl;
-import org.eclipse.daanse.olap.runtime.RuntimeLimitedMember;
 import org.eclipse.daanse.olap.runtime.RuntimeMeasure;
-import org.eclipse.daanse.olap.runtime.RuntimeMember;
-import org.eclipse.daanse.olap.runtime.RuntimeSubcubeRollupMember;
 import org.eclipse.daanse.olap.cellformatter.FormatStringCellFormatter;
+import org.eclipse.daanse.olap.runtime.QueryContexts;
+import org.eclipse.daanse.olap.runtime.RuntimeCube;
+import org.eclipse.daanse.olap.runtime.RuntimeResult;
+import org.eclipse.daanse.olap.runtime.SourceCellReader;
 import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
-import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluatorRoot;
 
@@ -56,9 +50,8 @@ import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluatorRoot;
  * the aggregation manager between passes; rollup policies and compound
  * slicers are carried by ROLAP members; the cell is a {@link RolapCell}.
  */
-public class RolapResult extends ResultImpl {
+public class RolapResult extends RuntimeResult {
 
-    private BatchingCellReader batchingReader;
 
     public RolapResult( final Execution execution, boolean execute ) {
         super( execution, execute );
@@ -79,42 +72,8 @@ public class RolapResult extends ResultImpl {
     }
 
     @Override
-    protected CellReader createCellReader( Cube cube ) {
-        batchingReader = new BatchingCellReader( execution, cube, aggregationManager() );
-        return batchingReader;
-    }
-
-    @Override
-    protected CellReader createAggregatingCellReader() {
-        return ( (AggregationManager) aggregationManager() ).getCacheCellReader();
-    }
-
-    @Override
     protected Cell createCell( int[] pos, CellInfo ci ) {
         return new RolapCell( this, pos, ci );
-    }
-
-    @Override
-    protected boolean loadPending() {
-        return batchingReader.loadAggregations();
-    }
-
-    @Override
-    protected void markDirty() {
-        batchingReader.setDirty( true );
-    }
-
-    @Override
-    protected void tracePhase() {
-        execution.tracePhase( batchingReader.getHitCount(), batchingReader.getMissCount(),
-                batchingReader.getPendingCount() );
-    }
-
-    @Override
-    protected void publishCounters() {
-        execution.setCellCacheHitCount( batchingReader.getHitCount() );
-        execution.setCellCacheMissCount( batchingReader.getMissCount() );
-        execution.setCellCachePendingCount( batchingReader.getPendingCount() );
     }
 
     @Override
@@ -160,12 +119,21 @@ public class RolapResult extends ResultImpl {
         return calculatedMeasureFormatter( measure );
     }
 
+    /**
+     * The shared source reader over this execution's SQL family: the cells it books are loaded by the
+     * {@link SqlCellSource} into the segment cache and read back from there.
+     */
     @Override
-    protected FormatStringCellFormatter cellFormatterNamed( Member measure, String className ) {
-        CellFormatter made = FormatterFactory
-            .instance().createCellFormatter( new FormatterCreateContext.Builder(
-                measure.getUniqueName() ).formatterAttr( className ).build() );
-        return made == null ? null : new UserDefinedCellFormatter( made );
+    protected CellReader createSourceReader( Cube cube ) {
+        RuntimeCube runtimeCube = (RuntimeCube) cube;
+        SqlCellSource source = new SqlCellSource( execution, cube, aggregationManager() );
+        SourceCellReader reader = new SourceCellReader(
+            runtimeCube, source, QueryContexts.of( execution ), null );
+        reader.capabilities( source );
+        int batchSize = cube.getCatalog().getInternalConnection().getContext().getConfig().cellBatchSize();
+        // the batching reader's default: a pass books at most 100 000 cells
+        reader.batchSize( batchSize <= 0 ? 100000 : batchSize );
+        return reader;
     }
 
     @Override
@@ -176,14 +144,6 @@ public class RolapResult extends ResultImpl {
 
     // the hooks below build ROLAP elements (rollup member, compound slicer placeholder) or narrow the result to ROLAP
     // types for callers
-
-    @Override
-    protected Member limitedRollupMember( Member source, Expression exp, HierarchyAccess access ) {
-        // the runtime's rollup member over the subselect's members, as the provider makes it
-        return source instanceof RuntimeMember member
-            && !( source instanceof RuntimeLimitedMember )
-                ? new RuntimeSubcubeRollupMember( member, exp, access ) : source;
-    }
 
     @Override
     protected Member compoundSlicerPlaceholder( Member member, Calc calc, FormatStringCellFormatter formatter, TupleList tuples,

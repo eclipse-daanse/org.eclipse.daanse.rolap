@@ -41,7 +41,7 @@ import org.eclipse.daanse.rolap.common.agg.Segment;
 import org.eclipse.daanse.rolap.common.agg.SegmentWithData;
 import org.eclipse.daanse.rolap.common.agg.ValueColumnPredicate;
 import org.eclipse.daanse.rolap.common.result.BatchLoader;
-import org.eclipse.daanse.rolap.common.result.BatchingCellReader;
+import org.eclipse.daanse.rolap.common.result.SqlCellSource;
 import org.eclipse.daanse.rolap.common.result.GroupingSetsCollector;
 import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.rolap.common.binding.Star;
@@ -66,7 +66,7 @@ import org.opentest4j.AssertionFailedError;
  *
  * <p>
  * {@link #forRequests(CellRequest...)} replaces {@code assertRequestSql}'s core mechanic - run a
- * batch of requests through a real {@link BatchingCellReader}, and check whether the SQL
+ * batch of requests through a real {@link SqlCellSource}, and check whether the SQL
  * that would have executed matches (or doesn't) a given statement. Unlike the legacy version, a
  * mismatch or a missing/forbidden query renders every request in {@link #render(CellRequest[])}
  * form as part of the {@link AssertionFailedError}, so a failure says what was actually being
@@ -396,7 +396,7 @@ public final class CellRequestFixture {
             ExecutionMetadata metadata = ExecutionMetadata.of("CellRequestFixture", "CellRequestFixture", null, 0);
             ExecutionContext executionContext = execution.asContext().createChild(metadata, Optional.empty());
             try {
-                BatchingCellReader fbcr = new BatchingCellReader(execution, cube, aggMgr);
+                SqlCellSource fbcr = new SqlCellSource(execution, cube, aggMgr);
                 for (CellRequest request : requests) {
                     fbcr.recordCellRequest(request);
                 }

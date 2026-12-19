@@ -69,8 +69,8 @@ import org.eclipse.daanse.rolap.common.agg.Segment;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentWithData;
 import org.eclipse.daanse.rolap.common.result.BatchLoader;
-import org.eclipse.daanse.rolap.common.result.BatchingCellReader;
 import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
+import org.eclipse.daanse.rolap.common.result.SqlCellSource;
 import org.eclipse.daanse.rolap.itests.utils.EmfUtil;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
@@ -253,7 +253,7 @@ class BatchingCellReaderTest extends BatchTestCase {
     void testDoesDBSupportGroupingSets(Context<?> context) {
         prepareContext(context);
         final Dialect dialect = getDialect(context.getConnectionWithDefaultRole());
-        BatchingCellReader fbcr = new BatchingCellReader(e, salesCube, aggMgr) {
+        SqlCellSource fbcr = new SqlCellSource(e, salesCube, aggMgr) {
             @Override
             public Dialect getDialect() {
                 return dialect;
