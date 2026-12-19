@@ -35,7 +35,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +80,6 @@ import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 
 import org.eclipse.daanse.test.DiffRepository;
 import org.eclipse.daanse.test.FoodmartData;
@@ -292,58 +290,6 @@ class MemberCacheControlTest {
                 true, findMember(connection, "Sales", "Retail", "Jalisco"),
                 true));
     }
-
-    // ~ Tests ----------------------------------------------------------------
-
-    /**
-     * Tests operations on member sets, in particular the
-     * {@link CacheControl#filter} method.
-     */
-    @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
-        disabledReason = "edits members in the cache, which the bound tree refuses")
-    @Test
-    void testFilter(Context<?> context) {
-    	context.getCatalogCache().clear();
-        prepareTestContext(context);
-        final Connection conn = context.getConnectionWithDefaultRole();
-        final DiffRepository dr = getDiffRepos();
-        final CacheControl cc = conn.getCacheControl(null);
-
-        CacheControl.MemberSet memberSet = createInterestingMemberSet(conn, cc);
-        dr.assertEquals("before", "${before}", memberSet.toString());
-        final Member orMember = findMember(conn, "Sales", "Retail", "OR");
-        final CacheControl.MemberSet filteredMemberSet =
-            cc.filter(orMember.getLevel(), memberSet);
-        dr.assertEquals("after", "${after}", filteredMemberSet.toString());
-    }
-
-    /**
-     * Tests that member operations fail if cache is enabled.
-     */
-    @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
-        disabledReason = "edits members in the cache, which the bound tree refuses")
-    @Test
-    @RolapConfig(key = ConfigConstants.ENABLE_ROLAP_CUBE_MEMBER_CACHE, value = "true", type = Boolean.class)
-    void testMemberOpsFailIfCacheEnabled(Context<?> context) {
-    	context.getCatalogCache().clear();
-        prepareTestContext(context);
-        final Connection conn = context.getConnectionWithDefaultRole();
-        final CacheControl cc = conn.getCacheControl(null);
-        final MemberEditCommand command =
-            cc.createDeleteCommand(findMember(conn, "Sales", "Retail", "OR"));
-        try {
-            cc.execute(command);
-            fail("expected exception");
-        } catch (IllegalArgumentException e) {
-            assertEquals(
-                "Member cache control operations are not allowed while "
-                + "cube 'Sales' caches members of hierarchy "
-                + "'[Retail].[Retail]'; tag the cube daanse:cache.members=off "
-                + "or set daanse.rolap.EnableRolapCubeMemberCache to false",
-                e.getMessage());
-        }
-    }
-
     /**
      * Test that edits the properties of a single leaf Member.
      */
@@ -940,119 +886,6 @@ class MemberCacheControlTest {
         assertTrue(
             storeMember.getParentMember().equals(sfMember));
     }
-
-    /**
-     * Tests a variety of negative cases including add/delete/move null members
-     * add/delete/move members in parent-child hierarchies.
-     */
-    @DisabledIfSystemProperty(named = "daanse.rolap.tree", matches = "provider",
-        disabledReason = "edits members in the cache, which the bound tree refuses")
-    @Test
-    void testAddCommandNegative(Context<?> context) {
-    	context.getCatalogCache().clear();
-        prepareTestContext(context);
-        final Connection conn = context.getConnectionWithDefaultRole();
-        final CacheControl cc = conn.getCacheControl(null);
-
-        MemberEditCommand command;
-        try {
-            command = cc.createAddCommand(null);
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals("cannot add null member", e.getMessage());
-        }
-
-        final RolapCubeMember alamedaCubeMember =
-            (RolapCubeMember) findMember(
-                conn, "Sales", "Retail", "CA", "Alameda");
-        final RolapMember alamedaMember = alamedaCubeMember.member;
-        final RolapMember caMember = alamedaMember.getParentMember();
-
-        final RolapCubeMember empCubeMember =
-            (RolapCubeMember) findMember(
-                conn, "HR", "Employees", "Sheri Nowmer", "Michael Spence");
-        final RolapMember empMember = empCubeMember.member;
-
-        try {
-            command = cc.createMoveCommand(null, alamedaMember);
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals("cannot move null member", e.getMessage());
-        }
-
-        try {
-            command = cc.createMoveCommand(alamedaMember, null);
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals("cannot move member to null location", e.getMessage());
-        }
-
-        try {
-            command = cc.createDeleteCommand((Member) null);
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals("cannot delete null member", e.getMessage());
-        }
-
-        try {
-            command = cc.createSetPropertyCommand(null, "foo", 1);
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals(
-                "cannot set properties on null member",
-                e.getMessage());
-        }
-
-        try {
-            command = cc.createAddCommand(empMember);
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals(
-                "add member not supported for parent-child hierarchy",
-                e.getMessage());
-        }
-
-        try {
-            command = cc.createMoveCommand(empMember, null);
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals(
-                "move member not supported for parent-child hierarchy",
-                e.getMessage());
-        }
-
-        try {
-            command = cc.createDeleteCommand(empMember);
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals(
-                "delete member not supported for parent-child hierarchy",
-                e.getMessage());
-        }
-
-        try {
-            command = cc.createSetPropertyCommand(empMember, "foo", "bar");
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals(
-                "set properties not supported for parent-child hierarchy",
-                e.getMessage());
-        }
-
-        try {
-            command = cc.createSetPropertyCommand(
-                cc.createUnionSet(
-                    cc.createMemberSet(alamedaMember, false),
-                    cc.createMemberSet(caMember, false)),
-                Collections.<String, Object>emptyMap());
-            fail("expected exception, got " + command);
-        } catch (IllegalArgumentException e) {
-            assertEquals(
-                "all members in set must belong to same level",
-                e.getMessage());
-        }
-    }
-
     /**
      * Test case for bug
      * <a href="http://jira.pentaho.com/browse/MONDRIAN-1076">MONDRIAN-1076,

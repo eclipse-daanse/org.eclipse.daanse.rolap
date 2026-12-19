@@ -79,8 +79,7 @@ import org.slf4j.LoggerFactory;
  * their {@code family()}. The members come through {@link StarMemberSource}; the stars the {@link StarBinder}
  * builds from the relational half.
  *
- * <p>The pool builds this instead of a {@code RolapCatalog} when the switch {@code daanse.rolap.tree} says
- * {@code provider} ({@link RolapCatalogCache}); a test builds it directly to compare both trees.
+ * <p>The pool builds this for every catalog ({@link RolapCatalogCache}).
  */
 public final class SqlCatalogBinding implements SqlCatalog {
 
