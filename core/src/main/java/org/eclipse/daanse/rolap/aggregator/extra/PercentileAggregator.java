@@ -22,22 +22,25 @@ import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.PercentType;
-import org.eclipse.daanse.rolap.mapping.model.database.relational.SortingDirection;
+import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 
 
 public class PercentileAggregator implements Aggregator, SqlNodeAggregator {
 
     private Double percentile;
-    private PercentType percentileType;
+    private boolean continuous;
     private RolapColumn rolapOrderedColumn;
 
 
-    public PercentileAggregator(PercentType percentileType, Double percentile,
+    /**
+     * @param continuous whether the percentile interpolates between values (PERCENTILE_CONT) or picks one
+     *                   (PERCENTILE_DISC)
+     */
+    public PercentileAggregator(boolean continuous, Double percentile,
             RolapColumn rolapOrderedColumn) {
         this.percentile = percentile;
-        this.percentileType = percentileType;
+        this.continuous = continuous;
         this.rolapOrderedColumn = rolapOrderedColumn;
     }
 
@@ -45,8 +48,10 @@ public class PercentileAggregator implements Aggregator, SqlNodeAggregator {
     public SqlExpression toNode(SqlExpression operand) {
         return new SqlExpression.ExtraAggregate(Optional.empty(),
                 new SqlExpression.ExtraAggregate.Spec.Percentile(percentile,
-                        percentileType == PercentType.CONT,
-                        SortingDirection.DESC.equals(rolapOrderedColumn.getSortingDirection()),
+                        continuous,
+                        // the column's own order type: the mapping's enum compared here never matched, and a
+                        // descending column ordered ascending
+                        SortingDirection.DESC == rolapOrderedColumn.getSortingDirection(),
                         rolapOrderedColumn.getTable(), rolapOrderedColumn.getName()));
     }
 

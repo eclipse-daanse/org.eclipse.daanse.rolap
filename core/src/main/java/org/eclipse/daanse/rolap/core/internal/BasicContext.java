@@ -58,7 +58,6 @@ import org.eclipse.daanse.sql.dialect.api.DialectFactory;
 import org.eclipse.daanse.dmv.parser.api.DmvParserProvider;
 import org.eclipse.daanse.mdx.parser.api.MdxParserProvider;
 import org.eclipse.daanse.olap.api.Context;
-import org.eclipse.daanse.olap.api.agg.AggregationFactory;
 import org.eclipse.daanse.olap.api.aggregator.CustomAggregatorFactory;
 import org.eclipse.daanse.olap.api.calc.compiler.ExpressionCompilerFactory;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
@@ -80,7 +79,6 @@ import org.eclipse.daanse.rolap.common.AbstractRolapContext;
 import org.eclipse.daanse.rolap.common.CacheStatsReport;
 import org.eclipse.daanse.rolap.common.agg.AggregationManager;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
-import org.eclipse.daanse.rolap.common.aggregator.AggregationFactoryImpl;
 import org.eclipse.daanse.rolap.common.catalog.ContentIdentity;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogCache;
 import org.eclipse.daanse.rolap.common.connection.ExternalRolapConnection;
@@ -146,7 +144,6 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     private Dialect dialect = null;
 
-    private AggregationFactory aggregationFactory = null;
 
     private Semaphore queryLimitSemaphore;
 
@@ -436,7 +433,6 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
         try (Connection connection = connectionPool.getConnection()) {
             dialect = dialectFactory.createDialect(connection);
-            aggregationFactory = new AggregationFactoryImpl(this.getCustomAggregators());
         } catch (SQLException e) {
             LOGGER.error(ERR_MSG_DIALECT_INIT, e);
         }
@@ -630,11 +626,6 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
     @Override
     public Optional<AggregationMatchRulesSupplier> getAggMatchRulesSupplier() {
         return Optional.ofNullable(aggMatchRulesSupplier);
-    }
-
-    @Override
-    public AggregationFactory getAggregationFactory() {
-        return this.aggregationFactory;
     }
 
     @Override
