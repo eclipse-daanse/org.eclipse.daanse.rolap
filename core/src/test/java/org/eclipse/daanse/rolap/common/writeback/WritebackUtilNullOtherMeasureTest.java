@@ -19,12 +19,10 @@ import static org.mockito.Mockito.mock;
 import java.lang.reflect.Method;
 import java.util.Map;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
-import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
+import org.eclipse.daanse.sql.model.type.Datatype;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -44,9 +42,7 @@ class WritebackUtilNullOtherMeasureTest {
 
     @Test
     void textMeasureGetsTypedNullVarcharEntry() throws Exception {
-        Column commentColumn = RelationalFactory.eINSTANCE.createColumn();
-        commentColumn.setName("COMMENT");
-        commentColumn.setType(SQLSimpleTypes.Sql99.varcharType());
+        PhysicalColumnDef commentColumn = new PhysicalColumnDef("COMMENT", null, null, null, null, true, "VARCHAR");
 
         RolapWritebackMeasure textMeasure = new RolapWritebackMeasure(
                 mock(Member.class), commentColumn, Datatype.VARCHAR);
@@ -59,9 +55,7 @@ class WritebackUtilNullOtherMeasureTest {
 
     @Test
     void numericMeasureGetsTypedNullNumericEntry() throws Exception {
-        Column priceColumn = RelationalFactory.eINSTANCE.createColumn();
-        priceColumn.setName("PRICE");
-        priceColumn.setType(SQLSimpleTypes.Sql99.integerType());
+        PhysicalColumnDef priceColumn = new PhysicalColumnDef("PRICE", null, null, null, null, true, "INTEGER");
 
         RolapWritebackMeasure numericMeasure = new RolapWritebackMeasure(
                 mock(Member.class), priceColumn, Datatype.NUMERIC);
@@ -75,9 +69,7 @@ class WritebackUtilNullOtherMeasureTest {
     @Test
     void integerMeasureFallsBackToNumericNull() throws Exception {
         // INTEGER, DECIMAL, etc. all bind via the NUMERIC JDBC path.
-        Column countColumn = RelationalFactory.eINSTANCE.createColumn();
-        countColumn.setName("CNT");
-        countColumn.setType(SQLSimpleTypes.Sql99.integerType());
+        PhysicalColumnDef countColumn = new PhysicalColumnDef("CNT", null, null, null, null, true, "INTEGER");
 
         Member m = mock(Member.class);
         // Bypass the convenience ctor — set datatype to anything non-VARCHAR.

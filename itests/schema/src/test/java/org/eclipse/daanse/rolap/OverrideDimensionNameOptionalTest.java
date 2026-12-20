@@ -20,12 +20,8 @@ import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
-import org.eclipse.daanse.rolap.common.util.DimensionUtil;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.common.binding.Star;
-import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
-import org.eclipse.daanse.rolap.mapping.model.olap.cube.PhysicalCube;
-import org.eclipse.daanse.rolap.mapping.model.olap.dimension.DimensionConnector;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;
 
@@ -40,31 +36,6 @@ import org.junit.jupiter.api.Test;
  */
 @RolapContextTest(OverrideDimensionNameOptionalInstance.class)
 class OverrideDimensionNameOptionalTest {
-
-    @Test
-    void connectorWithoutOverrideIsNamedAfterItsDimension() {
-        Catalog catalog = new OverrideDimensionNameOptionalInstance().mappingSupplier().get();
-        PhysicalCube cube = cubeMapping(catalog);
-
-        for (DimensionConnector connector : cube.getDimensionConnectors()) {
-            assertThat(connector.getOverrideDimensionName())
-                    .as("fixture keeps the optional override unset")
-                    .isNull();
-            assertThat(DimensionUtil.dimensionName(connector))
-                    .isEqualTo(connector.getDimension().getName());
-        }
-    }
-
-    @Test
-    void dimensionIsFoundByItsDerivedName() {
-        Catalog catalog = new OverrideDimensionNameOptionalInstance().mappingSupplier().get();
-        PhysicalCube cube = cubeMapping(catalog);
-
-        assertThat(DimensionUtil.getDimension(cube, catalog, OverrideDimensionNameOptionalInstance.STORE).getName())
-                .isEqualTo(OverrideDimensionNameOptionalInstance.STORE);
-        assertThat(DimensionUtil.getDimension(cube, catalog, OverrideDimensionNameOptionalInstance.PRODUCT).getName())
-                .isEqualTo(OverrideDimensionNameOptionalInstance.PRODUCT);
-    }
 
     @Test
     void everyHierarchyUsageHasAFullName(Connection connection) {
@@ -99,14 +70,6 @@ class OverrideDimensionNameOptionalTest {
                     .as("rows of %s", hierarchy.getUniqueName())
                     .isNotEmpty();
         }
-    }
-
-    private static PhysicalCube cubeMapping(Catalog catalog) {
-        return catalog.getOwnedElement().stream()
-                .filter(PhysicalCube.class::isInstance)
-                .map(PhysicalCube.class::cast)
-                .findFirst()
-                .orElseThrow();
     }
 
     /** The cube of either tree; its usages are read through the SQL family's binding ({@link Star#of(Cube)}). */

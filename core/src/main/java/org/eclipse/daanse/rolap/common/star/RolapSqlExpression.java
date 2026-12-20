@@ -19,7 +19,6 @@ import org.eclipse.daanse.olap.api.SqlStatement;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.RolapSqlStatement;
-import org.eclipse.daanse.rolap.mapping.model.database.relational.ExpressionColumn;
 
 public class RolapSqlExpression implements SqlExpression{
 	private List<SqlStatement> sqls;
@@ -27,21 +26,7 @@ public class RolapSqlExpression implements SqlExpression{
     
     public RolapSqlExpression() {
     }
-    public RolapSqlExpression(ExpressionColumn scm) {
-        this(scm, SortingDirection.ASC);
-    }
     
-    public RolapSqlExpression(ExpressionColumn scm, SortingDirection sortingDirection) {
-        if (scm.getSqls() != null) {
-            this.sqls = scm.getSqls().stream().map(ex -> (SqlStatement)RolapSqlStatement.builder().withDialects(ex.getDialects()).withSql(ex.getBody()).build()).toList();
-            this.sortingDirection = sortingDirection;
-        }
-        else {
-            sqls = List.of();
-        }
-        
-    }
-
     /** An expression as the description writes it: one statement per set of dialects. */
     public RolapSqlExpression(List<org.eclipse.daanse.olap.metadata.relational.SqlStatement> statements,
             SortingDirection sortingDirection) {

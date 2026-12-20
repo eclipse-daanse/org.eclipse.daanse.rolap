@@ -26,20 +26,11 @@
 
 package org.eclipse.daanse.rolap.common.writeback;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
 
 public class RolapWritebackAttribute extends RolapWritebackColumn {
     private final Dimension dimension;
-
-    public RolapWritebackAttribute(
-            Dimension dimension,
-            Column column
-    ) {
-        super(column);
-        this.dimension = dimension;
-    }
 
     /** An attribute as the description has it (WritebackTableDef.Attribute). */
     public RolapWritebackAttribute(Dimension dimension, ColumnDef column) {

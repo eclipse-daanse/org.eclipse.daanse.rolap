@@ -15,21 +15,17 @@ package org.eclipse.daanse.rolap.common.writeback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
-import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.element.Member;
+import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
+import org.eclipse.daanse.sql.model.type.Datatype;
 import org.junit.jupiter.api.Test;
 
 /** Unit tests for the datatype plumbing on {@link RolapWritebackMeasure}. */
 class RolapWritebackMeasureTest {
 
     @Test void carriesNumericDatatype() {
-        Column column = mock(Column.class);
-        when(column.getName()).thenReturn("AMOUNT");
-        when(column.getType()).thenReturn(SQLSimpleTypes.Sql99.integerType());
+        PhysicalColumnDef column = new PhysicalColumnDef("AMOUNT", null, null, null, null, true, "INTEGER");
 
         Member measure = mock(Member.class);
 
@@ -41,9 +37,7 @@ class RolapWritebackMeasureTest {
     }
 
     @Test void carriesVarcharDatatypeForTextMeasures() {
-        Column column = mock(Column.class);
-        when(column.getName()).thenReturn("COMMENT");
-        when(column.getType()).thenReturn(SQLSimpleTypes.Sql99.varcharType());
+        PhysicalColumnDef column = new PhysicalColumnDef("COMMENT", null, null, null, null, true, "VARCHAR");
         Member measure = mock(Member.class);
 
         RolapWritebackMeasure m = new RolapWritebackMeasure(measure, column, Datatype.VARCHAR);
