@@ -96,7 +96,6 @@ public class HierarchyUsage {
      * identifies the usage, and determines which join conditions need to be
      * used.
      */
-    protected final RelationalSource fact;
 
     /**
      * This matches the hierarchy - may not be unique.
@@ -124,7 +123,7 @@ public class HierarchyUsage {
 
     /**
      * The foreign key by which this {@link Hierarchy} is joined to
-     * the {@link #fact} table.
+     * the fact table.
      */
     /** The fact column the usage joins by, as described ({@link org.eclipse.daanse.olap.metadata.relational.UsageJoin}); identity. */
     private final ColumnDef foreignKey;
@@ -183,7 +182,6 @@ public class HierarchyUsage {
         Function<Level, SqlExpression> keyExpOf,
         UnaryOperator<String> sharedAliasOf)
     {
-        this.fact = null;
         this.name = name;
         this.foreignKey = join == null ? null : join.foreignKey();
         this.kind = Kind.SHARED;
@@ -311,7 +309,6 @@ public class HierarchyUsage {
 	public boolean equals(Object o) {
         if (o instanceof HierarchyUsage other) {
             return (this.kind == other.kind)
-                && Objects.equals(this.fact, other.fact)
                 && this.hierarchyName.equals(other.hierarchyName)
                 && Util.equalName(this.name, other.name)
                 && Util.equalName(this.source, other.source)
@@ -323,7 +320,7 @@ public class HierarchyUsage {
 
     @Override
 	public int hashCode() {
-        int h = Objects.hashCode(fact);
+        int h = 0;
         h = Util.hash(h, hierarchyName);
         h = Util.hash(h, name);
         h = Util.hash(h, source);
@@ -355,7 +352,7 @@ public class HierarchyUsage {
 
 
     /**
-     * The table of a relation by name (RelationUtil.find): a table by its table name, a view or an inline table by
+     * The table of a relation by name: a table by its table name, a view or an inline table by
      * its alias, a join by either side, left first.
      */
     private static org.eclipse.daanse.olap.metadata.relational.RelationalSource find(org.eclipse.daanse.olap.metadata.relational.RelationalSource relationOrJoin, String tableName) {

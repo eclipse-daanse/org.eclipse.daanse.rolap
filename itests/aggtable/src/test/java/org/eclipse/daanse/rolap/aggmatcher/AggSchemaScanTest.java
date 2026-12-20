@@ -39,9 +39,7 @@ import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
 import org.eclipse.daanse.rolap.api.RolapContext;
 import org.eclipse.daanse.rolap.common.aggmatcher.JdbcSchema;
-import org.eclipse.daanse.rolap.connector.mapping.MappingConnector;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
-import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -64,10 +62,9 @@ class AggSchemaScanTest {
     try {
       sqlConnection = dataSource.getConnection();
 
-      Catalog catalogMapping = ((RolapContext) context).getCatalogMapping();
       // the database schema as the catalog describes it
       DatabaseSchemaDef databaseSchema =
-          new MappingConnector(catalogMapping).catalog().schemas().getFirst();
+          ((RolapContext) context).getCatalogDescription().schemas().getFirst();
 
       //RolapConnectionPropsR rc = new ConnectionProps(List.of(), false, Locale.getDefault(), 0l, TimeUnit.SECONDS, Optional.of("bogus"),Optional.of("bogus"));
       JdbcSchema jdbcSchema = new JdbcSchema(databaseSchema);
@@ -152,10 +149,9 @@ class AggSchemaScanTest {
         System.out.println( "Cannot find foodmart schema or catalog in database.  Cannot run test." );
         return;
       }
-      Catalog catalogMapping = ((RolapContext) context).getCatalogMapping();
       // the database schema as the catalog describes it
       DatabaseSchemaDef databaseSchema =
-          new MappingConnector(catalogMapping).catalog().schemas().getFirst();
+          ((RolapContext) context).getCatalogDescription().schemas().getFirst();
       JdbcSchema jdbcSchema = new JdbcSchema(databaseSchema);
       //The foodmart schema has 37 tables.
       assertEquals( 37, jdbcSchema.getTablesMap().size() );

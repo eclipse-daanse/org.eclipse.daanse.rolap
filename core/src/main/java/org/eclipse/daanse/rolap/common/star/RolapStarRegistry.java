@@ -55,48 +55,8 @@ public class RolapStarRegistry {
 		this.context = context;
 	}
 
-	/**
-	 * Looks up a {@link RolapStar}, creating it if it does not exist.
-	 *
-	 * {@link RolapStar.Table#addJoin} works in a similar way.
-	 */
-	public RolapStar getOrCreateStar(final RelationalSource fact) {
-		final List<String> rolapStarKey = RolapUtil.makeRolapStarKey(fact);
-		RolapStar star;
-		boolean created = false;
-		synchronized (this) {
-			star = stars.get(rolapStarKey);
-			if (star == null) {
-				star = makeRolapStar(fact);
-				stars.put(rolapStarKey, star);
-				created = true;
-			}
-		}
-		if (created) {
-			// priming OUTSIDE the monitor: the actor takes this monitor via
-			// getStar(header) on every external store event, and priming
-			// must never make it wait behind store I/O. Star setup is
-			// catalog-wide and always primes the shared manager.
-			Connection internalConnection = schema.getInternalConnection();
-			AbstractBasicContext abc = (AbstractBasicContext) internalConnection.getContext();
-			OlapSegmentCacheManager segmentCacheManager = abc.getAggregationManager().getSegmentCacheManager();
-			((SegmentCacheManager) segmentCacheManager).schedulePrimingIfPending(star);
-		}
-		return star;
-	}
-
 	public RolapStar getStar(final String factTableName) {
 		return getStar(makeRolapStarKey(factTableName));
-	}
-
-	/**
-	 * Builds a star OUTSIDE the registry: not primed, not resolvable from
-	 * segment headers. {@link #getOrCreateStar} is the normal path; this one
-	 * serves only a fact whose alias collides with a registered star (a
-	 * writeback session view).
-	 */
-	public RolapStar makeRolapStar(final RelationalSource fact) {
-		return new RolapStar(schema, context, fact);
 	}
 
 	/**
@@ -104,7 +64,7 @@ public class RolapStarRegistry {
 	 * has the fact's alias and so the fact's key (RolapCube.getStar builds its view star the same way).
 	 */
 	public RolapStar makeRolapStar(final org.eclipse.daanse.olap.metadata.relational.RelationalSource fact) {
-		return new RolapStar(schema, context, null, fact);
+		return new RolapStar(schema, context, fact);
 	}
 
 	/**
@@ -118,7 +78,7 @@ public class RolapStarRegistry {
 		synchronized (this) {
 			star = stars.get(rolapStarKey);
 			if (star == null) {
-				star = new RolapStar(schema, context, null, fact);
+				star = new RolapStar(schema, context, fact);
 				stars.put(rolapStarKey, star);
 				created = true;
 			}

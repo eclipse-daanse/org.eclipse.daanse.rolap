@@ -232,7 +232,7 @@ public final class DescribedRelations {
         return null;
     }
 
-    /** The alias SQL names a relation by (RelationUtil.getAlias). */
+    /** The alias SQL names a relation by. */
     public static String alias(RelationalSource relation) {
         return switch (relation) {
         case RelationalSource.Table table -> table.givenAlias() != null ? table.givenAlias()
@@ -243,14 +243,14 @@ public final class DescribedRelations {
         };
     }
 
-    /** The name of a relation's table, else its alias (RelationUtil.getTableName); a join has none. */
+    /** The name of a relation's table, else its alias; a join has none. */
     public static String tableName(RelationalSource relation) {
         return relation instanceof RelationalSource.Table table
                 ? table.table() != null ? table.table().name() : null
                 : alias(relation);
     }
 
-    /** The alias of the left join key (JoinUtil.getLeftAlias). */
+    /** The alias of the left join key. */
     public static String leftAlias(RelationalSource.Join join) {
         if (join.left().alias() != null) {
             return join.left().alias();
@@ -259,7 +259,7 @@ public final class DescribedRelations {
         return left instanceof RelationalSource.Join inner ? leftAlias(inner) : alias(left);
     }
 
-    /** The alias of the right join key (JoinUtil.getRightAlias): of a joined join, its leftmost table. */
+    /** The alias of the right join key: of a joined join, its leftmost table. */
     public static String rightAlias(RelationalSource.Join join) {
         if (join.right().alias() != null) {
             return join.right().alias();
@@ -286,7 +286,7 @@ public final class DescribedRelations {
         return table.table().schema().map(s -> s.name()).orElse(null);
     }
 
-    /** A table's optimisation hints by type, as TableUtil.getHintMap reads them. */
+    /** A table's optimisation hints by type. */
     public static Map<String, String> hintMap(RelationalSource.Table table) {
         Map<String, String> hints = new HashMap<>();
         for (RelationalSource.OptimizationHint hint : table.hints()) {

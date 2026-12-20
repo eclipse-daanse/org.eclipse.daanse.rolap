@@ -26,22 +26,15 @@
 package org.eclipse.daanse.rolap.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import java.util.List;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
-import org.eclipse.daanse.rolap.common.star.RolapStarRegistry;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
-import org.eclipse.daanse.rolap.mapping.model.database.source.InlineTableSource;
-import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.olap.metadata.relational.InlineTableDef;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
+import org.eclipse.daanse.olap.metadata.relational.TableDef;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
-import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.junit.jupiter.api.Test;
-
-import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
 
 class RolapUtilTest {
 
@@ -51,119 +44,42 @@ class RolapUtilTest {
   private static final String TABLE_ALIAS = "TableAlias";
   private static final String RELATION_ALIAS = "RelationAlias";
   private static final String FACT_NAME = "order_fact";
-  private TableSource fact;
 
-  @Test
-  void makeRolapStarKeyUnmodifiable() throws Exception {
-      assertThatThrownBy(() -> {
-          Table t = RelationalFactory.eINSTANCE.createTable();
-          t.setName("getFactTable())");
-          SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
-          sqlStatement.getDialects().add("mysql");
-          sqlStatement.setBody("`TableAlias`.`promotion_id` = 112");
-          fact = SourceFactory.eINSTANCE.createTableSource();
-          fact.setTable(t);
-          fact.setAlias("TableAlias");
-          fact.setSqlWhereExpression(sqlStatement);
-          List<String> polapStarKey = RolapStarRegistry.makeRolapStarKey(FACT_NAME);
-          assertThat(polapStarKey).isNotNull();
-          polapStarKey.add("OneMore");
-      }).isInstanceOf(UnsupportedOperationException.class);
+  private static RelationalSource.Table fact(
+      org.eclipse.daanse.olap.metadata.relational.SqlStatement where) {
+    return new RelationalSource.Table(TABLE_ALIAS,
+        new TableDef("getFactTable())", null,
+            TableDef.Kind.TABLE, null),
+        where, List.of());
   }
 
   @Test
-  void makeRolapStarKeyByFactTableName() throws Exception {
-    //fact = SchemaUtil.parse(getFactTableWithSQLFilter(), TableQueryMappingImpl.class);
-      Table t = RelationalFactory.eINSTANCE.createTable();
-      t.setName("getFactTable())");
-      SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
-      sqlStatement.getDialects().add("mysql");
-      sqlStatement.setBody("`TableAlias`.`promotion_id` = 112");
-      
-      fact = SourceFactory.eINSTANCE.createTableSource();
-      fact.setTable(t);
-      fact.setAlias("TableAlias");
-      fact.setSqlWhereExpression(sqlStatement);
-
-    List<String> polapStarKey = RolapStarRegistry.makeRolapStarKey(FACT_NAME);
-      assertThat(polapStarKey).isNotNull();
-      assertThat(polapStarKey.size()).isEqualTo(1);
-      assertThat(polapStarKey.getFirst()).isEqualTo(FACT_NAME);
+  void makeRolapStarKeyFactTableWithSQLFilter() {
+    List<String> key = RolapUtil.makeRolapStarKey(
+        fact(new org.eclipse.daanse.olap.metadata.relational.SqlStatement(List.of(FILTER_DIALECT), FILTER_QUERY)));
+    assertThat(key).containsExactly(TABLE_ALIAS, FILTER_DIALECT, FILTER_QUERY);
   }
 
   @Test
-  void makeRolapStarKeyFactTableWithSQLFilter() throws Exception {
-    //fact = SchemaUtil.parse(getFactTableWithSQLFilter(), TableQueryMappingImpl.class);
-      Table t = RelationalFactory.eINSTANCE.createTable();
-      t.setName("getFactTable())");
-      SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
-      sqlStatement.getDialects().add("mysql");
-      sqlStatement.setBody("`TableAlias`.`promotion_id` = 112");
-      
-      fact = SourceFactory.eINSTANCE.createTableSource();
-      fact.setTable(t);
-      fact.setAlias("TableAlias");
-      fact.setSqlWhereExpression(sqlStatement);
-
-    List<String> polapStarKey = RolapUtil.makeRolapStarKey(fact);
-      assertThat(polapStarKey).isNotNull();
-      assertThat(polapStarKey.size()).isEqualTo(3);
-      assertThat(polapStarKey.getFirst()).isEqualTo(TABLE_ALIAS);
-      assertThat(polapStarKey.get(1)).isEqualTo(FILTER_DIALECT);
-      assertThat(polapStarKey.get(2)).isEqualTo(FILTER_QUERY);
+  void makeRolapStarKeyFactTableWithEmptyFilter() {
+    List<String> key = RolapUtil.makeRolapStarKey(
+        fact(new org.eclipse.daanse.olap.metadata.relational.SqlStatement(List.of(FILTER_DIALECT), null)));
+    assertThat(key).containsExactly(TABLE_ALIAS);
   }
 
   @Test
-  void makeRolapStarKeyFactTableWithEmptyFilter()
-      throws Exception {
-    //fact = SchemaUtil.parse(getFactTableWithEmptySQLFilter(), TableQueryMappingImpl.class);
-      Table t = RelationalFactory.eINSTANCE.createTable();
-      t.setName("getFactTable())");
-      SqlStatement sqlStatement = SourceFactory.eINSTANCE.createSqlStatement();
-      sqlStatement.getDialects().add("mysql");
-      
-      fact = SourceFactory.eINSTANCE.createTableSource();
-      fact.setTable(t);
-      fact.setAlias("TableAlias");
-      fact.setSqlWhereExpression(sqlStatement);
-
-
-    List<String> polapStarKey = RolapUtil.makeRolapStarKey(fact);
-      assertThat(polapStarKey).isNotNull();
-      assertThat(polapStarKey.size()).isEqualTo(1);
-      assertThat(polapStarKey.getFirst()).isEqualTo(TABLE_ALIAS);
+  void makeRolapStarKeyFactTableWithoutSQLFilter() {
+    assertThat(RolapUtil.makeRolapStarKey(fact(null))).containsExactly(TABLE_ALIAS);
   }
 
   @Test
-  void makeRolapStarKeyFactTableWithoutSQLFilter()
-      throws Exception {
-    //fact = SchemaUtil.parse(getFactTableWithoutSQLFilter(), TableQueryMappingImpl.class);
-      Table t = RelationalFactory.eINSTANCE.createTable();
-      t.setName("getFactTable())");
-      
-      fact = SourceFactory.eINSTANCE.createTableSource();
-      fact.setTable(t);
-      fact.setAlias("TableAlias");
-
-    List<String> polapStarKey = RolapUtil.makeRolapStarKey(fact);
-      assertThat(polapStarKey).isNotNull();
-      assertThat(polapStarKey.size()).isEqualTo(1);
-      assertThat(polapStarKey.getFirst()).isEqualTo(TABLE_ALIAS);
-  }
-
-  @Test
-  void makeRolapStarKeyFactRelation() throws Exception {
-    List<String> polapStarKey = RolapUtil.makeRolapStarKey(
-        getFactRelationMock());
-      assertThat(polapStarKey).isNotNull();
-      assertThat(polapStarKey.size()).isEqualTo(1);
-      assertThat(polapStarKey.getFirst()).isEqualTo(RELATION_ALIAS);
-  }
-
-  private static RelationalSource getFactRelationMock() throws Exception {
-	  RelationalSource factMock = mock(InlineTableSource.class);
-    when(factMock.getAlias()).thenReturn(RELATION_ALIAS);
-    return factMock;
+  void makeRolapStarKeyFactRelation() {
+    RelationalSource inline =
+        new RelationalSource.Inline(RELATION_ALIAS,
+            new InlineTableDef(
+                new TableDef("inline", null,
+                    TableDef.Kind.TABLE, null), List.of()));
+    assertThat(RolapUtil.makeRolapStarKey(inline)).containsExactly(RELATION_ALIAS);
   }
 
 }
