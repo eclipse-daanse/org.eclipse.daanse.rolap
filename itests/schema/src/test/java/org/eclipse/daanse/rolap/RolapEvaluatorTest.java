@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.rolap.common.agg.CompoundPredicateInfo;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.result.RolapResult;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
@@ -54,9 +54,9 @@ class RolapEvaluatorTest {
             "select  from sales "
             + "WHERE {[Time].[1997].Q1, [Time].[1997].Q2} "
             + "* { Store.[USA].[CA], Store.[USA].[WA]}");
-        RolapEvaluator evalulator = (RolapEvaluator) result.getRootEvaluator();
+        EvaluatorImpl evalulator = (EvaluatorImpl) result.getRootEvaluator();
         final CompoundPredicateInfo slicerPredicateInfo =
-            (CompoundPredicateInfo) evalulator.getSlicerPredicateInfo();
+            slicerPredicate(evalulator);
         // SEMANTIC pin (the compound STRUCTURE legitimately differs per dialect: tuple-IN on
         // multi-value-IN dialects, OR-expansion elsewhere): every constrained column and every
         // slicer value must appear; satisfiability must hold.
@@ -79,9 +79,9 @@ class RolapEvaluatorTest {
             "select  from [warehouse and sales] "
             + "WHERE {[Time].[1997].Q1, [Time].[1997].Q2} "
             + "* Head([Warehouse].[Country].members, 2)");
-        RolapEvaluator evalulator = (RolapEvaluator) result.getRootEvaluator();
-        assertFalse(((CompoundPredicateInfo) evalulator.getSlicerPredicateInfo()).isSatisfiable());
-        assertNull(((CompoundPredicateInfo) evalulator.getSlicerPredicateInfo()).getPredicate());
+        EvaluatorImpl evalulator = (EvaluatorImpl) result.getRootEvaluator();
+        assertFalse(slicerPredicate(evalulator).isSatisfiable());
+        assertNull(slicerPredicate(evalulator).getPredicate());
     }
     */
 
@@ -90,9 +90,9 @@ class RolapEvaluatorTest {
       RolapResult result = (RolapResult) executeQuery(context.getConnectionWithDefaultRole(),
           "select  from sales "
           + "WHERE {[Product].[Drink],[Product].[Non-Consumable]} ");
-      RolapEvaluator evalulator = (RolapEvaluator) result.getRootEvaluator();
+      EvaluatorImpl evalulator = (EvaluatorImpl) result.getRootEvaluator();
       final CompoundPredicateInfo slicerPredicateInfo =
-          (CompoundPredicateInfo) evalulator.getSlicerPredicateInfo();
+          slicerPredicate(evalulator);
       assertEquals(
           "product_class.product_family in (Drink,Non-Consumable)",
           unquoted(slicerPredicateInfo));
@@ -104,9 +104,9 @@ class RolapEvaluatorTest {
       RolapResult result = (RolapResult) executeQuery(context.getConnectionWithDefaultRole(),
           "select  from sales "
           + "WHERE {[Product].[Drink].[Beverages],[Product].[Food].[Produce],[Product].[Non-Consumable]} ");
-      RolapEvaluator evalulator = (RolapEvaluator) result.getRootEvaluator();
+      EvaluatorImpl evalulator = (EvaluatorImpl) result.getRootEvaluator();
       final CompoundPredicateInfo slicerPredicateInfo =
-          (CompoundPredicateInfo) evalulator.getSlicerPredicateInfo();
+          slicerPredicate(evalulator);
       // SEMANTIC pin — see testGetSlicerPredicateInfo.
       String p3 = unquoted(slicerPredicateInfo);
       for (String required : new String[] {"product_class.product_family",
@@ -118,4 +118,12 @@ class RolapEvaluatorTest {
       assertTrue(slicerPredicateInfo.isSatisfiable());
     }
 
+
+    /**
+     * The compound predicate of the evaluator's slicer, as the cell source makes it from the slicer's tuples and the
+     * measure: the evaluator no longer keeps one of its own.
+     */
+    private static CompoundPredicateInfo slicerPredicate(EvaluatorImpl evaluator) {
+        return new CompoundPredicateInfo(evaluator.getSlicerTuples(), evaluator.getMembers()[0], evaluator);
+    }
 }

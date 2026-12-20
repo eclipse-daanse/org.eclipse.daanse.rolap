@@ -70,7 +70,7 @@ import org.eclipse.daanse.olap.function.def.parentheses.ParenthesesFunDef;
 import org.eclipse.daanse.olap.function.def.set.SetFunDef;
 import org.eclipse.daanse.olap.function.def.tuple.TupleFunDef;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -90,7 +90,7 @@ public class CrossJoinArgFactory {
     }
 
     public Set<CrossJoinArg> buildConstraintFromAllAxes(
-        final RolapEvaluator evaluator, final boolean enableNativeFilter)
+        final EvaluatorImpl evaluator, final boolean enableNativeFilter)
     {
         Set<CrossJoinArg> joinArgs =
             new LinkedHashSet<>();
@@ -143,7 +143,7 @@ public class CrossJoinArgFactory {
      * Scans for memberChildren, levelMembers, memberDescendants, crossJoin.
      */
     public List<CrossJoinArg[]> checkCrossJoinArg(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         Expression exp, final boolean enableNativeFilter)
     {
         return checkCrossJoinArg(evaluator, exp, false, enableNativeFilter);
@@ -169,7 +169,7 @@ public class CrossJoinArgFactory {
      */
     @SuppressWarnings("java:S125")
     List<CrossJoinArg[]> checkCrossJoinArg(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         Expression exp,
         final boolean returnAny,
         final boolean enableNativeFilter)
@@ -250,7 +250,7 @@ public class CrossJoinArgFactory {
      * gate in  MemberListCrossJoinArg#create.
      */
     private CrossJoinArg[] checkRange(
-        RolapEvaluator evaluator, FunctionDefinition fun, Expression[] args)
+        EvaluatorImpl evaluator, FunctionDefinition fun, Expression[] args)
     {
         if (!":".equals(fun.getFunctionMetaData().operationAtom().name())
             || args.length != 2
@@ -285,7 +285,7 @@ public class CrossJoinArgFactory {
      * its result, the calc engine does not.
      */
     private CrossJoinArg[] checkUnion(
-        RolapEvaluator evaluator, FunctionDefinition fun, Expression[] args)
+        EvaluatorImpl evaluator, FunctionDefinition fun, Expression[] args)
     {
         if (!"Union".equalsIgnoreCase(fun.getFunctionMetaData().operationAtom().name())) {
             return null;
@@ -336,7 +336,7 @@ public class CrossJoinArgFactory {
      * (the native evaluator hierarchizes its result).
      */
     private List<CrossJoinArg[]> checkExcept(
-        RolapEvaluator evaluator, FunctionDefinition fun, Expression[] args,
+        EvaluatorImpl evaluator, FunctionDefinition fun, Expression[] args,
         boolean enableNativeFilter)
     {
         if (!"Except".equalsIgnoreCase(fun.getFunctionMetaData().operationAtom().name())
@@ -390,7 +390,7 @@ public class CrossJoinArgFactory {
      * null for anything else.
      */
     private MemberListCrossJoinArg singleIncludeList(
-        RolapEvaluator evaluator, Expression exp)
+        EvaluatorImpl evaluator, Expression exp)
     {
         if (!(exp instanceof ResolvedFunCallImpl funCall)) {
             return null;
@@ -426,7 +426,7 @@ public class CrossJoinArgFactory {
     }
 
     private CrossJoinArg[] checkConstrainedMeasures(
-        RolapEvaluator evaluator, FunctionDefinition fun, Expression[] args)
+        EvaluatorImpl evaluator, FunctionDefinition fun, Expression[] args)
     {
             if (isSetOfConstrainedMeasures(fun, args)) {
             HashMap<Dimension, List<Member>> memberLists =
@@ -519,7 +519,7 @@ public class CrossJoinArgFactory {
     private CrossJoinArg[] memberListCrossJoinArgArray(
         Map<Dimension, List<Member>> memberLists,
         Expression[] args,
-        RolapEvaluator evaluator)
+        EvaluatorImpl evaluator)
     {
         List<CrossJoinArg> argList = new ArrayList<>();
         for (List<Member> memberList : memberLists.values()) {
@@ -584,7 +584,7 @@ public class CrossJoinArgFactory {
      * @return array of CrossJoinArg representing the inputs
      */
     public List<CrossJoinArg[]> checkCrossJoin(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         FunctionDefinition fun,
         Expression[] args,
         final boolean returnAny)
@@ -671,7 +671,7 @@ public class CrossJoinArgFactory {
      *         or null if fun represents something else.
      */
     private CrossJoinArg[] checkEnumeration(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         FunctionDefinition fun,
         Expression[] args,
         boolean exclude)
@@ -938,7 +938,7 @@ public class CrossJoinArgFactory {
      *         array is null, then native cross join is not feasible.
      */
     private List<CrossJoinArg[]> checkDimensionFilter(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         FunctionDefinition fun,
         Expression[] filterArgs, boolean enableNativeFilter)
     {
@@ -1023,7 +1023,7 @@ public class CrossJoinArgFactory {
      *         array representing the predicate; otherwise, null.
      */
     private CrossJoinArg[] checkFilterPredicate(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         ResolvedFunCallImpl predicateCall,
         boolean exclude)
     {
@@ -1088,7 +1088,7 @@ public class CrossJoinArgFactory {
      * when the sides span levels or are not plain member lists.
      */
     private CrossJoinArg[] mergeSameLevelMemberLists(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         CrossJoinArg[] cjArgs0,
         CrossJoinArg[] cjArgs1,
         boolean exclude,
@@ -1125,7 +1125,7 @@ public class CrossJoinArgFactory {
      * @return the array of CrossJoinArg containing the predicate.
      */
     private CrossJoinArg[] checkFilterPredicateInIs(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         ResolvedFunCallImpl predicateCall,
         boolean exclude)
     {
@@ -1224,7 +1224,7 @@ public class CrossJoinArgFactory {
     }
 
     private CrossJoinArg[] expandNonNative(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         Expression exp)
     {
         ExpressionCompiler compiler = evaluator.getQuery().createCompiler();

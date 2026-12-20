@@ -38,7 +38,6 @@ import org.eclipse.daanse.olap.api.calc.compiler.ExpressionCompiler;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.query.component.ResolvedFunCall;
 import org.eclipse.daanse.sql.model.type.Datatype;
-import org.eclipse.daanse.olap.api.result.NotLoaded;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.connection.Connection;
@@ -46,7 +45,6 @@ import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.query.Segment;
 import org.eclipse.daanse.olap.api.query.component.Formula;
 import org.eclipse.daanse.olap.api.query.component.MemberProperty;
@@ -63,7 +61,9 @@ import org.eclipse.daanse.olap.key.BitKey;
 import org.eclipse.daanse.olap.query.component.FormulaImpl;
 import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
+import org.eclipse.daanse.olap.api.evaluator.Evaluator;
+import org.eclipse.daanse.olap.api.result.NotLoaded;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -466,7 +466,7 @@ public class ScenarioImpl implements Scenario {
      * @param evaluator Evaluator
      * @return Number of atomic cells in the current cell
  */
-    private static double evaluateAtomicCellCount(RolapEvaluator evaluator) {
+    private static double evaluateAtomicCellCount(EvaluatorImpl evaluator) {
         final int savepoint = evaluator.savepoint();
         try {
             evaluator.setContext(
@@ -491,7 +491,7 @@ public class ScenarioImpl implements Scenario {
      * computes it immediately using a database access. It uses an aggregate
      * table if applicable, and puts the value into the cache.
      *
-     * Compare with {@link #evaluateAtomicCellCount(RolapEvaluator)}, which
+     * Compare with {@link #evaluateAtomicCellCount(EvaluatorImpl)}, which
      * gets the value from the cache but may lie (and generate a cache miss) if
      * the value is not present.
      *
@@ -791,7 +791,7 @@ public class ScenarioImpl implements Scenario {
                             // This cell is below the writeback cell. Value is
                             // determined by allocation policy.
                             double atomicCellCount =
-                                evaluateAtomicCellCount((RolapEvaluator) evaluator);
+                                evaluateAtomicCellCount((EvaluatorImpl) evaluator);
                             if (atomicCellCount == 0d) {
                                 // Sometimes the value comes back zero if the cache
                                 // is not ready. Switch to 1, which at least does

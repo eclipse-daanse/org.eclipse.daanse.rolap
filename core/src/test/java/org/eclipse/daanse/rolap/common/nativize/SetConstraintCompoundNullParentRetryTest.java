@@ -31,8 +31,8 @@ import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -113,7 +113,7 @@ class SetConstraintCompoundNullParentRetryTest {
     // ---------------------------------------------------------------------------------------
 
     private RolapNativeSet.SetConstraint setConstraintWith(CrossJoinArg arg) throws Exception {
-        RolapEvaluator evaluator = mock(RolapEvaluator.class);
+        EvaluatorImpl evaluator = mock(EvaluatorImpl.class);
         when(evaluator.push()).thenReturn(evaluator);
         when(evaluator.getMembers()).thenReturn(new Member[] {Bound.measure()});
         when(evaluator.getNonAllMembers()).thenReturn(new Member[0]);

@@ -42,8 +42,8 @@ import org.eclipse.daanse.olap.runtime.RuntimeCatalogReader;
 import org.eclipse.daanse.olap.runtime.RuntimeCube;
 import org.eclipse.daanse.olap.runtime.RuntimeMember;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.sql.SqlConstraintFactory;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.olap.calc.base.compiler.EvaluatorSimplifier;
@@ -120,13 +120,13 @@ public class SqlCatalogReader extends RuntimeCatalogReader {
     @Override
     public NativeEvaluator getNativeSetEvaluator(FunctionDefinition fun, Expression[] args, Evaluator evaluator,
             Calc calc) {
-        if (!(evaluator instanceof RolapEvaluator)) {
+        if (!(evaluator instanceof EvaluatorImpl)) {
             return null;
         }
         // the native path places its members through PlacingTarget (the role's stand-ins substituted); measured
         // module by module it is never worse than the interpreter over the loader, and without it a NON EMPTY
         // CrossJoin of two large levels runs cell by cell (SortTest#testMultiLevelBrkSort: over 30 min)
-        RolapEvaluator revaluator = (RolapEvaluator) EvaluatorSimplifier.simplifyEvaluator(calc, evaluator);
+        EvaluatorImpl revaluator = (EvaluatorImpl) EvaluatorSimplifier.simplifyEvaluator(calc, evaluator);
         if (evaluator.nativeEnabled()) {
             return family.nativeRegistry().createEvaluator(revaluator, fun, args,
                     getContext().getConfig().enableNativeFilter());

@@ -29,10 +29,9 @@ import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.junit.jupiter.api.Test;
@@ -107,7 +106,7 @@ class ContextContributionLazySlicerExpansionTest {
      */
     @Test
     void executedLiftedReadExpandsWithAResultRootInjected() throws Exception {
-        RolapEvaluator evaluator = mockEvaluator();
+        EvaluatorImpl evaluator = mockEvaluator();
         Field rootField = EvaluatorImpl.class.getDeclaredField("root");
         rootField.setAccessible(true);
         rootField.set(evaluator,
@@ -138,8 +137,8 @@ class ContextContributionLazySlicerExpansionTest {
 
     /** A context evaluator whose only member is a stored measure: no calc gate, no slicer
      *  members, no slicer tuples. */
-    private static RolapEvaluator mockEvaluator() {
-        RolapEvaluator evaluator = mock(RolapEvaluator.class);
+    private static EvaluatorImpl mockEvaluator() {
+        EvaluatorImpl evaluator = mock(EvaluatorImpl.class);
         when(evaluator.push()).thenReturn(evaluator);
         when(evaluator.getMembers()).thenReturn(new Member[] {Bound.measure()});
         return evaluator;
@@ -147,7 +146,7 @@ class ContextContributionLazySlicerExpansionTest {
 
     /** The 2-arg dispatch on a constructor-less mock: real routing methods, injected
      *  {@code evaluator}/{@code strict} state. */
-    private static SqlContextConstraint constraintWith(RolapEvaluator evaluator) throws Exception {
+    private static SqlContextConstraint constraintWith(EvaluatorImpl evaluator) throws Exception {
         SqlContextConstraint scc = mock(SqlContextConstraint.class);
         when(scc.toContribution(any(), any())).thenCallRealMethod();
         when(scc.toContribution(any(), any(),

@@ -41,6 +41,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.eclipse.daanse.rolap.common.result.SqlRowsBehind;
 
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.OlapElement;
@@ -51,7 +52,6 @@ import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.agg.DrillThroughCellRequest;
 import org.eclipse.daanse.rolap.common.agg.CompoundPredicateInfo;
-import org.eclipse.daanse.rolap.common.result.RolapCell;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.StarPredicate;
 import org.eclipse.daanse.rolap.element.RolapProperty;
@@ -194,7 +194,7 @@ public abstract class RolapAggregationManager {
         Cube cube, Member[] members)
     {
         Cube drillthroughCube =
-            RolapCell.chooseDrillThroughCube(members, cube);
+            SqlRowsBehind.chooseDrillThroughCube(members, cube);
         if (drillthroughCube == null) {
             drillthroughCube = cube;
         }
@@ -262,7 +262,7 @@ public abstract class RolapAggregationManager {
 
         final Member measure;
         if (drillThrough) {
-            cube = RolapCell.chooseDrillThroughCube(members, cube);
+            cube = SqlRowsBehind.chooseDrillThroughCube(members, cube);
             if (cube == null) {
                 return null;
             }

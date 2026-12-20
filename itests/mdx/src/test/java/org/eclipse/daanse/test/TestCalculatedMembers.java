@@ -1480,7 +1480,7 @@ import org.eclipse.daanse.rolap.SchemaModifiersEmf;
      * <a href="http://jira.pentaho.com/browse/MONDRIAN-638">MONDRIAN-638</a>,
      * "Stack trace when grand total turned on". The cause of the problem were
      * negative SOLVE_ORDER values. We were incorrectly populating
-     * RolapEvaluator.expandingMember from the parent evaluator, which made it
+     * EvaluatorImpl.expandingMember from the parent evaluator, which made it
      * look like two evaluation contexts were expanding the same member.
      */
     @Test

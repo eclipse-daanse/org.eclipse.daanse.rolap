@@ -550,7 +550,7 @@ class TestAggregationManager extends BatchTestCase {
         // For derby, the TestAggregationManager.testNonEmptyCrossJoinLoneAxis
         // test fails if the non-empty crossjoin optimizer is used.
         // With it on one gets a recursive call coming through the
-        //  RolapEvaluator.getCachedResult.
+        //  EvaluatorImpl.getCachedResult.
         SqlAssert.forQuery(connection, mdxQuery).expectNoSql(patterns).verify();
     }
 

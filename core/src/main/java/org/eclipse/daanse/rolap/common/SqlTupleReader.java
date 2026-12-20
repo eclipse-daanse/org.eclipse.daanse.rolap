@@ -106,7 +106,6 @@ import org.eclipse.daanse.rolap.common.constraint.DescendantsConstraint;
 import org.eclipse.daanse.rolap.common.constraint.CalculatedMemberExpander;
 import org.eclipse.daanse.rolap.common.constraint.MeasureConflictDetector;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeCrossJoin;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeFilter;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
@@ -2263,7 +2262,7 @@ public TupleList readTuples(
         }
       }
     } else if ( constraint instanceof RolapNativeFilter.FilterConstraint ) {
-      for ( Member slicer : ( (RolapEvaluator) evaluator ).getSlicerMembers() ) {
+      for ( Member slicer : evaluator.getSlicerMembers() ) {
         final Level level = slicer.getLevel();
         if ( level != null && !level.isAll() ) {
           final RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );

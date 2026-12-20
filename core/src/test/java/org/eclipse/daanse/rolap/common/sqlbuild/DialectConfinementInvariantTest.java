@@ -41,7 +41,7 @@ class DialectConfinementInvariantTest {
         // --- render/executor seam (permanent) ---
         "common/SqlRender.java",                          // the ONE DialectSqlRenderer construction site
         "common/SqlStatement.java",                       // result-read type mapping (dialect.getType)
-        "common/result/RolapCell.java",                   // JDBC resultset-concurrency probe at execution
+        "common/result/SqlRowsBehind.java",               // JDBC resultset-concurrency probe at drill-through
         "common/sqlbuild/CommentedSqlLog.java",           // diagnostic renderer copy
         "common/writeback/BatchInsertEmitter.java",       // InsertStatement render seam
         "common/writeback/WritebackFactView.java",        // writeback fact view render seam (both trees)

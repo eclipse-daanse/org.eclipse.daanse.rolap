@@ -41,7 +41,7 @@ import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.type.EmptyType;
 import org.eclipse.daanse.olap.query.component.NumericLiteralImpl;
 import org.eclipse.daanse.olap.util.type.TypeWrapperExp;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeTopCount;
 import org.junit.jupiter.api.Test;
 
@@ -50,7 +50,7 @@ import org.junit.jupiter.api.Test;
  * native evaluator for {@code TOPCOUNT} function.
  *
  * @author Andrey Khayrutdinov
- * @see RolapNativeTopCount#createEvaluator(RolapEvaluator, FunctionDefinition, Expression[])
+ * @see RolapNativeTopCount#createEvaluator(EvaluatorImpl, FunctionDefinition, Expression[])
  */
 class TopCountNativeEvaluatorTest {
 
@@ -66,7 +66,7 @@ class TopCountNativeEvaluatorTest {
     void nonNativeWhenContextIsInvalid() throws Exception {
         RolapNativeTopCount nativeTopCount = createTopCountSpy();
         doReturn(false).when(nativeTopCount)
-            .isValidContext(any(RolapEvaluator.class));
+            .isValidContext(any(EvaluatorImpl.class));
 
         assertThat(nativeTopCount.createEvaluator(null, null, null, true)).as("Native evaluator should not be created when "
             + "evaluation context is invalid").isNull();
@@ -85,7 +85,7 @@ class TopCountNativeEvaluatorTest {
     void nonNativeWhenTwoParametersArePassed() throws Exception {
         RolapNativeTopCount nativeTopCount = createTopCountSpy();
         doReturn(true).when(nativeTopCount)
-            .isValidContext(any(RolapEvaluator.class));
+            .isValidContext(any(EvaluatorImpl.class));
 
         Expression[] arguments = new Expression[] {
             new TypeWrapperExp(EmptyType.INSTANCE),

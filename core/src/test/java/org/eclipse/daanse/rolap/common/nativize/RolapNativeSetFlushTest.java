@@ -21,7 +21,7 @@ import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.calc.base.type.tuplebase.TupleCollections;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeSet.TupleCacheKey;
 import org.junit.jupiter.api.Test;
 
@@ -46,7 +46,7 @@ class RolapNativeSetFlushTest {
 
         @Override
         protected NativeEvaluator createEvaluator(
-                RolapEvaluator evaluator,
+                EvaluatorImpl evaluator,
                 FunctionDefinition fun,
                 Expression[] args,
                 boolean enableNativeFilter) {

@@ -46,7 +46,7 @@ import org.eclipse.daanse.olap.calc.base.type.tuplebase.TupleCollections;
 import org.eclipse.daanse.olap.function.def.aggregate.AggregateFunDef;
 import org.eclipse.daanse.olap.function.def.parentheses.ParenthesesFunDef;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.olap.evaluator.CompoundSlicerMember;
 import org.eclipse.daanse.rolap.common.util.FilteredIterableList;
 
@@ -91,7 +91,7 @@ public class CalculatedMemberExpander {
       // CompoundSlicerMemberImpl of the bound tree (ResultImpl.compoundSlicerPlaceholder); missed, it counted as a
       // calculated member, was dropped, and a native read lost the whole slicer restriction
       if ( !disjointSlicerTuples ) {
-        expandedSet.addMember( replaceCompoundSlicerPlaceholder( member, (RolapEvaluator) evaluator ) );
+        expandedSet.addMember( replaceCompoundSlicerPlaceholder( member, (EvaluatorImpl) evaluator ) );
       }
     } else {
       // just the member
@@ -99,7 +99,7 @@ public class CalculatedMemberExpander {
     }
   }
 
-  public static Member replaceCompoundSlicerPlaceholder( Member member, RolapEvaluator evaluator ) {
+  public static Member replaceCompoundSlicerPlaceholder( Member member, EvaluatorImpl evaluator ) {
     Set<Member> slicerMembers = evaluator.getSlicerMembersByHierarchy().get( member.getHierarchy() );
     if ( slicerMembers != null && !slicerMembers.isEmpty() ) {
       return slicerMembers.iterator().next();
@@ -205,7 +205,7 @@ public class CalculatedMemberExpander {
 
   /**
    * Gets a list of unique ordinal cube members to make sure our cell request isn't unsatisfiable, following the same
-   * logic as RolapEvaluator
+   * logic as EvaluatorImpl
    *
    * @return Unique ordinal cube members
    */
@@ -226,7 +226,7 @@ public class CalculatedMemberExpander {
 
   protected static Member[] expandMultiPositionSlicerMembers( Member[] members, Evaluator evaluator ) {
     Map<Hierarchy, Set<Member>> mapOfSlicerMembers = null;
-    if ( evaluator instanceof RolapEvaluator rolapEvaluator) {
+    if ( evaluator instanceof EvaluatorImpl rolapEvaluator) {
       // get the slicer members from the evaluator
       mapOfSlicerMembers = rolapEvaluator.getSlicerMembersByHierarchy();
     }
