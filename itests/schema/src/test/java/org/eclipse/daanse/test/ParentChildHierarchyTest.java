@@ -3221,7 +3221,7 @@ expected);
     /**
      * Test case for
      * <a href="http://jira.pentaho.org/browse/MONDRIAN-168">MONDRIAN-168,
-     * "NullPointerException in RolapEvaluator.setContext(....)"</a>.
+     * "NullPointerException in EvaluatorImpl.setContext(....)"</a>.
      */
     @Test
     void testBugMondrian168(Context<?> context) {

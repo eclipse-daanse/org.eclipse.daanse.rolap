@@ -25,14 +25,11 @@ import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.execution.Execution;
-import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.result.CellReader;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.evaluator.CalculableMember;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
-import org.eclipse.daanse.olap.result.CellInfo;
 import org.eclipse.daanse.olap.result.ResultEvaluatorRoot;
-import org.eclipse.daanse.olap.result.ResultImpl;
 import org.eclipse.daanse.olap.runtime.RuntimeMeasure;
 import org.eclipse.daanse.olap.cellformatter.FormatStringCellFormatter;
 import org.eclipse.daanse.olap.runtime.QueryContexts;
@@ -40,15 +37,14 @@ import org.eclipse.daanse.olap.runtime.RuntimeCube;
 import org.eclipse.daanse.olap.runtime.RuntimeResult;
 import org.eclipse.daanse.olap.runtime.SourceCellReader;
 import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluatorRoot;
 
 /**
- * The relational result: {@link ResultImpl} with the answers only the
- * relational provider can give. Cells are read through a
- * {@link BatchingCellReader} that collects cell requests and loads them from
- * the aggregation manager between passes; rollup policies and compound
- * slicers are carried by ROLAP members; the cell is a {@link RolapCell}.
+ * The relational result: the runtime result with the answers only the
+ * relational provider can give. Cells are read through the shared source
+ * reader over a {@link SqlCellSource}, which loads the cells a pass booked
+ * into the segment cache between passes; the cell is the runtime's, which
+ * asks the family of the cube for the rows behind it.
  */
 public class RolapResult extends RuntimeResult {
 
@@ -63,17 +59,11 @@ public class RolapResult extends RuntimeResult {
     }
 
     /**
-     * The evaluator of this art; whether dependencies are checked is decided above, for every catalog
-     * alike.
+     * The evaluator of this art: the engine's, over the root that knows the connection's writeback scenario.
      */
     @Override
     protected EvaluatorImpl plainEvaluator() {
-        return new RolapEvaluator( new RolapResultEvaluatorRoot( this ) );
-    }
-
-    @Override
-    protected Cell createCell( int[] pos, CellInfo ci ) {
-        return new RolapCell( this, pos, ci );
+        return new EvaluatorImpl( new RolapResultEvaluatorRoot( this ) );
     }
 
     @Override
@@ -155,9 +145,6 @@ public class RolapResult extends RuntimeResult {
         }
         return placeholder;
     }
-
-    // getCellMembers answers the api members of whichever tree runs (ResultImpl): a copy into RolapMember[] failed
-    // every cell of the bound tree (ArrayStoreException)
 
     /**
      * The result root with the relational answer: the member of the connection's writeback scenario.

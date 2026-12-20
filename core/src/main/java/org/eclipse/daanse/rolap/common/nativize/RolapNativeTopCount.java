@@ -50,9 +50,9 @@ import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.DescendantsCrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
@@ -85,7 +85,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
 
         public TopCountConstraint(
             int count,
-            CrossJoinArg[] args, RolapEvaluator evaluator,
+            CrossJoinArg[] args, EvaluatorImpl evaluator,
             Expression orderByExpr, SortingDirection sortingDirection)
         {
             super(args, evaluator, true);
@@ -378,7 +378,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
             key.add(topCount);
             key.add(this.getEvaluator().isNonEmpty());
 
-            if (this.getEvaluator() instanceof RolapEvaluator) {
+            if (this.getEvaluator() instanceof EvaluatorImpl) {
                 key.add(
                     this.getEvaluator()
                         .getSlicerMembers());
@@ -395,7 +395,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
     @Override
     public
 	NativeEvaluator createEvaluator(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         FunctionDefinition fun,
         Expression[] args, boolean enableNativeFilter )
     {
@@ -525,7 +525,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
     }
 
     // package-local visibility for testing purposes
-    public boolean isValidContext(RolapEvaluator evaluator) {
+    public boolean isValidContext(EvaluatorImpl evaluator) {
         return TopCountConstraint.isValidContext(
             evaluator, restrictMemberTypes());
     }

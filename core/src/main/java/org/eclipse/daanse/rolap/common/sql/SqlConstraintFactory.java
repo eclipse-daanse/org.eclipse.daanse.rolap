@@ -32,7 +32,7 @@ import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.common.ConfigConstants;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.nativize.RolapNativeCrossJoin;
 import org.eclipse.daanse.rolap.common.constraint.DefaultMemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.constraint.DefaultTupleConstraint;
@@ -85,7 +85,7 @@ public class SqlConstraintFactory {
         {
             return DefaultMemberChildrenConstraint.instance();
         }
-        return new SqlContextConstraint((RolapEvaluator) context, false);
+        return new SqlContextConstraint((EvaluatorImpl) context, false);
     }
 
     public TupleConstraint getLevelMembersConstraint(Evaluator context) {
@@ -114,14 +114,14 @@ public class SqlConstraintFactory {
         if (context.isNonEmpty()) {
             Set<CrossJoinArg> joinArgs =
                 new CrossJoinArgFactory(false).buildConstraintFromAllAxes(
-                    (RolapEvaluator) context, context.getQuery().getConnection().getContext().getConfig().enableNativeFilter());
+                    (EvaluatorImpl) context, context.getQuery().getConnection().getContext().getConfig().enableNativeFilter());
             if (!joinArgs.isEmpty()) {
                 return new RolapNativeCrossJoin.NonEmptyCrossJoinConstraint(
                     joinArgs.toArray(CrossJoinArg[]::new),
-                    (RolapEvaluator) context);
+                    (EvaluatorImpl) context);
             }
         }
-        return new SqlContextConstraint((RolapEvaluator) context, false);
+        return new SqlContextConstraint((EvaluatorImpl) context, false);
     }
 
     private boolean useDefaultTupleConstraint(

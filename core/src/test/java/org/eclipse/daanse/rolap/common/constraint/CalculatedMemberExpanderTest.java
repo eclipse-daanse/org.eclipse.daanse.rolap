@@ -39,8 +39,8 @@ import java.util.Map;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.evaluator.CompoundSlicerMember;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.binding.Bound;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -49,7 +49,7 @@ import org.mockito.Mockito;
  * collaborators — no database, no catalog context. Rehomed from the mondrian TCK
  * ({@code mondrian/rolap/CalculatedMemberExpanderTest}) so the {@code common.constraint}
  * package needs no OSGi export for it; the former foodmart-backed slicer setup is replaced by a
- * mocked {@link RolapEvaluator} slicer map (the tested code reads only
+ * mocked {@link EvaluatorImpl} slicer map (the tested code reads only
  * {@code getSlicerMembersByHierarchy()}). The expander's calc-member expansion itself is covered
  * by {@code org.eclipse.daanse.rolap.common.CalculatedMemberExpanderTest}.
  */
@@ -98,8 +98,8 @@ class CalculatedMemberExpanderTest {
     }
 
     /** A mocked evaluator whose slicer map resolves {@code hierarchy} to {@code slicerMember}. */
-    private RolapEvaluator evaluatorWithSlicer(Bound.BoundHierarchy hierarchy, Member slicerMember) {
-        RolapEvaluator evaluator = mock(RolapEvaluator.class);
+    private EvaluatorImpl evaluatorWithSlicer(Bound.BoundHierarchy hierarchy, Member slicerMember) {
+        EvaluatorImpl evaluator = mock(EvaluatorImpl.class);
         when(evaluator.getSlicerMembersByHierarchy())
             .thenReturn(Map.of(hierarchy, new LinkedHashSet<>(List.of(slicerMember))));
         return evaluator;
@@ -116,7 +116,7 @@ class CalculatedMemberExpanderTest {
     void testReplaceCompoundSlicerPlaceholder() {
         Bound.BoundHierarchy hierarchy = Bound.hierarchy();
         Member slicerMember = makeNoncalculatedMember("slicer");
-        RolapEvaluator evaluator = evaluatorWithSlicer(hierarchy, slicerMember);
+        EvaluatorImpl evaluator = evaluatorWithSlicer(hierarchy, slicerMember);
 
         Member r = CalculatedMemberExpander.replaceCompoundSlicerPlaceholder(
             placeholderFor(hierarchy), evaluator);
@@ -129,7 +129,7 @@ class CalculatedMemberExpanderTest {
     void testExpandSupportedCalculatedMembersPlaceholder() {
         Bound.BoundHierarchy hierarchy = Bound.hierarchy();
         Member slicerMember = makeNoncalculatedMember("slicer");
-        RolapEvaluator evaluator = evaluatorWithSlicer(hierarchy, slicerMember);
+        EvaluatorImpl evaluator = evaluatorWithSlicer(hierarchy, slicerMember);
 
         Member endMember0 = makeNoncalculatedMember("0");
 

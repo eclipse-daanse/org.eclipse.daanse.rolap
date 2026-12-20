@@ -44,7 +44,6 @@ import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 
 /**
  * Analyzes the slicer of an evaluator context: disjoint / multi-level / multi-position tuple
@@ -84,7 +83,7 @@ public class SlicerAnalyzer {
   public static boolean hasMultipleLevelSlicer( Evaluator evaluator ) {
     Map<Dimension, Level> levels = new HashMap<>();
     List<Member> slicerMembers =
-        CalculatedMemberExpander.expandSupportedCalculatedMembers( ( (RolapEvaluator) evaluator ).getSlicerMembers(), evaluator ).getMembers();
+        CalculatedMemberExpander.expandSupportedCalculatedMembers( evaluator.getSlicerMembers(), evaluator ).getMembers();
     for ( Member member : slicerMembers ) {
       if ( member.isAll() ) {
         continue;
@@ -108,7 +107,7 @@ public class SlicerAnalyzer {
   public static Map<SqlExpression, Set<Member>> getSlicerMemberMap( Evaluator evaluator ) {
     Map<SqlExpression, Set<Member>> mapOfSlicerMembers =
         new HashMap<>();
-    List<Member> slicerMembers = ( (RolapEvaluator) evaluator ).getSlicerMembers();
+    List<Member> slicerMembers = evaluator.getSlicerMembers();
     List<Member> expandedSlicers =
         evaluator.isEvalAxes() ? CalculatedMemberExpander.expandSupportedCalculatedMembers( slicerMembers, evaluator.push() ).getMembers()
             : slicerMembers;

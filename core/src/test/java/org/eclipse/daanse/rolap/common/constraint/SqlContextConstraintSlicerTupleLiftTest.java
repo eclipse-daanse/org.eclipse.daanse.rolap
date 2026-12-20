@@ -36,7 +36,7 @@ import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.key.BitKey;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
@@ -72,7 +72,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
 
     @Test
     void executedPathReplaysTheTupleBranchForDisjoinedLists() throws Exception {
-        RolapEvaluator evaluator = mockEvaluator();
+        EvaluatorImpl evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
         Bound.BoundCube cube = Bound.cube();
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
@@ -95,7 +95,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
 
     @Test
     void liftedTwinReplaysOneTupleBranchPerListWithPerListColumnConjuncts() throws Exception {
-        RolapEvaluator evaluator = mockEvaluator();
+        EvaluatorImpl evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
         Bound.BoundCube cube = Bound.cube();
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
@@ -142,7 +142,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
 
     @Test
     void columnCoveredByTheListBitKeyIsSkipped() throws Exception {
-        RolapEvaluator evaluator = mockEvaluator();
+        EvaluatorImpl evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
         Bound.BoundCube cube = Bound.cube();
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
@@ -177,7 +177,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
      */
     @Test
     void optimizedSlicerTuplesAppendLastAndThreadTheIsTupleFlag() throws Exception {
-        RolapEvaluator evaluator = mockEvaluator();
+        EvaluatorImpl evaluator = mockEvaluator();
         Bound.BoundCube cube = Bound.cube();
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
         RolapStar.Table marketTable = mock(RolapStar.Table.class);
@@ -212,7 +212,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
 
     @Test
     void aThrowingExpansionMapsToAnEmptyContribution() throws Exception {
-        RolapEvaluator evaluator = mockEvaluator();
+        EvaluatorImpl evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
         Bound.BoundCube cube = Bound.cube();
 
@@ -233,14 +233,14 @@ class SqlContextConstraintSlicerTupleLiftTest {
 
     /** A context evaluator whose only member is a stored measure (no calc gate, no slicer
      *  members); slicer tuples per test. */
-    private static RolapEvaluator mockEvaluator() {
-        RolapEvaluator evaluator = mock(RolapEvaluator.class);
+    private static EvaluatorImpl mockEvaluator() {
+        EvaluatorImpl evaluator = mock(EvaluatorImpl.class);
         when(evaluator.push()).thenReturn(evaluator);
         when(evaluator.getMembers()).thenReturn(new Member[] {Bound.measure()});
         return evaluator;
     }
 
-    private static SqlContextConstraint constraintWith(RolapEvaluator evaluator) throws Exception {
+    private static SqlContextConstraint constraintWith(EvaluatorImpl evaluator) throws Exception {
         SqlContextConstraint scc = mock(SqlContextConstraint.class);
         when(scc.toContribution(any(), any())).thenCallRealMethod();
         when(scc.toContribution(any(), any(),

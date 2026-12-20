@@ -364,7 +364,7 @@ public class PerformanceTest {
 
   /**
    * Tests performance of a larger schema with a large number of result cells. Runs in 186 seconds without
-   * nonAllPositions array in RolapEvaluator. Runs in 14 seconds when RolapEvaluator.getProperty uses
+   * nonAllPositions array in EvaluatorImpl. Runs in 14 seconds when EvaluatorImpl.getProperty uses
    * getNonAllMembers.
    * The performance boost gets more significant as the schema size grows.
    */

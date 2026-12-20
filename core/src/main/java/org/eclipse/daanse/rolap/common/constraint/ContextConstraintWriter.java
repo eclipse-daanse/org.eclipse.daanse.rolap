@@ -80,7 +80,7 @@ public class ContextConstraintWriter {
     // since this will be used to build a cell request, we need to stay with
     // only one member per ordinal in cube.
     // This follows the same line of thought as the setContext in
-    // RolapEvaluator.
+    // EvaluatorImpl.
     TupleConstraintStruct expandedSet = CalculatedMemberExpander.expandSupportedCalculatedMembers( members, evaluator, isTuple );
     members = expandedSet.getMembers();
 

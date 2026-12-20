@@ -53,8 +53,8 @@ import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -96,7 +96,7 @@ public class SqlContextConstraint
     implements MemberChildrenConstraint, TupleConstraint
 {
     private final List<Object> cacheKey;
-    private RolapEvaluator evaluator;
+    private EvaluatorImpl evaluator;
     private boolean strict;
 
     /** Diagnostic: why a context contribution bailed to the recorder (reference) path. */
@@ -300,8 +300,8 @@ public class SqlContextConstraint
     * {@link org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint} member-constraint
     * methods will never accept a calculated member as parent.
     */
-    public SqlContextConstraint(RolapEvaluator evaluator, boolean strict) {
-        this.evaluator = (RolapEvaluator) evaluator.push();
+    public SqlContextConstraint(EvaluatorImpl evaluator, boolean strict) {
+        this.evaluator = evaluator.push();
         this.strict = strict;
         cacheKey = new ArrayList<>();
         cacheKey.add(getClass());
@@ -756,7 +756,7 @@ public class SqlContextConstraint
         }
         try {
             // Throwaway push() copy — never mutate this constraint's (possibly cached) evaluator.
-            RolapEvaluator ev = (RolapEvaluator) evaluator.push();
+            EvaluatorImpl ev = evaluator.push();
             if (parent != null) {
                 ev.setContext(parent);
             }
@@ -1016,7 +1016,7 @@ public class SqlContextConstraint
             // Throwaway push() copy: never mutate this constraint's (possibly cached, reused) evaluator —
             // a mutation would corrupt member/level enumeration for subsequent queries. Copy discarded;
             // no savepoint/restore.
-            RolapEvaluator ev = (RolapEvaluator) evaluator.push();
+            EvaluatorImpl ev = evaluator.push();
             parent.ifPresent(ev::setContext);
             // Slicer routing — mirror ContextConstraintWriter.addContextConstraint: use the
             // tuple-IN Or(And(...)) predicate ONLY when the tuple list is disjoint OR multi-level. A plain
@@ -1028,7 +1028,7 @@ public class SqlContextConstraint
             // first slicer member; output-equal on the certified single-list corpus, whose
             // placeholder column is always covered by the tuple bitkey).
             boolean useSlicerTuplePred = slicerTuples != null && !slicerTuples.isEmpty()
-                && (SlicerAnalyzer.isDisjointTuple(slicerTuples) || evaluator.isMultiLevelSlicerTuple());
+                && (SlicerAnalyzer.isDisjointTuple(slicerTuples) || SlicerAnalyzer.hasMultipleLevelSlicer(evaluator));
             TupleConstraintStruct expanded = ContextConstraintWriter.makeContextConstraintSet(
                 ev, strict, useSlicerTuplePred);
             // Disjoined slicer tuple lists — the calc-set expansion product (e.g. TWO
@@ -1476,7 +1476,7 @@ public class SqlContextConstraint
     }
 
     @Override
-	public RolapEvaluator getEvaluator() {
+	public EvaluatorImpl getEvaluator() {
         return evaluator;
     }
 

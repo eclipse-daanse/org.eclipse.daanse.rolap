@@ -39,7 +39,7 @@ import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.OlapElement;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
-import org.eclipse.daanse.rolap.common.result.RolapCell;
+import org.eclipse.daanse.olap.runtime.RuntimeCell;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
@@ -72,7 +72,7 @@ class DrillThroughFieldListTest {
         + "FROM [Sales]";
     Result result = executeQuery(context.getConnectionWithDefaultRole(), mdx);
 
-    RolapCell rCell = (RolapCell)result.getCell(new int[] { 0, 0 });
+    RuntimeCell rCell = (RuntimeCell)result.getCell(new int[] { 0, 0 });
 
     assertTrue(rCell.canDrillThrough());
 
@@ -130,7 +130,7 @@ class DrillThroughFieldListTest {
         return;
     }
 
-    String actual = rCell.getDrillThroughSQL(attributes, true);
+    String actual = rCell.drillThroughStatement(attributes, true);
     int expectedRowsNumber = 21588;
 
     SqlAssert.assertSqlEqualsIgnoreFormatting(connection, expectedSql, actual, expectedRowsNumber);
@@ -146,7 +146,7 @@ class DrillThroughFieldListTest {
     Connection connection = context.getConnectionWithDefaultRole();
     Result result = executeQuery(connection, mdx);
 
-    RolapCell rCell = (RolapCell)result.getCell(new int[] { 0, 0 });
+    RuntimeCell rCell = (RuntimeCell)result.getCell(new int[] { 0, 0 });
 
     assertTrue(rCell.canDrillThrough());
 
@@ -207,7 +207,7 @@ class DrillThroughFieldListTest {
         return;
     }
 
-    String actual = rCell.getDrillThroughSQL(attributes, true);
+    String actual = rCell.drillThroughStatement(attributes, true);
     int expectedRowsNumber = 21588;
 
     SqlAssert.assertSqlEqualsIgnoreFormatting(connection, expectedSql, actual, expectedRowsNumber);
@@ -224,7 +224,7 @@ class DrillThroughFieldListTest {
     Connection connection = context.getConnectionWithDefaultRole();
     Result result = executeQuery(connection, mdx);
 
-    RolapCell rCell = (RolapCell)result.getCell(new int[] { 0, 0 });
+    RuntimeCell rCell = (RuntimeCell)result.getCell(new int[] { 0, 0 });
 
     assertTrue(rCell.canDrillThrough());
 
@@ -295,7 +295,7 @@ class DrillThroughFieldListTest {
         return;
     }
 
-    String actual = rCell.getDrillThroughSQL(attributes, true);
+    String actual = rCell.drillThroughStatement(attributes, true);
     int expectedRowsNumber = 7;
 
     SqlAssert.assertSqlEqualsIgnoreFormatting(connection, expectedSql, actual, expectedRowsNumber);
@@ -310,7 +310,7 @@ class DrillThroughFieldListTest {
     Connection connection = context.getConnectionWithDefaultRole();
     Result result = executeQuery(connection, mdx);
 
-    RolapCell rCell = (RolapCell)result.getCell(new int[] { 0 });
+    RuntimeCell rCell = (RuntimeCell)result.getCell(new int[] { 0 });
 
     assertTrue(rCell.canDrillThrough());
 
@@ -341,7 +341,7 @@ class DrillThroughFieldListTest {
         return;
     }
 
-    String actual = rCell.getDrillThroughSQL(attributes, true);
+    String actual = rCell.drillThroughStatement(attributes, true);
     int expectedRowsNumber = 25;
 
     SqlAssert.assertSqlEqualsIgnoreFormatting(connection, expectedSql, actual, expectedRowsNumber);
@@ -357,7 +357,7 @@ class DrillThroughFieldListTest {
     Connection connection = context.getConnectionWithDefaultRole();
     Result result = executeQuery(connection, mdx);
 
-    RolapCell rCell = (RolapCell)result.getCell(new int[] { 0 });
+    RuntimeCell rCell = (RuntimeCell)result.getCell(new int[] { 0 });
 
     assertTrue(rCell.canDrillThrough());
 
@@ -410,7 +410,7 @@ class DrillThroughFieldListTest {
         return;
     }
 
-    String actual = rCell.getDrillThroughSQL(attributes, true);
+    String actual = rCell.drillThroughStatement(attributes, true);
     int expectedRowsNumber = 42831;
 
     SqlAssert.assertSqlEqualsIgnoreFormatting(connection, expectedSql, actual, expectedRowsNumber);

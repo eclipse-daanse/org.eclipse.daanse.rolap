@@ -85,7 +85,7 @@ import org.eclipse.daanse.rolap.common.catalog.ContentIdentity;
 import org.eclipse.daanse.rolap.common.catalog.RolapCatalogCache;
 import org.eclipse.daanse.rolap.common.connection.ExternalRolapConnection;
 import org.eclipse.daanse.rolap.common.connection.InternalRolapConnection;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluatorRoot;
 import org.eclipse.daanse.rolap.common.result.RolapResult;
 import org.eclipse.daanse.olap.result.ResultShepherdImpl;
@@ -639,8 +639,10 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     @Override
     public Evaluator createEvaluator(Statement statement) {
+        // an evaluator outside any result: the relational root, which evaluates an expression where it is asked and
+        // knows the member of the connection's writeback scenario
         final RolapEvaluatorRoot root = new RolapEvaluatorRoot(statement);
-        return new RolapEvaluator(root);
+        return new EvaluatorImpl(root);
     };
 
     @Override

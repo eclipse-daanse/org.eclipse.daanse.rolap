@@ -2468,7 +2468,7 @@ class AccessControlTest {
      * returned cell data would be that of the first sibling and would exclude
      * those of the second.
      *
-     * <p>This is because the RolapEvaluator cannot represent default members
+     * <p>This is because the EvaluatorImpl cannot represent default members
      * as multiple members (only a single member is the default member) and
      * because the default member is not the 'all member', it adds a constrain
      * to the SQL for the first member only.

@@ -53,10 +53,10 @@ import org.eclipse.daanse.rolap.common.constraint.CalculatedMemberExpander;
 import org.eclipse.daanse.rolap.common.constraint.ContextConstraintWriter;
 import org.eclipse.daanse.rolap.common.constraint.SlicerAnalyzer;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries;
@@ -78,7 +78,7 @@ public class RolapNativeFilter extends RolapNativeSet {
   public static class FilterConstraint extends SetConstraint {
     Expression filterExpr;
 
-    public FilterConstraint( CrossJoinArg[] args, RolapEvaluator evaluator, Expression filterExpr ) {
+    public FilterConstraint( CrossJoinArg[] args, EvaluatorImpl evaluator, Expression filterExpr ) {
       super( args, evaluator, true );
       this.filterExpr = filterExpr;
     }
@@ -273,7 +273,7 @@ public class RolapNativeFilter extends RolapNativeSet {
           }
         }
       }
-      RolapEvaluator evaluator = getEvaluator();
+      EvaluatorImpl evaluator = getEvaluator();
       for ( Set<Member> slicerSet : SlicerAnalyzer.getSlicerMemberMap( evaluator ).values() ) {
         if ( slicerSet.size() > maxConstraints ) {
           return false;
@@ -298,7 +298,7 @@ public class RolapNativeFilter extends RolapNativeSet {
       }
       key.add( getEvaluator().isNonEmpty() );
 
-      if ( this.getEvaluator() instanceof RolapEvaluator ) {
+      if ( this.getEvaluator() instanceof EvaluatorImpl ) {
         key.add( this.getEvaluator().getSlicerMembers() );
       }
 
@@ -372,7 +372,7 @@ protected boolean restrictMemberTypes() {
   }
 
   @Override
-protected NativeEvaluator createEvaluator( RolapEvaluator evaluator, FunctionDefinition fun, Expression[] args, final boolean enableNativeFilter ) {
+protected NativeEvaluator createEvaluator( EvaluatorImpl evaluator, FunctionDefinition fun, Expression[] args, final boolean enableNativeFilter ) {
     if ( !isEnabled() ) {
       return null;
     }

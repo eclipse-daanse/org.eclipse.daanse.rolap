@@ -34,7 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 
 /**
  * Represents an enumeration {member1, member2, ...}.
@@ -68,7 +68,7 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
     }
 
     private static boolean isArgSizeSupported(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         int argSize)
     {
         boolean argSizeNotSupported = false;
@@ -111,7 +111,7 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
      *   null if not.
      */
     public static CrossJoinArg create(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         final List<Member> args,
         final boolean restrictMemberTypes,
         boolean exclude)

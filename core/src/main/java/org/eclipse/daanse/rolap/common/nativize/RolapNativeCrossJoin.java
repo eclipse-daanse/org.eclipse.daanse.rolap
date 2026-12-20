@@ -45,7 +45,7 @@ import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.function.def.nonemptycrossjoin.NonEmptyCrossJoinFunDef;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.constraint.MeasureConflictDetector;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
@@ -95,7 +95,7 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
     public static class NonEmptyCrossJoinConstraint extends SetConstraint {
         public NonEmptyCrossJoinConstraint(
             CrossJoinArg[] args,
-            RolapEvaluator evaluator)
+            EvaluatorImpl evaluator)
         {
             // Cross join ignores calculated members, including the ones from
             // the slicer.
@@ -125,7 +125,7 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
 
     @Override
 	protected NativeEvaluator createEvaluator(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         FunctionDefinition fun,
         Expression[] args, final boolean enableNativeFilter)
     {
@@ -301,7 +301,7 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
     }
 
     private TupleConstraint buildConstraint(
-        final RolapEvaluator evaluator,
+        final EvaluatorImpl evaluator,
         final FunctionDefinition fun,
         final CrossJoinArg[] cargs, final boolean enableNativeFilter)
     {
@@ -315,7 +315,7 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
     }
 
     private CrossJoinArg[] buildArgs(
-        final RolapEvaluator evaluator, final CrossJoinArg[] cargs, final boolean enableNativeFilter)
+        final EvaluatorImpl evaluator, final CrossJoinArg[] cargs, final boolean enableNativeFilter)
     {
         Set<CrossJoinArg> joinArgs =
             crossJoinArgFactory().buildConstraintFromAllAxes(evaluator, enableNativeFilter);
@@ -328,7 +328,7 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
     }
 
     private void alertCrossJoinNonNative(
-        RolapEvaluator evaluator,
+        EvaluatorImpl evaluator,
         FunctionDefinition fun,
         String reason)
     {

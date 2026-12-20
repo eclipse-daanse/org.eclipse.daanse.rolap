@@ -39,6 +39,9 @@ import org.eclipse.daanse.olap.runtime.RuntimeCube;
 import org.eclipse.daanse.rolap.common.EnumConvertor;
 import org.eclipse.daanse.rolap.common.aggmatcher.ExplicitRules;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
+import org.eclipse.daanse.olap.api.result.DrillThroughRows;
+import org.eclipse.daanse.olap.runtime.RowsBehindCells;
+import org.eclipse.daanse.rolap.common.result.SqlRowsBehind;
 import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.writeback.PendingFact;
@@ -56,7 +59,8 @@ import org.slf4j.LoggerFactory;
  * for the ROLAP tree beside its elements.
  */
 public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.CountsAtomicCells,
-        RuntimeCube.WritesThrough {
+        RuntimeCube.WritesThrough,
+        RowsBehindCells {
 
     private final Cube cube;
     private final RolapStar star;
@@ -218,6 +222,16 @@ public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.Counts
     public void writeback(WritebackSupport support) {
         this.writeback = support;
     }
+    /**
+     * The SQL family writes rows into its writeback table, so a count beside the written measure counts them and an
+     * average takes them in: values are taken in any group, as Mondrian does (Analysis Services takes them in groups of sums
+     * only).
+     */
+    @Override
+    public boolean takesWritesBeside(Measure nonSumming) {
+        return true;
+    }
+
 
     /**
      * {@inheritDoc}
@@ -374,5 +388,22 @@ public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.Counts
     @Override
     public Optional<RolapWritebackTable> writebackTable() {
         return writebackTable;
+    }
+
+    // ---- the rows behind a cell: the SQL family's drill-through, the same for every cube ----
+
+    @Override
+    public DrillThroughRows rows(Ask ask) {
+        return SqlRowsBehind.INSTANCE.rows(ask);
+    }
+
+    @Override
+    public int count(Ask ask) {
+        return SqlRowsBehind.INSTANCE.count(ask);
+    }
+
+    @Override
+    public String statement(Ask ask) {
+        return SqlRowsBehind.INSTANCE.statement(ask);
     }
 }

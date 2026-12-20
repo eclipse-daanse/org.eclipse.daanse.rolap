@@ -43,7 +43,7 @@ import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.rolap.common.NativeEvaluationUnsupportedException;
 import  org.eclipse.daanse.olap.util.Bug;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.olap.result.NonEmptyResult;
 import org.eclipse.daanse.rolap.common.result.RolapResult;
 import org.eclipse.daanse.rolap.common.sql.SqlConstraintFactory;
@@ -4593,11 +4593,11 @@ class NonEmptyTest extends BatchTestCase {
   }
 
 
-  RolapEvaluator getEvaluator( Result res, int[] pos ) {
+  EvaluatorImpl getEvaluator( Result res, int[] pos ) {
     while ( res instanceof NonEmptyResult ) {
       res = ( (NonEmptyResult) res ).underlying;
     }
-    return (RolapEvaluator) ( (RolapResult) res ).getEvaluator( pos );
+    return (EvaluatorImpl) ( (RolapResult) res ).getEvaluator( pos );
   }
 
   @Test

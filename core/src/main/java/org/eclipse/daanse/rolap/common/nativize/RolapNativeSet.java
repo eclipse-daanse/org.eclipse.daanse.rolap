@@ -57,7 +57,6 @@ import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.exceptions.ResultStyleException;
 import org.eclipse.daanse.olap.fun.sort.Sorter;
 import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
-import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.SqlTupleReader;
 import org.eclipse.daanse.rolap.common.TupleReader;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
@@ -66,7 +65,7 @@ import org.eclipse.daanse.olap.evaluator.NativeEvaluatorFactory;
 import org.eclipse.daanse.rolap.common.constraint.MemberConstraintWriter;
 import org.eclipse.daanse.rolap.common.constraint.MemberExcludeConstraint;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
+import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
@@ -100,11 +99,11 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
     @Override
     public final NativeEvaluator createEvaluator(Evaluator evaluator, FunctionDefinition fun, Expression[] args,
             final boolean enableNativeFilter) {
-        return createEvaluator((RolapEvaluator) evaluator, fun, args, enableNativeFilter);
+        return createEvaluator((EvaluatorImpl) evaluator, fun, args, enableNativeFilter);
     }
 
     /** The relational form: the evaluator is the ROLAP one. */
-    protected abstract NativeEvaluator createEvaluator(RolapEvaluator evaluator, FunctionDefinition fun,
+    protected abstract NativeEvaluator createEvaluator(EvaluatorImpl evaluator, FunctionDefinition fun,
             Expression[] args, final boolean enableNativeFilter);
 
   protected static final Logger LOGGER =
@@ -192,7 +191,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
 
     SetConstraint(
       CrossJoinArg[] args,
-      RolapEvaluator evaluator,
+      EvaluatorImpl evaluator,
       boolean strict ) {
       super( evaluator, strict );
       this.args = args;
@@ -925,10 +924,10 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
    * @param evaluator     Evaluation context to modify
    * @param cargs         Cross join arguments
    * @param storedMeasure Stored measure
-   * @see RolapAggregationManager#makeRequest(RolapEvaluator)
+   * @see org.eclipse.daanse.rolap.common.RolapAggregationManager#makeRequest(org.eclipse.daanse.olap.api.element.Member[])
    */
   public void overrideContext(
-    RolapEvaluator evaluator,
+    EvaluatorImpl evaluator,
     CrossJoinArg[] cargs,
     Member storedMeasure ) {
     CatalogReader schemaReader = evaluator.getCatalogReader();

@@ -57,7 +57,6 @@ import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
-import org.eclipse.daanse.rolap.common.evaluator.RolapEvaluator;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -113,7 +112,7 @@ public class RolapNativeSql {
      * @return false if one or more saved measures are not
      * from the same star (or aggStar if defined), true otherwise.
      *
-     * @see RolapAggregationManager#makeRequest(RolapEvaluator)
+     * @see RolapAggregationManager#makeRequest(EvaluatorImpl)
      */
     private boolean saveStoredMeasure(Member m) {
         if (aggStar != null && !storedMeasureIsPresentOnAggStar(m)) {
