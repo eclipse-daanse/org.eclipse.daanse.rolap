@@ -27,10 +27,10 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.constraint.MemberConstraintWriter;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -160,18 +160,18 @@ public class RolapNativeTopCount extends RolapNativeSet {
          */
         @Override
         protected ContributionResult toContribution(
-            Cube baseCube, AggStar aggStar, CalcLift lift) {
-            return contribution(baseCube, aggStar, true, lift);
+            StarMeasureGroupBinding factGroup, AggStar aggStar, CalcLift lift) {
+            return contribution(factGroup, aggStar, true, lift);
         }
 
         private ContributionResult contribution(
-            Cube baseCube, AggStar aggStar, boolean liftNonStoredOrder, CalcLift lift) {
+            StarMeasureGroupBinding factGroup, AggStar aggStar, boolean liftNonStoredOrder, CalcLift lift) {
             if (aggStar != null && orderByExpr != null) {
                 // Agg routing: compile the order node through the agg-aware
                 // generateTopCountOrderByNode channel — the stored-measure direct build below
                 // projects the BASE star measure column, which is wrong on an agg read (the agg
                 // fact carries the substituted measure column).
-                return nonStoredOrderContribution(baseCube, aggStar, lift);
+                return nonStoredOrderContribution(factGroup, aggStar, lift);
             }
             if (!(orderByExpr instanceof MemberExpression me)
                 || !Star.isStored(me.getMember())
@@ -185,12 +185,12 @@ public class RolapNativeTopCount extends RolapNativeSet {
                         // nonStoredOrderContribution.
                         throw dead("topcount-order-not-stored-measure");
                     }
-                    return nonStoredOrderContribution(baseCube, aggStar, lift);
+                    return nonStoredOrderContribution(factGroup, aggStar, lift);
                 }
-                return naturalOrderContribution(baseCube);
+                return naturalOrderContribution(factGroup);
             }
             ContributionResult base =
-                super.toContribution(baseCube, aggStar, lift);
+                super.toContribution(factGroup, aggStar, lift);
             if (!base.isSupported()) {
                 return bail("topcount-base-context-empty");
             }
@@ -229,9 +229,9 @@ public class RolapNativeTopCount extends RolapNativeSet {
          * inherited context is not expressible or the order compiler fails / yields no node.
          */
         private ContributionResult
-            nonStoredOrderContribution(Cube baseCube, AggStar aggStar, CalcLift lift) {
+            nonStoredOrderContribution(StarMeasureGroupBinding factGroup, AggStar aggStar, CalcLift lift) {
             ContributionResult base =
-                super.toContribution(baseCube, aggStar, lift);
+                super.toContribution(factGroup, aggStar, lift);
             if (!base.isSupported()) {
                 return bail("topcount-candidate-base-context-empty");
             }
@@ -301,7 +301,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
          * member restriction return {@link java.util.Optional#empty()}.
          */
         private ContributionResult
-            naturalOrderContribution(Cube baseCube) {
+            naturalOrderContribution(StarMeasureGroupBinding factGroup) {
             if (args.length != 1) {
                 // The non-join branch applies no constraint at all for multi-arg sets (isValid()
                 // rejects them before evaluator creation) — mirror "adds nothing".
@@ -338,7 +338,7 @@ public class RolapNativeTopCount extends RolapNativeSet {
             }
             Optional<ConstraintContribution.ColumnPredicate> argCp =
                 MemberConstraintWriter.memberConstraintContribution(
-                    baseCube, argMembers, argRestrict, argExclude);
+                    factGroup, argMembers, argRestrict, argExclude);
             if (argCp.isEmpty()) {
                 if (argMembers.stream().allMatch(Member::isAll)) {
                     // An all-member set restricts nothing on this no-join path.

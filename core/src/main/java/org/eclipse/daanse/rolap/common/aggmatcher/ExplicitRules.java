@@ -134,7 +134,18 @@ public class ExplicitRules {
          * the fact table. A cube whose facts are no table has none (Mondrian: aggregates need a fact table).
          */
         public static ExplicitRules.Group make(final Cube cube, final CubeFacts facts) {
-            Group group = new Group(cube);
+            return make(cube, facts, null);
+        }
+
+        /**
+         * The rules the facts of a measure group over a table of its own declare, kept per group: read
+         * against the group's star, named after the cube.
+         *
+         * @param star the star the rules match against; {@code null} for the cube's own
+         */
+        public static ExplicitRules.Group make(final Cube cube,
+                final CubeFacts facts, final RolapStar star) {
+            Group group = new Group(cube, star);
 
             if (facts.source() instanceof RelationalSource.Table) {
                 for (AggregationExcludeDef aggExclude : facts.aggregationExcludes()) {
@@ -158,11 +169,18 @@ public class ExplicitRules {
         }
 
         private final Cube cube;
+        private final RolapStar star;
         private List<TableDef> tableDefs;
         private List<Exclude> excludes;
 
         public Group(final Cube cube) {
+            this(cube, null);
+        }
+
+        /** @param star the star the rules match against; {@code null} for the cube's own */
+        public Group(final Cube cube, final RolapStar star) {
             this.cube = cube;
+            this.star = star;
             this.excludes = Collections.emptyList();
             this.tableDefs = Collections.emptyList();
         }
@@ -175,10 +193,10 @@ public class ExplicitRules {
         }
 
         /**
-         * Get the RolapStar associated with this Group's RolapCube.
+         * The star the rules match against: the cube's, or that of a measure group over a table of its own.
          */
         public RolapStar getStar() {
-            return Star.of(getCube()).star();
+            return star != null ? star : Star.of(getCube()).star();
         }
 
         /**
@@ -915,7 +933,7 @@ public class ExplicitRules {
                                         names.get(1).toString()));
                             }
                         }
-                        RolapStar star = Star.of(cube).star();
+                        RolapStar star = ExplicitRules.TableDef.this.getStar();
                         rolapMeasure =
                             names.get(1) instanceof NameSegment nameSegment
                                 ? star.getFactTable().lookupMeasureByName(

@@ -29,10 +29,10 @@
 package org.eclipse.daanse.rolap.common.constraint;
 
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -110,8 +110,8 @@ public class LevelConstraintGenerator {
    * substitution exists.
    */
   public static Optional<Predicate> constrainLevelPredicate(
-      Level level, Cube baseCube, AggStar aggStar, String[] columnValue, boolean caseSensitive ) {
-    RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
+      Level level, StarMeasureGroupBinding factGroup, AggStar aggStar, String[] columnValue, boolean caseSensitive ) {
+    RolapStar.Column column = Star.of( level ).starKeyColumn( factGroup );
     org.eclipse.daanse.sql.statement.api.expression.SqlExpression colNode;
     Datatype datatype;
     if ( column != null ) {

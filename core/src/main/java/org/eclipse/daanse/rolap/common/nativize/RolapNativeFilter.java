@@ -27,7 +27,7 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
-import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -139,7 +139,7 @@ public class RolapNativeFilter extends RolapNativeSet {
      */
     @Override
     protected ContributionResult toContribution(
-        Cube baseCube, AggStar aggStar, CalcLift lift ) {
+        StarMeasureGroupBinding factGroup, AggStar aggStar, CalcLift lift ) {
       Optional<Predicate> having;
       try {
         // Compile against a scratch seam: the emitted node is self-contained (columns carry their table
@@ -156,7 +156,7 @@ public class RolapNativeFilter extends RolapNativeSet {
       }
       if ( getEvaluator().isNonEmpty() || isJoinRequired() ) {
         ContributionResult base =
-            super.toContribution( baseCube, aggStar, lift );
+            super.toContribution( factGroup, aggStar, lift );
         if ( !base.isSupported() ) {
           return bail( "filter-base-context-empty" );
         }

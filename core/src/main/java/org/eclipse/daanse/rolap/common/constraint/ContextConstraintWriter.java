@@ -28,8 +28,8 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
-import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -137,7 +137,7 @@ public class ContextConstraintWriter {
    * ({@link org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator#toPredicate}) and add the
    * predicate's columns' tables to its join set, instead of {@code addToFrom}-mutating a query.
    */
-  static StarPredicate getSlicerTuplesPredicatePure( TupleList tupleList, Cube baseCube ) {
+  static StarPredicate getSlicerTuplesPredicatePure( TupleList tupleList, StarMeasureGroupBinding factGroup ) {
     List<StarPredicate> tupleListPredicate = new ArrayList<>();
     for ( List<Member> tuple : tupleList ) {
       List<StarPredicate> predicateList = new ArrayList<>();
@@ -149,7 +149,7 @@ public class ContextConstraintWriter {
             continue;
           }
           Level level = currMember.getLevel();
-          RolapStar.Column column = Star.of(( level )).starKeyColumn( baseCube );
+          RolapStar.Column column = Star.of(( level )).starKeyColumn( factGroup );
           memberList.add( new MemberColumnPredicate( column, currMember ) );
           if ( level.isUnique() ) {
             break;

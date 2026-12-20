@@ -55,7 +55,7 @@ class DistinctCountGroupsTest {
         assertEquals(List.of("Amount", "Customers", "Units"), names(cube.measureGroups().get(0)).subList(0, 3));
         assertEquals(List.of("Customers2", "After"), names(cube.measureGroups().get(1)));
         // the group of its own reads the cube's facts and varies by every dimension, as one group does
-        assertEquals(null, cube.measureGroups().get(1).facts());
+        assertEquals(false, cube.measureGroups().get(1).hasFactsOfItsOwn());
         assertEquals(List.of(), cube.measureGroups().get(1).dimensions());
     }
 

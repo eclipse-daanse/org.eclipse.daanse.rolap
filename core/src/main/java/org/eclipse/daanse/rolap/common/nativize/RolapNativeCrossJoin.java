@@ -214,7 +214,7 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
             return null;
         }
 
-        if (Star.isVirtual(cube)
+        if (Star.readsThroughGroups(cube)
             && !evaluator.getQuery().nativeCrossJoinVirtualCube())
         {
             // Something in the query at large (namely, some unsupported

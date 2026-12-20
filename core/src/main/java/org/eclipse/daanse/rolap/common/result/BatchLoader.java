@@ -1031,7 +1031,7 @@ public class BatchLoader {
         }
 
         private void generateAggregateSql() {
-            if (cube == null || Star.of(cube).isVirtual()) {
+            if (cube == null || Star.readsThroughGroups(cube)) {
                 final StringBuilder buf = new StringBuilder(64);
                 buf.append(
                     "AggGen: Sorry, can not create SQL for virtual Cube \"")

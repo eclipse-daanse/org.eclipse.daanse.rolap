@@ -15,8 +15,6 @@ package org.eclipse.daanse.rolap.common.binding;
 import java.util.List;
 import java.util.Optional;
 
-import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
@@ -109,14 +107,9 @@ public final class SqlLevelBinding implements StarLevelBinding {
         return closureColumn;
     }
 
-    /** The closure column as a cube the cells are read from has it: the base cube's for a virtual cube. */
-    RolapStar.Column closureColumn(Cube baseCube) {
-        Cube own = level.getHierarchy().getDimension().getCube();
-        if (baseCube != null && Star.isVirtual(own)) {
-            Level base = baseLevel(baseCube);
-            return base == null ? null : ((SqlLevelBinding) Star.of(base)).closureColumn();
-        }
-        return closureColumn;
+    /** The closure column as the group the cells are read in has it (the fact cube's, for a folded cube). */
+    RolapStar.Column closureColumn(StarMeasureGroupBinding factGroup) {
+        return factGroup == null ? closureColumn : factGroup.closureColumn(level);
     }
 
     /** The table alias the key expression names, where it names one (RolapLevel.getTableName). */
@@ -135,28 +128,9 @@ public final class SqlLevelBinding implements StarLevelBinding {
     }
 
     @Override
-    public RolapStar.Column starKeyColumn(Cube baseCube) {
-        // a virtual cube's level has no column of its own: the base cube's level of the same name has
-        // (RolapCubeLevel.getBaseStarKeyColumn)
-        Cube own = level.getHierarchy().getDimension().getCube();
-        if (baseCube != null && Star.isVirtual(own)) {
-            Level base = baseLevel(baseCube);
-            return base == null ? null : Star.of(base).starKeyColumn();
-        }
-        return starKeyColumn;
-    }
-
-    private Level baseLevel(Cube baseCube) {
-        Hierarchy baseHierarchy = Star.of(baseCube).baseHierarchy(level.getHierarchy());
-        if (baseHierarchy == null) {
-            return null;
-        }
-        for (Level candidate : Star.modelLevels(baseHierarchy)) {
-            if (candidate.getName().equals(level.getName())) {
-                return candidate;
-            }
-        }
-        return null;
+    public RolapStar.Column starKeyColumn(StarMeasureGroupBinding factGroup) {
+        // a folded cube's level has no column of its own: the group answers with its fact cube's level of the same name
+        return factGroup == null ? starKeyColumn : factGroup.starKeyColumn(level);
     }
 
     @Override
@@ -235,7 +209,7 @@ public final class SqlLevelBinding implements StarLevelBinding {
     }
 
     @Override
-    public boolean constrainRequest(Member member, Cube baseCube, CellRequest request) {
-        return reader.constrainRequest(member, baseCube, request);
+    public boolean constrainRequest(Member member, StarMeasureGroupBinding factGroup, CellRequest request) {
+        return reader.constrainRequest(member, factGroup, request);
     }
 }

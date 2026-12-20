@@ -60,7 +60,7 @@ class ContextContributionLazySlicerExpansionTest {
              MockedStatic<SlicerAnalyzer> slicer = mockStatic(SlicerAnalyzer.class)) {
             stubExpansionSeams(writer, agg, new RolapStar.Column[0], new Object[0]);
 
-            assertThat(scc.toContribution(Bound.cube(), null).isSupported())
+            assertThat(scc.toContribution(Bound.group(Bound.cube()), null).isSupported())
                 .as("zero-column context translates to the EMPTY (supported, unrestricted) contribution")
                 .isTrue();
 
@@ -91,7 +91,7 @@ class ContextContributionLazySlicerExpansionTest {
             joinPlanner.when(() -> JoinPlanner.expressionFor(column)).thenReturn(
                 Expressions.star());
 
-            assertThat(scc.toContribution(Bound.cube(), null).isSupported()).isTrue();
+            assertThat(scc.toContribution(Bound.group(Bound.cube()), null).isSupported()).isTrue();
 
             // The loop's first processed column fetches the map, exactly once.
             slicer.verify(() -> SlicerAnalyzer.getSlicerMemberMap(any()));
@@ -127,7 +127,7 @@ class ContextContributionLazySlicerExpansionTest {
             joinPlanner.when(() -> JoinPlanner.expressionFor(column)).thenReturn(
                 Expressions.star());
 
-            assertThat(scc.toContribution(Bound.cube(), null).isSupported())
+            assertThat(scc.toContribution(Bound.group(Bound.cube()), null).isSupported())
                 .as("the executed LIFTED dispatch expands and translates under a result root")
                 .isTrue();
 

@@ -27,6 +27,8 @@ package org.eclipse.daanse.rolap.common.aggmatcher;
 
 import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.olap.api.element.MeasureGroup;
+import org.eclipse.daanse.rolap.common.binding.SqlFactTableGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import java.sql.SQLException;
 import java.text.MessageFormat;
@@ -301,6 +303,15 @@ public class AggTableManager {
             new ArrayList<>();
         for (Cube cube : Star.of(schema).cubesWithStar(star)) {
             Star.of(cube).aggregationRules().filter(ExplicitRules.Group::hasRules).ifPresent(aggGroups::add);
+        }
+        // and the measure groups over a table of their own whose star it is
+        for (Cube cube : schema.getCubes()) {
+            for (MeasureGroup group : cube.getMeasureGroups()) {
+                if (Star.of(group) instanceof SqlFactTableGroupBinding own
+                        && own.star() == star) {
+                    own.aggregationRules().filter(ExplicitRules.Group::hasRules).ifPresent(aggGroups::add);
+                }
+            }
         }
         return aggGroups;
     }

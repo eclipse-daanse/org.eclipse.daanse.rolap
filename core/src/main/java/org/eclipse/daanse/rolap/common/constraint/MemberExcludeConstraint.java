@@ -25,11 +25,11 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.Cube;
 import static java.util.Arrays.asList;
 
 import java.util.ArrayList;
@@ -145,7 +145,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
     }
 
     @Override
-    public ContributionResult toContribution(Cube baseCube, AggStar aggStar) {
+    public ContributionResult toContribution(StarMeasureGroupBinding factGroup, AggStar aggStar) {
         if (aggStar != null) {
             return bail("exclude-agg-star");
         }
@@ -155,7 +155,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
         if (csc != null) {
             // The csc composition is the live path where composable —
             // non-composable shapes keep the logged exclude-csc-* bails (→ recorder).
-            return toContributionCscComposition(baseCube);
+            return toContributionCscComposition(factGroup);
         }
         // Mirror addMemberConstraint's first-unique-parent scan to derive fromLevel.
         Member firstUniqueParent = excludes.get(0);
@@ -167,7 +167,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
             (firstUniqueParent != null) ? firstUniqueParent.getLevel() : null;
         Optional<List<Predicate>> parts =
             MemberConstraintWriter.generateSingleValueInPredicatePure(
-                baseCube, excludes, firstUniqueParentLevel, true, true, true);
+                factGroup, excludes, firstUniqueParentLevel, true, true, true);
         if (parts.isEmpty()) {
             return bail("exclude-not-expressible-as-predicates");
         }
@@ -202,14 +202,14 @@ public class MemberExcludeConstraint implements TupleConstraint {
      * never joins the fact; {@link #addConstraintOps} is empty). Anything non-composable bails with a
      * grep-stable {@code exclude-csc-*} reason.
      */
-    private ContributionResult toContributionCscComposition(Cube baseCube) {
+    private ContributionResult toContributionCscComposition(StarMeasureGroupBinding factGroup) {
         if (excludes.isEmpty()) {
             return bail("exclude-csc-empty-excludes"); // defensive — toContribution bails earlier
         }
         Hierarchy hierarchy = level.getHierarchy();
-        if (!level.isAll() && Star.isCubeHierarchy(hierarchy)
-                && baseCube != null && !Star.sameElement(Star.of(hierarchy).cube(), baseCube)) {
-            hierarchy = Star.of(baseCube).baseHierarchy(hierarchy);
+        if (!level.isAll() && Star.isCubeHierarchy(hierarchy) && factGroup != null) {
+            // the hierarchy of the cube whose facts the group reads (a folded cube's own has no columns)
+            hierarchy = factGroup.factHierarchy(hierarchy);
             if (hierarchy == null) {
                 return bail("exclude-csc-no-base-hierarchy");
             }
@@ -227,7 +227,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
             if (Star.sameElement(currLevel, this.level)) {
                 Optional<ConstraintContribution.ColumnPredicate> cp =
                     MemberConstraintWriter.memberConstraintContributionFactoredExclude(
-                        baseCube, excludes, true);
+                        factGroup, excludes, true);
                 if (cp.isEmpty()) {
                     return bail("exclude-csc-exclude-inexpressible");
                 }
@@ -238,7 +238,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
                 if (cja.getLevel() == null || !Star.sameElement(cja.getLevel(), currLevel)) {
                     continue;
                 }
-                ArgConjunct arg = cscArgConjunct(baseCube, cja);
+                ArgConjunct arg = cscArgConjunct(factGroup, cja);
                 if (arg == null) {
                     return bail("exclude-csc-arg-inexpressible");
                 }
@@ -251,7 +251,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
                 List<Member> roleMembers = roles.get(currLevel);
                 Optional<ConstraintContribution.ColumnPredicate> cp =
                     MemberConstraintWriter.memberConstraintContributionFactored(
-                        baseCube, roleMembers, true, false);
+                        factGroup, roleMembers, true, false);
                 if (cp.isPresent()) {
                     conjuncts.add(cp.get().predicate());
                 } else {
@@ -285,7 +285,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
      * ({@code canApplyCrossJoinArgConstraint}) or base-cube gate here: {@code addLevelConstraintOps}
      * applies every level-matching arg unconditionally, so the twin does too.
      */
-    private ArgConjunct cscArgConjunct(Cube baseCube, CrossJoinArg cja) {
+    private ArgConjunct cscArgConjunct(StarMeasureGroupBinding factGroup, CrossJoinArg cja) {
         List<Member> argMembers;
         boolean argRestrict;
         boolean argExclude;
@@ -313,7 +313,7 @@ public class MemberExcludeConstraint implements TupleConstraint {
         }
         Optional<ConstraintContribution.ColumnPredicate> cp =
             MemberConstraintWriter.memberConstraintContribution(
-                baseCube, argMembers, argRestrict, argExclude);
+                factGroup, argMembers, argRestrict, argExclude);
         if (cp.isEmpty()) {
             boolean addsNothing = argMembers.stream().allMatch(Member::isAll)
                 || argMembers.stream().allMatch(m -> m.isCalculated() && !m.isParentChildLeaf());

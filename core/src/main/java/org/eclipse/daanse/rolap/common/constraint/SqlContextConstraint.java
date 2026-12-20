@@ -26,11 +26,12 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import java.util.LinkedHashMap;
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.olap.api.element.StoredMeasure;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -166,20 +167,22 @@ public class SqlContextConstraint
             return false;
         }
         Cube cube = context.getCube();
-        if (disallowVirtualCube && Star.isVirtual(cube)) {
+        if (disallowVirtualCube && Star.readsThroughGroups(cube)) {
             return false;
         }
-        if (Star.isVirtual(cube)) {
+        if (Star.readsThroughGroups(cube)) {
             Query query = context.getQuery();
-            Set<Cube> baseCubes = new HashSet<>();
-            List<Cube> baseCubeList = new ArrayList<>();
-            if (!findVirtualCubeBaseCubes(query, baseCubes, baseCubeList)) {
+            // if no measures are explicitly referenced, the default measure is
+            if (query.getMeasuresMembers().isEmpty()) {
+                Dimension dimension = query.getCube().getDimensions().getFirst();
+                query.addMeasuresMembers(dimension.getHierarchy().getDefaultMember());
+            }
+            if (measureGroupsOf(query).isEmpty()) {
                 return false;
             }
             if (levels == null) {
                 throw new IllegalArgumentException("levels should not be null");
             }
-            query.setBaseCubes(baseCubeList);
         }
 
         if (MeasureConflictDetector.measuresConflictWithMembers(
@@ -210,82 +213,46 @@ public class SqlContextConstraint
     }
 
     /**
-     * Locates base cubes related to the measures referenced in the query.
+     * The measure groups the measures of a query are read in, by the stars they read: the groups of its
+     * stored measures and of the stored measures its calculated ones name, one per fact cube, in the order
+     * met. What the readers of a folded cube join to, asked of the query's measures rather than kept on the
+     * query.
      *
-     * @param query query referencing the virtual cube
-     * @param baseCubes set of base cubes
-     *
-     * @return true if valid measures exist
+     * @param query the query
+     * @return the groups, empty when no measure reads facts
      */
-    private static boolean findVirtualCubeBaseCubes(
-        Query query,
-        Set<Cube> baseCubes,
-        List<Cube> baseCubeList)
-    {
-        // Gather the unique set of level-to-column maps corresponding
-        // to the underlying star/cube where the measure column
-        // originates from.
-        Set<Member> measureMembers = query.getMeasuresMembers();
-        // if no measures are explicitly referenced, just use the default
-        // measure
-        if (measureMembers.isEmpty()) {
-            Cube cube = query.getCube();
-            Dimension dimension = cube.getDimensions().getFirst();
-            query.addMeasuresMembers(
-                dimension.getHierarchy().getDefaultMember());
-        }
+    public static List<StarMeasureGroupBinding> measureGroupsOf(Query query) {
+        Map<String, StarMeasureGroupBinding> byFacts = new LinkedHashMap<>();
         for (Member member : query.getMeasuresMembers()) {
             if (Star.isStored(member)) {
-                addMeasure(
-                    (StoredMeasure) member, baseCubes, baseCubeList);
+                addGroup(member, byFacts);
             } else if (Star.formulaOf(member) != null) {
-                findMeasures(Star.formulaOf(member), baseCubes, baseCubeList);
+                findMeasures(Star.formulaOf(member), byFacts);
             }
         }
-
-        return !baseCubes.isEmpty();
+        return List.copyOf(byFacts.values());
     }
 
-    /**
-     * Adds information regarding a stored measure to maps
-     *
-     * @param measure the stored measure
-     * @param baseCubes set of base cubes
-     */
-    private static void addMeasure(
-        StoredMeasure measure,
-        Set<Cube> baseCubes,
-        List<Cube> baseCubeList)
-    {
-        Cube baseCube = measure.getCube();
-        if (baseCubes.add(baseCube)) {
-            baseCubeList.add(baseCube);
+    /** Adds the group a stored measure is read in, unless a group over the same facts is there. */
+    private static void addGroup(Member measure, Map<String, StarMeasureGroupBinding> byFacts) {
+        StarMeasureGroupBinding group = Star.groupOf(measure);
+        if (group != null) {
+            byFacts.putIfAbsent(group.factsKey(), group);
         }
     }
 
-    /**
-     * Extracts the stored measures referenced in an expression
-     *
-     * @param exp expression
-     * @param baseCubes set of base cubes
-     */
-    private static void findMeasures(
-        Expression exp,
-        Set<Cube> baseCubes,
-        List<Cube> baseCubeList)
-    {
+    /** The stored measures an expression names, through the calculated members it names. */
+    private static void findMeasures(Expression exp, Map<String, StarMeasureGroupBinding> byFacts) {
         if (exp instanceof MemberExpression memberExpr) {
             Member member = memberExpr.getMember();
             if (Star.isStored(member)) {
-                addMeasure(
-                    (StoredMeasure) member, baseCubes, baseCubeList);
+                addGroup(member, byFacts);
             } else if (Star.formulaOf(member) != null) {
-                findMeasures(Star.formulaOf(member), baseCubes, baseCubeList);
+                findMeasures(Star.formulaOf(member), byFacts);
             }
         } else if (exp instanceof ResolvedFunCallImpl funCall) {
-            Expression [] args = funCall.getArgs();
-            for (Expression arg : args) {
-                findMeasures(arg, baseCubes, baseCubeList);
+            for (Expression arg : funCall.getArgs()) {
+                findMeasures(arg, byFacts);
             }
         }
     }
@@ -332,11 +299,9 @@ public class SqlContextConstraint
             cacheKey.addAll(list);
         }
 
-        // MONDRIAN-2597
-        //For virtual cube we add all base cubes
-        //associated with this virtual cube to the key
-        if (Star.isVirtual(evaluator.getCube())) {
-            cacheKey.addAll(Star.of(evaluator.getCube()).baseCubes());
+        // MONDRIAN-2597: a cube without a star of its own adds the cubes its groups read to the key
+        if (Star.readsThroughGroups(evaluator.getCube())) {
+            cacheKey.addAll(Star.factCubesOf(evaluator.getCube()));
         }
     }
 
@@ -361,7 +326,7 @@ public class SqlContextConstraint
      */
     @Override
     public ContributionResult toContribution(
-        Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         AggStar aggStar,
         Member parent)
     {
@@ -371,7 +336,7 @@ public class SqlContextConstraint
         // The member-children form takes no set composition (mirrored by the lifted parent twin),
         // so the class's executed calc mode is applied to the plain context leg directly: LIFTED
         // for EVERY family (plain context, Filter, TopCount and the SetConstraint/NECJ family).
-        return contextContribution(baseCube, aggStar, Optional.of(parent),
+        return contextContribution(factGroup, aggStar, Optional.of(parent),
             executedCalcLift());
     }
 
@@ -381,7 +346,7 @@ public class SqlContextConstraint
      */
     @Override
     public ContributionResult toContribution(
-        Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         AggStar aggStar)
     {
         // ONE executed dispatch for the whole family: the class's executed calc mode is
@@ -389,7 +354,7 @@ public class SqlContextConstraint
         // (Filter/TopCount/CrossJoin — subclasses of RolapNativeSet.SetConstraint) composes its
         // cross-join args / HAVING / native order over the base leg in its own mode. This 2-arg
         // variant is consumed only by the tuple reader.
-        return toContribution(baseCube, aggStar, executedCalcLift());
+        return toContribution(factGroup, aggStar, executedCalcLift());
     }
 
     /**
@@ -444,9 +409,9 @@ public class SqlContextConstraint
      * {@link #executedCalcLift()} (per-class — the one-override revert switch).
      */
     protected ContributionResult toContribution(
-        Cube baseCube, AggStar aggStar, CalcLift lift)
+        StarMeasureGroupBinding factGroup, AggStar aggStar, CalcLift lift)
     {
-        return contextContribution(baseCube, aggStar, Optional.empty(), lift);
+        return contextContribution(factGroup, aggStar, Optional.empty(), lift);
     }
 
     /**
@@ -520,7 +485,8 @@ public class SqlContextConstraint
             return AggWhereResult.BAIL;
         }
         try {
-            Cube cube = evaluator.getCube();
+            // the evaluator's cube has facts of its own on this path (a folded one never chooses an agg star)
+            StarMeasureGroupBinding cube = Star.groupOf(evaluator.getCube());
             // The parenthesised parent-key group (addMemberConstraint), agg-substituted. A null return
             // signals an unresolvable / missing-agg column -> recorder path.
             Optional<Predicate> parentGroup =
@@ -737,7 +703,7 @@ public class SqlContextConstraint
         aggContextColumnPredicates(AggStar aggStar, Member parent)
     {
         Cube cube = evaluator.getCube();
-        if (Star.isVirtual(cube)) {
+        if (Star.readsThroughGroups(cube)) {
             // The base cube identification (a stored context measure) is not reproduced in this twin.
             return null;
         }
@@ -830,7 +796,7 @@ public class SqlContextConstraint
      * {@code MemberConstraintWriter.addMemberConstraint} for one member).
      */
     protected Optional<Predicate>
-        aggMemberKeyGroup(AggStar aggStar, Cube cube, Member parent)
+        aggMemberKeyGroup(AggStar aggStar, StarMeasureGroupBinding group, Member parent)
     {
         List<Predicate> equalities = new ArrayList<>();
         for (Member m = parent; m != null && !m.isAll(); m = m.getParentMember()) {
@@ -840,7 +806,7 @@ public class SqlContextConstraint
                     Predicates.or(List.of()));
             }
             Level level = m.getLevel();
-            RolapStar.Column column = Star.of( level ).starKeyColumn( cube );
+            RolapStar.Column column = Star.of( level ).starKeyColumn( group );
             if (column == null) {
                 return null;
             }
@@ -926,7 +892,7 @@ public class SqlContextConstraint
      * outside the simple scope.
      */
     private ContributionResult contextContribution(
-        Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         AggStar aggStar,
         Optional<Member> parent,
         CalcLift lift)
@@ -938,11 +904,15 @@ public class SqlContextConstraint
         // bails with a precise reason below ("agg-missing-column" / "agg-slicer-tuple" /
         // "agg-role-access" / "agg-parent-key"). A consumer that hard-routes `aggStar != null` to
         // the QueryRecorder BEFORE calling toContribution passes a null aggStar here.
-        Cube cube = (baseCube != null) ? baseCube : evaluator.getCube();
-        if (Star.isVirtual(cube)) {
+        Cube cube = (factGroup != null) ? factGroup.factCube() : evaluator.getCube();
+        // the group the columns are read in: the one handed in, the context measure's in a folded cube, else the
+        // cube's own
+        StarMeasureGroupBinding group = factGroup;
+        // a group handed in with a star of its own -- one over a fact table of its own -- is read as it is
+        if (Star.readsThroughGroups(cube) && (group == null || group.star() == null)) {
             // A virtual cube owns no star of its own: every column resolution below must run
             // against a base cube (RolapCubeLevel.getBaseStarKeyColumn resolves a virtual level
-            // through baseCube.findBaseCubeLevel). The level-reading callers pin a stored measure
+            // through factGroup.findBaseCubeLevel). The level-reading callers pin a stored measure
             // of the target base cube into the context before building (one union arm per base
             // cube), so the context measure identifies the base cube this translation must use —
             // the same cube the recorded arm was handed. A non-stored context measure leaves the
@@ -951,10 +921,15 @@ public class SqlContextConstraint
                     && evaluator.getMembers()[0] instanceof StoredMeasure storedMeasure)) {
                 return bail("virtual-cube-context-measure");
             }
-            cube = storedMeasure.getCube();
-            if (cube == null || Star.isVirtual(cube)) {
+            // the context measure's group: a base cube's for a fold, a group's own fact table for a cube over the
+            // fact tables of its groups
+            group = Star.groupOf(storedMeasure);
+            if (group == null || group.star() == null) {
                 return bail("virtual-cube-base-unresolved");
             }
+            cube = group.factCube();
+        } else if (group == null) {
+            group = Star.groupOf(cube);
         }
         // Tuple / disjoint slicers and role-based access are out of the simple scope.
         TupleList slicerTuples =
@@ -1097,10 +1072,10 @@ public class SqlContextConstraint
                 if (useSlicerTuplePred) {
                     slicerTupleLists.add(slicerTuples);
                 }
-                return slicerTupleListsContribution(cube, slicerTupleLists, request, parent);
+                return slicerTupleListsContribution(group, slicerTupleLists, request, parent);
             }
             StarPredicate slicerTuplePred =
-                useSlicerTuplePred ? ContextConstraintWriter.getSlicerTuplesPredicatePure(slicerTuples, cube) : null;
+                useSlicerTuplePred ? ContextConstraintWriter.getSlicerTuplesPredicatePure(slicerTuples, group) : null;
             BitKey slicerBitKey =
                 (slicerTuplePred != null) ? slicerTuplePred.getConstrainedColumnBitKey() : null;
 
@@ -1142,7 +1117,7 @@ public class SqlContextConstraint
                         Optional<List<
                             Predicate>> inParts =
                             MemberConstraintWriter.generateSingleValueInPredicatePure(
-                                cube, aggStar, colSlicerMembers,
+                                group, aggStar, colSlicerMembers,
                                 colSlicerMembers.get(0).getLevel(),
                                 false, false, false);
                         if (inParts.isEmpty()) {
@@ -1187,7 +1162,7 @@ public class SqlContextConstraint
                 Predicate slicerWhere =
                     StarPredicateTranslator.toPredicate(slicerTuplePred);
                 LinkedHashSet<RolapStar.Table> slicerTables =
-                    slicerTupleJoinTables(slicerTuples, cube);
+                    slicerTupleJoinTables(slicerTuples, group);
                 if (slicerTables.isEmpty()) {
                     throw dead("slicer-tuple-no-columns");
                 }
@@ -1198,7 +1173,7 @@ public class SqlContextConstraint
             }
             // Role-based access (addRoleAccessConstraints, applied after the context columns).
             Optional<String> roleBail =
-                appendRoleAccessParts(cube, aggStar, predicates, joinTables, ordered, aggPredicates);
+                appendRoleAccessParts(group, aggStar, predicates, joinTables, ordered, aggPredicates);
             if (roleBail.isPresent()) {
                 throw dead(roleBail.get());
             }
@@ -1210,7 +1185,7 @@ public class SqlContextConstraint
             Optional<Predicate> parentPredicate;
             if (aggStar != null) {
                 parentPredicate = parent.isPresent()
-                    ? aggMemberKeyGroup(aggStar, cube, parent.get())
+                    ? aggMemberKeyGroup(aggStar, group, parent.get())
                     : Optional.empty();
                 if (parentPredicate == null) {
                     throw dead("agg-parent-key");
@@ -1298,7 +1273,7 @@ public class SqlContextConstraint
      * {@code factJoinRequired} carried.
      */
     private ContributionResult slicerTupleListsContribution(
-        Cube cube,
+        StarMeasureGroupBinding group,
         List<TupleList> slicerTupleLists,
         CellRequest request,
         Optional<Member> parent)
@@ -1310,7 +1285,7 @@ public class SqlContextConstraint
         Object[] values = request.getSingleValues();
         for (TupleList tupleList : slicerTupleLists) {
             StarPredicate listPred =
-                ContextConstraintWriter.getSlicerTuplesPredicatePure(tupleList, cube);
+                ContextConstraintWriter.getSlicerTuplesPredicatePure(tupleList, group);
             BitKey listBitKey = listPred.getConstrainedColumnBitKey();
             for (int i = 0; i < columns.length; i++) {
                 RolapStar.Column column = columns[i];
@@ -1325,7 +1300,7 @@ public class SqlContextConstraint
                 ordered.add(new ConstraintContribution.ColumnPredicate(column.getTable(), p));
             }
             LinkedHashSet<RolapStar.Table> listTables =
-                slicerTupleJoinTables(tupleList, cube);
+                slicerTupleJoinTables(tupleList, group);
             if (listTables.isEmpty()) {
                 throw dead("slicer-tuple-no-columns");
             }
@@ -1336,7 +1311,7 @@ public class SqlContextConstraint
             ordered.add(new ConstraintContribution.ColumnPredicate(
                 listTables.iterator().next(), listWhere));
             Optional<String> roleBail =
-                appendRoleAccessParts(cube, null, predicates, joinTables, ordered, null);
+                appendRoleAccessParts(group, null, predicates, joinTables, ordered, null);
             if (roleBail.isPresent()) {
                 throw dead(roleBail.get());
             }
@@ -1361,7 +1336,7 @@ public class SqlContextConstraint
      * multi-dimension tuples.
      */
     private static LinkedHashSet<RolapStar.Table> slicerTupleJoinTables(
-        TupleList slicerTuples, Cube cube)
+        TupleList slicerTuples, StarMeasureGroupBinding group)
     {
         LinkedHashSet<RolapStar.Table> slicerTables = new LinkedHashSet<>();
         for (List<Member> tuple : slicerTuples) {
@@ -1370,7 +1345,7 @@ public class SqlContextConstraint
                     if (m.isAll()) {
                         continue;
                     }
-                    RolapStar.Column mc = Star.of( m.getLevel() ).starKeyColumn( cube );
+                    RolapStar.Column mc = Star.of( m.getLevel() ).starKeyColumn( group );
                     if (mc != null) {
                         slicerTables.add(mc.getTable());
                     }
@@ -1396,7 +1371,7 @@ public class SqlContextConstraint
      * is not expressible; empty = all parts appended.
      */
     private Optional<String> appendRoleAccessParts(
-        Cube cube,
+        StarMeasureGroupBinding group,
         AggStar aggStar,
         List<Predicate> predicates,
         List<RolapStar.Table> joinTables,
@@ -1411,7 +1386,7 @@ public class SqlContextConstraint
             if (!Star.isCubeLevel(roleLevel)) {
                 return Optional.of("role-level-not-cube-level");
             }
-            RolapStar.Column roleKey = Star.of(roleLevel).starKeyColumn(cube);
+            RolapStar.Column roleKey = Star.of(roleLevel).starKeyColumn(group);
             AggStar.Table.Column roleAggColumn = null;
             if (aggStar != null) {
                 roleAggColumn = (roleKey == null) ? null : resolvedAggColumn(aggStar, roleKey);
@@ -1421,7 +1396,7 @@ public class SqlContextConstraint
             }
             Optional<List<Predicate>> roleParts =
                 MemberConstraintWriter.generateSingleValueInPredicatePure(
-                    cube, aggStar, entry.getValue(), roleLevel, strict, false, true);
+                    group, aggStar, entry.getValue(), roleLevel, strict, false, true);
             if (roleParts.isEmpty() || roleKey == null) {
                 return Optional.of(
                     "role-constraint-unresolved:" + roleLevel.getUniqueName());

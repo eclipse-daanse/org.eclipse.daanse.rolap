@@ -13,12 +13,12 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.olap.api.element.Cube;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -207,7 +207,7 @@ public final class TupleSqlMapper {
 
     /**
      * As above with the union arm's base cube: a virtual-cube level resolves its star key (fact
-     * derivation and fact-adjacent table) through {@code getBaseStarKeyColumn(baseCube)} — the
+     * derivation and fact-adjacent table) through {@code getBaseStarKeyColumn(factGroup)} — the
      * star that union arm resolves against. {@code null} keeps the level's own star key.
      */
     public static SelectStatement levelMembersSql(Level targetLevel,
@@ -219,9 +219,9 @@ public final class TupleSqlMapper {
             Optional<ConstraintContribution.NativeOrder> nativeOrder,
             Optional<Predicate> nativeHaving,
             boolean factJoinRequired,
-            Cube baseCube) {
+            StarMeasureGroupBinding factGroup) {
         return tupleLevelMembersSql(List.of(targetLevel), viewAware, where, joinTables, orderedPredicates,
-                nativeOrder, nativeHaving, factJoinRequired, baseCube, true);
+                nativeOrder, nativeHaving, factJoinRequired, factGroup, true);
     }
 
     /**
@@ -232,30 +232,30 @@ public final class TupleSqlMapper {
      */
     public static SelectStatement levelMembersSql(Level targetLevel, boolean viewAware,
             ConstraintContribution c,
-            Cube baseCube) {
+            StarMeasureGroupBinding factGroup) {
         return levelMembersSql(targetLevel, viewAware, c.where(), c.joinTables(),
-                c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(), c.factJoinRequired(), baseCube);
+                c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(), c.factJoinRequired(), factGroup);
     }
 
     /** Contribution form of {@link #tupleLevelMembersSql(List, boolean, java.util.Optional,
      *  List, List, java.util.Optional, java.util.Optional, boolean,
-     *  Cube, boolean)}. */
+     *  StarMeasureGroupBinding, boolean)}. */
     public static SelectStatement tupleLevelMembersSql(List<? extends Level> targetLevels, boolean viewAware,
             ConstraintContribution c,
-            Cube baseCube, boolean emitOrderBy) {
+            StarMeasureGroupBinding factGroup, boolean emitOrderBy) {
         return tupleLevelMembersSql(targetLevels, viewAware, c.where(), c.joinTables(),
                 c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(), c.factJoinRequired(),
-                baseCube, emitOrderBy);
+                factGroup, emitOrderBy);
     }
 
     /** Contribution form of the chain-contiguous variant (SetConstraint-family routing parity). */
     public static SelectStatement tupleLevelMembersSqlRecorderJoinOrder(List<? extends Level> targetLevels,
             boolean viewAware,
             ConstraintContribution c,
-            Cube baseCube, boolean emitOrderBy) {
+            StarMeasureGroupBinding factGroup, boolean emitOrderBy) {
         return tupleLevelMembersSqlRecorderJoinOrder(targetLevels, viewAware, c.where(), c.joinTables(),
                 c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(), c.factJoinRequired(),
-                baseCube, emitOrderBy);
+                factGroup, emitOrderBy);
     }
 
     /**
@@ -293,10 +293,10 @@ public final class TupleSqlMapper {
             Optional<ConstraintContribution.NativeOrder> nativeOrder,
             Optional<Predicate> nativeHaving,
             boolean factJoinRequired,
-            Cube baseCube,
+            StarMeasureGroupBinding factGroup,
             boolean emitOrderBy) {
         return tupleLevelMembersSql(targetLevels, viewAware, where, joinTables, orderedPredicates,
-                nativeOrder, nativeHaving, factJoinRequired, baseCube, emitOrderBy, JoinOrder.FOLD);
+                nativeOrder, nativeHaving, factJoinRequired, factGroup, emitOrderBy, JoinOrder.FOLD);
     }
 
     /**
@@ -322,10 +322,10 @@ public final class TupleSqlMapper {
             Optional<ConstraintContribution.NativeOrder> nativeOrder,
             Optional<Predicate> nativeHaving,
             boolean factJoinRequired,
-            Cube baseCube,
+            StarMeasureGroupBinding factGroup,
             boolean emitOrderBy) {
         return tupleLevelMembersSql(targetLevels, viewAware, where, joinTables, orderedPredicates,
-                nativeOrder, nativeHaving, factJoinRequired, baseCube, emitOrderBy,
+                nativeOrder, nativeHaving, factJoinRequired, factGroup, emitOrderBy,
                 JoinOrder.CHAIN_CONTIGUOUS);
     }
 
@@ -348,7 +348,7 @@ public final class TupleSqlMapper {
             Optional<ConstraintContribution.NativeOrder> nativeOrder,
             Optional<Predicate> nativeHaving,
             boolean factJoinRequired,
-            Cube baseCube,
+            StarMeasureGroupBinding factGroup,
             boolean emitOrderBy,
             JoinOrder joinOrder) {
         Level targetLevel = targetLevels.get(0);
@@ -358,7 +358,7 @@ public final class TupleSqlMapper {
         // level still needs its OWN non-empty existence join (factJoinRequired: a NonEmptyCrossJoin with an
         // all-member co-arg — the addLevelConstraint→joinLevelTableToFactTable case) — from the target
         // level's own star-key table's star.
-        RolapStar.Column starKey0 = (cubeLevel0 != null) ? Star.of(cubeLevel0).starKeyColumn(baseCube) : null;
+        RolapStar.Column starKey0 = (cubeLevel0 != null) ? Star.of(cubeLevel0).starKeyColumn(factGroup) : null;
         RolapStar.Table fact = !joinTables.isEmpty()
                 ? joinTables.get(0).getStar().getFactTable()
                 : (factJoinRequired && starKey0 != null)
@@ -422,7 +422,7 @@ public final class TupleSqlMapper {
                 if (lvl.isAll() || !Star.isCubeLevel(lvl)) {
                     continue;
                 }
-                RolapStar.Column key = Star.of(lvl).starKeyColumn(baseCube);
+                RolapStar.Column key = Star.of(lvl).starKeyColumn(factGroup);
                 if (key != null && !dimAliases.contains(key.getTable().getAlias())
                         && !key.getTable().getAlias().equals(fact.getAlias())) {
                     targetChainTables.add(key.getTable());
@@ -619,9 +619,9 @@ public final class TupleSqlMapper {
                     orderedPredicates,
             Optional<ConstraintContribution.NativeOrder> nativeOrder,
             Optional<Predicate> nativeHaving,
-            Cube baseCube,
+            StarMeasureGroupBinding factGroup,
             boolean emitOrderBy) {
-        String declineReason = sameTableDeclineReason(targetLevels, baseCube, joinTables, orderedPredicates);
+        String declineReason = sameTableDeclineReason(targetLevels, factGroup, joinTables, orderedPredicates);
         if (declineReason != null) {
             throw new IllegalStateException("same-table decline reason=" + declineReason);
         }
@@ -650,11 +650,11 @@ public final class TupleSqlMapper {
      * a runtime fallback.
      */
     public static boolean supportsSameTableTupleRead(List<? extends Level> targetLevels,
-            Cube baseCube,
+            StarMeasureGroupBinding factGroup,
             List<RolapStar.Table> joinTables,
             List<ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
-        String declineReason = sameTableDeclineReason(targetLevels, baseCube, joinTables, orderedPredicates);
+        String declineReason = sameTableDeclineReason(targetLevels, factGroup, joinTables, orderedPredicates);
         if (declineReason != null) {
             RolapUtil.SQL_GEN_LOGGER.debug(
                     "same-table decline reason={}", declineReason);
@@ -669,7 +669,7 @@ public final class TupleSqlMapper {
      * the same-table degenerate shape, else the decline reason.
      */
     private static String sameTableDeclineReason(List<? extends Level> targetLevels,
-            Cube baseCube,
+            StarMeasureGroupBinding factGroup,
             List<RolapStar.Table> joinTables,
             List<ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
@@ -705,7 +705,7 @@ public final class TupleSqlMapper {
         // no-fact-adjacent-table: a first target whose star chain has a fact-adjacent table belongs
         // to the authoritative fact-joined read, not here.
         if (Star.isCubeLevel(first)) {
-            RolapStar.Column firstKey = Star.of(first).starKeyColumn(baseCube);
+            RolapStar.Column firstKey = Star.of(first).starKeyColumn(factGroup);
             if (firstKey != null && factAdjacentTable(firstKey.getTable(),
                     firstKey.getTable().getStar().getFactTable()) != null) {
                 return "fact-adjacent-first-target (authoritative shape)";
@@ -760,7 +760,7 @@ public final class TupleSqlMapper {
                     orderedPredicates,
             Optional<ConstraintContribution.NativeOrder> nativeOrder,
             Optional<Predicate> nativeHaving,
-            Cube baseCube,
+            StarMeasureGroupBinding factGroup,
             boolean emitOrderBy) {
         String declineReason = productTupleDeclineReason(targetLevels, List.of(), orderedPredicates);
         if (declineReason != null) {
@@ -782,7 +782,7 @@ public final class TupleSqlMapper {
         if (items.size() == 1 && targetLevels.size() > 1 && joinPreds.isEmpty()) {
             // Every further target collapsed into the first item — the same-table degenerate shape.
             return sameTableTupleLevelMembersSql(targetLevels, viewAware, where, List.of(),
-                    orderedPredicates, nativeOrder, nativeHaving, baseCube, emitOrderBy);
+                    orderedPredicates, nativeOrder, nativeHaving, factGroup, emitOrderBy);
         }
         // WHERE: context conjuncts (per-column order, or the grouped where split by
         // buildLevelSelect), then the further targets' internal join equalities — the assembler
@@ -951,24 +951,24 @@ public final class TupleSqlMapper {
 
     /**
      * True if {@link #tupleLevelMembersSql} can build a fact-joined tuple read (a multi-target group,
-     * or a single-target union arm resolved against {@code baseCube}):
+     * or a single-target union arm resolved against {@code factGroup}):
      * <ul>
      * <li>every target level is buildable by the strict {@link #supports} (plain columns, no
      *     parent-child, subset-resolvable relation) — the wider expression/view scopes stay on the
      *     recorder here, matching the single-target constrained gate;</li>
-     * <li>the FIRST target resolves a star key on {@code baseCube} whose table chain reaches the fact
+     * <li>the FIRST target resolves a star key on {@code factGroup} whose table chain reaches the fact
      *     (it anchors the FROM root and the fact join);</li>
      * <li>every FURTHER target's projected levels resolve star keys whose chains reach the SAME fact,
      *     and every projected expression lands on a chain table, inside the first target's relation,
      *     or on the fact — those chains are that target's entire FROM contribution, so an expression
      *     on any other table would reference an alias missing from the FROM.</li>
      * </ul>
-     * A level not on {@code baseCube} (its star key does not resolve) fails the check — the recorder
+     * A level not on {@code factGroup} (its star key does not resolve) fails the check — the recorder
      * keeps that arm.
      */
     public static boolean supportsTupleRead(List<? extends Level> targetLevels,
-            Cube baseCube) {
-        return supportsTupleRead(targetLevels, baseCube, false, false);
+            StarMeasureGroupBinding factGroup) {
+        return supportsTupleRead(targetLevels, factGroup, false, false);
     }
 
     /**
@@ -980,8 +980,8 @@ public final class TupleSqlMapper {
      * gate already attributed the decline — the log lines must not double-fire).
      */
     public static boolean supportsTupleReadAllowingParentChild(List<? extends Level> targetLevels,
-            Cube baseCube) {
-        return supportsTupleRead(targetLevels, baseCube, true, false);
+            StarMeasureGroupBinding factGroup) {
+        return supportsTupleRead(targetLevels, factGroup, true, false);
     }
 
     /**
@@ -992,8 +992,8 @@ public final class TupleSqlMapper {
      * double-fire the greps.
      */
     public static boolean supportsTupleReadQuiet(List<? extends Level> targetLevels,
-            Cube baseCube) {
-        return supportsTupleRead(targetLevels, baseCube, false, true);
+            StarMeasureGroupBinding factGroup) {
+        return supportsTupleRead(targetLevels, factGroup, false, true);
     }
 
     /** A level buildable when parent-child is allowed: strict relation scope, plain columns with
@@ -1006,7 +1006,7 @@ public final class TupleSqlMapper {
     }
 
     private static boolean supportsTupleRead(List<? extends Level> targetLevels,
-            Cube baseCube, boolean allowParentChild,
+            StarMeasureGroupBinding factGroup, boolean allowParentChild,
             boolean quiet) {
         if (targetLevels.isEmpty()) {
             if (!allowParentChild && !quiet) {
@@ -1034,7 +1034,7 @@ public final class TupleSqlMapper {
             }
             return false;
         }
-        RolapStar.Column firstKey = Star.of(firstCube).starKeyColumn(baseCube);
+        RolapStar.Column firstKey = Star.of(firstCube).starKeyColumn(factGroup);
         if (firstKey == null) {
             if (!allowParentChild && !quiet) {
                 RolapUtil.SQL_GEN_LOGGER.debug(
@@ -1069,7 +1069,7 @@ public final class TupleSqlMapper {
                     }
                     return false;
                 }
-                RolapStar.Column key = Star.of(cl).starKeyColumn(baseCube);
+                RolapStar.Column key = Star.of(cl).starKeyColumn(factGroup);
                 if (key == null) {
                     if (!allowParentChild && !quiet) {
                         RolapUtil.SQL_GEN_LOGGER.debug(
@@ -1154,14 +1154,14 @@ public final class TupleSqlMapper {
      * recorder construction — so it fires exactly for the surviving events.
      */
     public static void logT4SubCensus(List<? extends Level> targetLevels,
-            Cube baseCube, boolean unionArm,
+            StarMeasureGroupBinding factGroup, boolean unionArm,
             List<RolapStar.Table> joinTables,
             List<ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
         if (!RolapUtil.SQL_GEN_LOGGER.isDebugEnabled()) {
             return;
         }
-        String token = t4SubToken(targetLevels, baseCube, unionArm, joinTables, orderedPredicates);
+        String token = t4SubToken(targetLevels, factGroup, unionArm, joinTables, orderedPredicates);
         RolapUtil.SQL_GEN_LOGGER.debug(
                 "t4-census sub={} arm={} targets={} levels={}",
                 token, unionArm, targetLevels.size(),
@@ -1175,7 +1175,7 @@ public final class TupleSqlMapper {
      * for the test.
      */
     static String t4SubToken(List<? extends Level> targetLevels,
-            Cube baseCube, boolean unionArm,
+            StarMeasureGroupBinding factGroup, boolean unionArm,
             List<RolapStar.Table> joinTables,
             List<ConstraintContribution.ColumnPredicate>
                     orderedPredicates) {
@@ -1199,7 +1199,7 @@ public final class TupleSqlMapper {
         if (!Star.isCubeLevel(firstCube)) {
             return "t4-no-star-key-survivor:first-not-cube-level";
         }
-        RolapStar.Column firstKey = Star.of(firstCube).starKeyColumn(baseCube);
+        RolapStar.Column firstKey = Star.of(firstCube).starKeyColumn(factGroup);
         if (firstKey == null) {
             return "t4-no-star-key-survivor:first";
         }
@@ -1208,7 +1208,7 @@ public final class TupleSqlMapper {
             // The no-fact-adjacent family: the (All)-drop and same-table sub-shapes are handled in
             // noFactAdjacentTupleSql — a SURVIVOR missed the same-table gate; attribute WHICH
             // condition.
-            String condition = sameTableDeclineReason(targetLevels, baseCube, joinTables,
+            String condition = sameTableDeclineReason(targetLevels, factGroup, joinTables,
                     orderedPredicates);
             return "t4-no-fact-adjacent:" + (condition == null ? "same-table-gate-pass" : condition);
         }
@@ -1227,7 +1227,7 @@ public final class TupleSqlMapper {
                 if (!Star.isCubeLevel(cl)) {
                     return "t4-no-star-key-survivor:further-not-cube-level";
                 }
-                RolapStar.Column key = Star.of(cl).starKeyColumn(baseCube);
+                RolapStar.Column key = Star.of(cl).starKeyColumn(factGroup);
                 if (key == null) {
                     return "t4-no-star-key-survivor:further";
                 }

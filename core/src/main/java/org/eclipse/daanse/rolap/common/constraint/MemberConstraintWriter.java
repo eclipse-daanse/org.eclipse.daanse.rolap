@@ -28,13 +28,13 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.olap.api.element.Cube;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -186,14 +186,14 @@ public class MemberConstraintWriter {
    * {@code (not(p) or (col is null))}) exactly, so a present result renders identically.
    */
   public static Optional<List<Predicate>>
-      generateSingleValueInPredicatePure( Cube baseCube, List<Member> members, Level fromLevel,
+      generateSingleValueInPredicatePure( StarMeasureGroupBinding factGroup, List<Member> members, Level fromLevel,
       boolean restrictMemberTypes, boolean exclude, boolean includeParentLevels ) {
-    return generateSingleValueInPredicatePure( baseCube, null, members, fromLevel, restrictMemberTypes, exclude,
+    return generateSingleValueInPredicatePure( factGroup, null, members, fromLevel, restrictMemberTypes, exclude,
         includeParentLevels );
   }
 
   /**
-   * The aggStar-threaded form of {@link #generateSingleValueInPredicatePure(Cube, List, Level,
+   * The aggStar-threaded form of {@link #generateSingleValueInPredicatePure(StarMeasureGroupBinding, List, Level,
    * boolean, boolean, boolean)} (the agg-join channel's member-set leg): with a
    * non-null {@code aggStar} every level's column node is its AGGREGATE substitution
    * ({@link #dialectFreeColumnNode} is agg-aware — {@code aggStar.lookupColumn(bitPos).toSqlExpression()}),
@@ -203,7 +203,7 @@ public class MemberConstraintWriter {
    * that shape away). A {@code null} aggStar is identical to the base form.
    */
   public static Optional<List<Predicate>>
-      generateSingleValueInPredicatePure( Cube baseCube, AggStar aggStar, List<Member> members,
+      generateSingleValueInPredicatePure( StarMeasureGroupBinding factGroup, AggStar aggStar, List<Member> members,
       Level fromLevel, boolean restrictMemberTypes, boolean exclude, boolean includeParentLevels ) {
     List<Predicate> parts = new ArrayList<>();
     for ( Collection<Member> c = members; !c.isEmpty(); c = getUniqueParentMembers( c ) ) {
@@ -228,7 +228,7 @@ public class MemberConstraintWriter {
         }
       }
       Level level = m.getLevel();
-      RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
+      RolapStar.Column column = Star.of( level ).starKeyColumn( factGroup );
       org.eclipse.daanse.sql.statement.api.expression.SqlExpression col;
       if ( column != null ) {
         // Pure column node (no addToFrom), or its AGGREGATE substitution when an aggStar is
@@ -307,9 +307,9 @@ public class MemberConstraintWriter {
   }
 
   public static Optional<ConstraintContribution.ColumnPredicate>
-      memberConstraintContribution( Cube baseCube, List<Member> members, boolean restrictMemberTypes,
+      memberConstraintContribution( StarMeasureGroupBinding factGroup, List<Member> members, boolean restrictMemberTypes,
       boolean exclude ) {
-    return memberConstraintContribution( baseCube, null, members, restrictMemberTypes, exclude, false );
+    return memberConstraintContribution( factGroup, null, members, restrictMemberTypes, exclude, false );
   }
 
   /**
@@ -323,23 +323,23 @@ public class MemberConstraintWriter {
    * form; an agg-unresolvable column or a no-star-key level returns empty (→ recorder).
    */
   public static Optional<ConstraintContribution.ColumnPredicate>
-      memberConstraintContribution( Cube baseCube, AggStar aggStar, List<Member> members,
+      memberConstraintContribution( StarMeasureGroupBinding factGroup, AggStar aggStar, List<Member> members,
       boolean restrictMemberTypes, boolean exclude ) {
-    return memberConstraintContribution( baseCube, aggStar, members, restrictMemberTypes, exclude, false );
+    return memberConstraintContribution( factGroup, aggStar, members, restrictMemberTypes, exclude, false );
   }
 
   /**
    * The agg-join-channel provenance of a member-set predicate produced with a non-null
    * {@code aggStar}: the aggregate table carrying the member level's substituted key column — the
    * table an {@code AggPlan.AggColumnPredicate} pairs with the predicate the aggStar-threaded
-   * {@link #memberConstraintContribution(Cube, AggStar, List, boolean, boolean)} returned
+   * {@link #memberConstraintContribution(StarMeasureGroupBinding, AggStar, List, boolean, boolean)} returned
    * (same first-member level, same star key column). Empty when the level has no star key or the
    * agg star has no column for it — in that case the threaded producer has already bailed, so
    * callers treat empty as a bail of their own.
    */
   public static Optional<AggStar.Table> aggMemberTable(
-      Cube baseCube, AggStar aggStar, Level memberLevel ) {
-    RolapStar.Column column = Star.of( memberLevel ).starKeyColumn( baseCube );
+      StarMeasureGroupBinding factGroup, AggStar aggStar, Level memberLevel ) {
+    RolapStar.Column column = Star.of( memberLevel ).starKeyColumn( factGroup );
     if ( column == null ) {
       return Optional.empty();
     }
@@ -365,9 +365,9 @@ public class MemberConstraintWriter {
    * superset of the default producer's (the tuple branch has extra bail shapes).
    */
   public static Optional<ConstraintContribution.ColumnPredicate>
-      memberConstraintContributionFactored( Cube baseCube, List<Member> members,
+      memberConstraintContributionFactored( StarMeasureGroupBinding factGroup, List<Member> members,
       boolean restrictMemberTypes, boolean exclude ) {
-    return memberConstraintContribution( baseCube, null, members, restrictMemberTypes, exclude, true );
+    return memberConstraintContribution( factGroup, null, members, restrictMemberTypes, exclude, true );
   }
 
   /**
@@ -385,13 +385,13 @@ public class MemberConstraintWriter {
    * pure per-level producer bails.
    */
   public static Optional<ConstraintContribution.ColumnPredicate>
-      memberConstraintContributionFactoredExclude( Cube baseCube, List<Member> members,
+      memberConstraintContributionFactoredExclude( StarMeasureGroupBinding factGroup, List<Member> members,
       boolean restrictMemberTypes ) {
-    return memberConstraintContribution( baseCube, null, members, restrictMemberTypes, true, true );
+    return memberConstraintContribution( factGroup, null, members, restrictMemberTypes, true, true );
   }
 
   private static Optional<ConstraintContribution.ColumnPredicate>
-      memberConstraintContribution( Cube baseCube, AggStar aggStar, List<Member> members,
+      memberConstraintContribution( StarMeasureGroupBinding factGroup, AggStar aggStar, List<Member> members,
       boolean restrictMemberTypes, boolean exclude, boolean factoredMemberForm ) {
     if ( members.isEmpty() ) {
       return mcBail( "empty-member-set", members );
@@ -405,7 +405,7 @@ public class MemberConstraintWriter {
     }
     Level firstUniqueParentLevel = ( firstUniqueParent != null ) ? firstUniqueParent.getLevel() : null;
     Optional<List<Predicate>> parts =
-        generateSingleValueInPredicatePure( baseCube, aggStar, members, firstUniqueParentLevel,
+        generateSingleValueInPredicatePure( factGroup, aggStar, members, firstUniqueParentLevel,
             restrictMemberTypes, exclude, true );
     // Accept a MULTI-level path ONLY for a SINGLE member (e.g. a member.Children / Descendants([City]) arg,
     // whose one member's key path is city AND its ancestor state) — the and-wrap below then produces the
@@ -434,7 +434,7 @@ public class MemberConstraintWriter {
     // No star key (shared / non-cube level): the parts already constrain the level KEY EXPRESSIONS,
     // which live in the plain level FROM — carry a table-less ColumnPredicate (consumers use the
     // table only for fact joins, which a dimension-only restriction never takes).
-    RolapStar.Column column = Star.of( memberLevel ).starKeyColumn( baseCube );
+    RolapStar.Column column = Star.of( memberLevel ).starKeyColumn( factGroup );
     // A MULTI-member set spanning MULTIPLE levels: the per-level parts are an IN-per-level whose AND is the
     // CROSS-PRODUCT ("dept in (a,c) and family in (b,d)" = 4 combos), semantically wrong vs the TUPLE
     // IN "(dept, family) in ((a,b),(c,d))" (2 combos). Emit the tuple IN via the pure multiValueInPredicatePure
@@ -455,9 +455,9 @@ public class MemberConstraintWriter {
           return mcBail( "exclude-tuple-in", members );
         }
         Optional<Predicate> excludeTuple =
-            multiValueInPredicatePure( baseCube, aggStar, members, firstUniqueParentLevel );
+            multiValueInPredicatePure( factGroup, aggStar, members, firstUniqueParentLevel );
         Optional<List<Predicate>> excludeIsNulls =
-            isNullExprsPure( baseCube, aggStar, members, firstUniqueParentLevel );
+            isNullExprsPure( factGroup, aggStar, members, firstUniqueParentLevel );
         if ( excludeTuple.isEmpty() || excludeIsNulls.isEmpty() ) {
           return mcBail( "exclude-tuple-in", members );
         }
@@ -474,7 +474,7 @@ public class MemberConstraintWriter {
         // Wrap the tuple IN in a single-operand AND so it renders "((cols) in (rows))" — the extra outer parens
         // addMemberConstraint emits around the whole conjunct (same wrap the single-member and-path
         // uses for its "(city = .. and state = ..)").
-        return multiValueInPredicatePure( baseCube, aggStar, members, firstUniqueParentLevel )
+        return multiValueInPredicatePure( factGroup, aggStar, members, firstUniqueParentLevel )
             .map( t -> new ConstraintContribution.ColumnPredicate(
                 memberCol.getTable(),
                 Predicates.and( List.of( t ) ) ) );
@@ -513,7 +513,7 @@ public class MemberConstraintWriter {
    * to the reference).
    */
   private static Optional<Predicate>
-      multiValueInPredicatePure( Cube baseCube, AggStar aggStar, List<Member> members,
+      multiValueInPredicatePure( StarMeasureGroupBinding factGroup, AggStar aggStar, List<Member> members,
       Level fromLevel ) {
     List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression> colExprs = new ArrayList<>();
     for ( Member m = members.get( 0 ); m != null; m = m.getParentMember() ) {
@@ -521,7 +521,7 @@ public class MemberConstraintWriter {
         continue;
       }
       Level level = m.getLevel();
-      RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
+      RolapStar.Column column = Star.of( level ).starKeyColumn( factGroup );
       if ( column != null ) {
         // Pure column node, or its aggregate substitution when an aggStar is threaded; empty ->
         // column-less / agg-unresolvable: nothing to render.
@@ -592,14 +592,14 @@ public class MemberConstraintWriter {
    * falls back to the reference.
    */
   private static Optional<List<Predicate>>
-      isNullExprsPure( Cube baseCube, AggStar aggStar, List<Member> members, Level fromLevel ) {
+      isNullExprsPure( StarMeasureGroupBinding factGroup, AggStar aggStar, List<Member> members, Level fromLevel ) {
     List<Predicate> isNulls = new ArrayList<>();
     for ( Member m = members.get( 0 ); m != null; m = m.getParentMember() ) {
       if ( m.isAll() ) {
         continue;
       }
       Level level = m.getLevel();
-      RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
+      RolapStar.Column column = Star.of( level ).starKeyColumn( factGroup );
       org.eclipse.daanse.sql.statement.api.expression.SqlExpression colExpr;
       if ( column != null ) {
         // Same column-node rule as multiValueInPredicatePure (agg-aware when threaded).
@@ -658,7 +658,7 @@ public class MemberConstraintWriter {
    * branch), no null-parent group (the plain tuple-IN twin owns it), or any unresolvable column.
    */
   public static Optional<ConstraintContribution.ColumnPredicate>
-      memberConstraintContributionCompoundNullParent( Cube baseCube, List<Member> members,
+      memberConstraintContributionCompoundNullParent( StarMeasureGroupBinding factGroup, List<Member> members,
       boolean restrictMemberTypes ) {
     if ( members.isEmpty() ) {
       return mcBail( "compound-null-parent-empty-set", members );
@@ -669,7 +669,7 @@ public class MemberConstraintWriter {
       // addMemberConstraint's else-branch (factored per-level INs) — not the compound shape.
       return mcBail( "compound-null-parent-not-compound-shape", members );
     }
-    RolapStar.Column column = Star.of( memberLevel ).starKeyColumn( baseCube );
+    RolapStar.Column column = Star.of( memberLevel ).starKeyColumn( factGroup );
     if ( column == null ) {
       return mcBail( "compound-null-parent-no-star-key", members );
     }
@@ -683,7 +683,7 @@ public class MemberConstraintWriter {
     // members land in the side map (parent -> children), in first-encounter order.
     Map<Member, List<Member>> parentChildrenMap = new LinkedHashMap<>();
     Optional<Predicate> nonNullTupleIn =
-        compoundNonNullMembersTupleIn( baseCube, members, fromLevel, restrictMemberTypes,
+        compoundNonNullMembersTupleIn( factGroup, members, fromLevel, restrictMemberTypes,
             parentChildrenMap );
     if ( nonNullTupleIn == null ) {
       return mcBail( "compound-null-parent-columns-unresolved", members );
@@ -710,7 +710,7 @@ public class MemberConstraintWriter {
             ? gp.getName() : Star.keyOf(gp).key(), Star.of(level).keyDatatype() );
         Optional<Predicate> levelPred =
             LevelConstraintGenerator.constrainLevelPredicate(
-                level, baseCube, null, new String[] { levelValue }, false );
+                level, factGroup, null, new String[] { levelValue }, false );
         if ( levelPred.isEmpty() ) {
           return mcBail( "compound-null-parent-lineage-unresolved", members );
         }
@@ -727,14 +727,14 @@ public class MemberConstraintWriter {
         Level childrenLevel = p.getLevel().getChildLevel();
         if ( childrenLevel != memberLevel ) {
           Optional<Predicate> childIn =
-              multiValueInPredicatePure( baseCube, null, children, childrenLevel );
+              multiValueInPredicatePure( factGroup, null, children, childrenLevel );
           if ( childIn.isEmpty() ) {
             return mcBail( "compound-null-parent-children-unresolved", members );
           }
           groupParts.add( childIn.get() );
         } else {
           Optional<List<Predicate>> childParts =
-              generateSingleValueInPredicatePure( baseCube, children, childrenLevel,
+              generateSingleValueInPredicatePure( factGroup, children, childrenLevel,
                   restrictMemberTypes, false, true );
           if ( childParts.isEmpty() ) {
             return mcBail( "compound-null-parent-children-unresolved", members );
@@ -767,7 +767,7 @@ public class MemberConstraintWriter {
    * level shape the string path would still render.
    */
   private static Optional<Predicate>
-      compoundNonNullMembersTupleIn( Cube baseCube, List<Member> members,
+      compoundNonNullMembersTupleIn( StarMeasureGroupBinding factGroup, List<Member> members,
       Level fromLevel, boolean restrictMemberTypes,
       Map<Member, List<Member>> parentWithNullToChildrenMap ) {
     List<org.eclipse.daanse.sql.statement.api.expression.SqlExpression> colExprs = new ArrayList<>();
@@ -776,7 +776,7 @@ public class MemberConstraintWriter {
         continue;
       }
       Level level = m.getLevel();
-      RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
+      RolapStar.Column column = Star.of( level ).starKeyColumn( factGroup );
       if ( column == null ) {
         return null; // no star key: getColumnString's name-exp fallback is not modelled — bail
       }

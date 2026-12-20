@@ -26,8 +26,8 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 
@@ -80,7 +80,7 @@ public interface TupleConstraint extends SqlConstraint {
      * declining override carries its own grep-stable reason.
      */
     default ContributionResult toContribution(
-        Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         AggStar aggStar)
     {
         return ContributionResult.unsupported(

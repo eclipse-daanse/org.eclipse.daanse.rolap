@@ -26,8 +26,8 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
@@ -55,7 +55,7 @@ public class DefaultTupleConstraint implements TupleConstraint {
 
     @Override
     public ContributionResult toContribution(
-        Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         AggStar aggStar)
     {
         // Unrestricted level members — no predicate, no extra tables.

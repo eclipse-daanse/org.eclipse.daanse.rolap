@@ -31,10 +31,10 @@ import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 
 import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.sql.statement.api.Predicates;
@@ -109,12 +109,12 @@ public class ChildByNameConstraint extends DefaultMemberChildrenConstraint {
      */
     @Override
     public ContributionResult toContribution(
-        Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         AggStar aggStar,
         Member parent)
     {
         ContributionResult base =
-            super.toContribution(baseCube, aggStar, parent);
+            super.toContribution(factGroup, aggStar, parent);
         if (!base.isSupported() || !base.contribution().joinTables().isEmpty()) {
             return ContributionResult.unsupported(
                 "child-by-name parent restriction outside the builder's scope");
@@ -126,7 +126,7 @@ public class ChildByNameConstraint extends DefaultMemberChildrenConstraint {
         }
         Optional<Predicate> namePred =
             LevelConstraintGenerator.constrainLevelPredicate(
-                childLevel, baseCube, aggStar, childNames.toArray(String[]::new), true);
+                childLevel, factGroup, aggStar, childNames.toArray(String[]::new), true);
         if (namePred.isEmpty()) {
             return ContributionResult.unsupported(
                 "child-by-name filter column not expressible as a node");

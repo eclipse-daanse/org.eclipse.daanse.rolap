@@ -11,6 +11,7 @@
  */
 package org.eclipse.daanse.rolap.common.result;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.MessageFormat;
@@ -139,14 +140,16 @@ public final class SqlRowsBehind implements RowsBehindCells {
     }
 
     /**
-     * The cube whose rows lie behind the members, by the shared rule (see {@link DrillThroughCubeChoice}); null where
-     * no cube can be named.
+     * The cube whose facts lie behind the members: that of the measure group the shared rule names (see
+     * {@link DrillThroughCubeChoice}) -- for a group a fold made, the cube it was folded from; null where no group can
+     * be named.
      */
     public static Cube chooseDrillThroughCube(Member[] currentMembers, Cube defaultCube) {
         DrillThroughCubeChoice.Mode mode = defaultCube == null ? DrillThroughCubeChoice.Mode.NONE
             : DrillThroughCubeChoice.Mode.named(defaultCube.getCatalog().getInternalConnection().getContext()
                 .getConfig().drillThroughOnAmbiguousVirtualCube());
-        return DrillThroughCubeChoice.cubeBehind(currentMembers, defaultCube, mode).orElse(null);
+        return DrillThroughCubeChoice.groupBehind(currentMembers, defaultCube, mode)
+            .map(group -> Star.of(group).factCube()).orElse(null);
     }
 
     /**
@@ -161,8 +164,8 @@ public final class SqlRowsBehind implements RowsBehindCells {
             return null;
         }
         ResultCell.loosenForCompoundSlicer(members, slicerAxis);
-        Cube baseCube = Optional.ofNullable(chooseDrillThroughCube(ask.coordinates(), ask.queried()))
-            .orElse(ask.queried());
+        StarMeasureGroupBinding factGroup = Star.groupOf(
+            Optional.ofNullable(chooseDrillThroughCube(ask.coordinates(), ask.queried())).orElse(ask.queried()));
         List<StarPredicate> positions = new ArrayList<>();
         for (Position position : slicerAxis.getPositions()) {
             List<StarPredicate> predicates = new ArrayList<>();
@@ -176,7 +179,7 @@ public final class SqlRowsBehind implements RowsBehindCells {
                 while (walk != null && !walk.isAll()) {
                     // one predicate per level; parent-child levels still suffer from MONDRIAN-318
                     if (walk.getLevel() != last) {
-                        RolapStar.Column column = Star.of(walk.getLevel()).starKeyColumn(baseCube);
+                        RolapStar.Column column = Star.of(walk.getLevel()).starKeyColumn(factGroup);
                         predicates.add(new MemberColumnPredicate(column, walk));
                     }
                     last = walk.getLevel();

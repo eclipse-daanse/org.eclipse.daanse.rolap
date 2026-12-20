@@ -13,6 +13,7 @@
  */
 package org.eclipse.daanse.rolap.common.binding;
 
+import java.util.ArrayList;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 
 import org.eclipse.daanse.olap.api.element.Catalog;
@@ -20,6 +21,8 @@ import org.eclipse.daanse.olap.api.element.Catalog;
 import java.util.List;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Level;
+import org.eclipse.daanse.olap.api.element.Measure;
+import org.eclipse.daanse.olap.api.element.MeasureGroup;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.OlapElement;
 import org.eclipse.daanse.olap.api.query.component.Expression;
@@ -29,6 +32,7 @@ import org.eclipse.daanse.olap.runtime.RuntimeCube;
 import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
 import org.eclipse.daanse.olap.runtime.RuntimeLevel;
 import org.eclipse.daanse.olap.runtime.RuntimeMeasure;
+import org.eclipse.daanse.olap.runtime.RuntimeMeasureGroup;
 import org.eclipse.daanse.olap.runtime.RuntimeMember;
 
 /**
@@ -76,8 +80,42 @@ public final class Star {
         return level instanceof RuntimeLevel bound && bound.isDepthLevel();
     }
 
+    /** The level in the SQL family: its expressions and its column in the star. */
     public static StarLevelBinding of(Level level) {
         return ((RuntimeLevel) level).family();
+    }
+
+    /** The measure group in the SQL family: the star of its facts and the column of each level there. */
+    public static StarMeasureGroupBinding of(MeasureGroup group) {
+        return ((RuntimeMeasureGroup) group).family();
+    }
+
+    /** The group a measure is read in, in the SQL family; {@code null} for a measure of no group (a calculated one). */
+    public static StarMeasureGroupBinding groupOf(Member measure) {
+        return measure instanceof Measure m
+                ? m.getMeasureGroup().map(Star::of).orElse(null) : null;
+    }
+
+    /**
+     * The group a cube's own facts are read in: the first group that reads them (every group of a cube with facts of its
+     * own reads the one star of the cube; a group may have facts of its own). A cube without a star of its own
+     * answers as a whole, each level with the column of the first cube its groups read that has it, without a star.
+     * {@code null} for no cube.
+     */
+    public static StarMeasureGroupBinding groupOf(Cube cube) {
+        if (cube == null) {
+            return null;
+        }
+        if (readsThroughGroups(cube)) {
+            return new FoldedCubeColumns(cube);
+        }
+        for (MeasureGroup group : cube.getMeasureGroups()) {
+            StarMeasureGroupBinding binding = of(group);
+            if (binding != null && binding.factCube() == cube) {
+                return binding;
+            }
+        }
+        return null;
     }
 
     public static StarMeasureBinding of(Member measure) {
@@ -103,9 +141,28 @@ public final class Star {
         return level instanceof RuntimeLevel p && p.family() != null;
     }
 
-    /** Whether a cube draws its measures from other cubes; {@code null} is no virtual cube. */
-    public static boolean isVirtual(Cube cube) {
-        return cube != null && of(cube).isVirtual();
+    /**
+     * Whether a cube has no star of its own, so that its measures and columns are read in the stars of its
+     * measure groups: a cube folded from others (a virtual cube). Asked of the structure, not of the kind;
+     * {@code null} is no such cube.
+     */
+    public static boolean readsThroughGroups(Cube cube) {
+        return cube != null && of(cube).star() == null;
+    }
+
+    /**
+     * The cubes whose facts the groups of a cube read, each once, in the order of the groups: the cube itself
+     * for a cube over its own facts, the cubes it draws from for one folded from others.
+     */
+    public static List<Cube> factCubesOf(Cube cube) {
+        List<Cube> cubes = new ArrayList<>();
+        for (MeasureGroup group : cube.getMeasureGroups()) {
+            StarMeasureGroupBinding binding = of(group);
+            if (binding != null && !cubes.contains(binding.factCube())) {
+                cubes.add(binding.factCube());
+            }
+        }
+        return cubes;
     }
 
     /** Whether a hierarchy is a cube's use of one (the star has its columns), not a hierarchy outside any cube. */

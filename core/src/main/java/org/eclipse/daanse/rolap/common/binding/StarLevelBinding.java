@@ -20,7 +20,6 @@ import org.eclipse.daanse.olap.api.sql.SqlExpression;
 
 import java.util.List;
 import java.util.Optional;
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
@@ -44,10 +43,11 @@ public interface StarLevelBinding {
     RolapStar.Column starKeyColumn();
 
     /**
-     * The level's key column in the star of a base cube: for a level of a virtual cube the column of the matching
-     * level in {@code baseCube}, else {@link #starKeyColumn()}; {@code null} when there is none.
+     * The level's key column in the star the group reads: for a level of a cube folded from others the column of the
+     * fact cube's level of the same name, else {@link #starKeyColumn()}; {@code null} when there is none, and
+     * {@link #starKeyColumn()} for no group.
      */
-    RolapStar.Column starKeyColumn(Cube baseCube);
+    RolapStar.Column starKeyColumn(StarMeasureGroupBinding factGroup);
 
     /** Whether the level is neither ragged nor parent-child: its members are read by a plain query. */
     boolean isSimple();
@@ -89,5 +89,5 @@ public interface StarLevelBinding {
      * Constrains a cell request to a member of this level (key, or the closure for a parent-child level); true if the
      * request cannot be satisfied; delegates to the level's reader strategy.
      */
-    boolean constrainRequest(Member member, Cube baseCube, CellRequest request);
+    boolean constrainRequest(Member member, StarMeasureGroupBinding factGroup, CellRequest request);
 }

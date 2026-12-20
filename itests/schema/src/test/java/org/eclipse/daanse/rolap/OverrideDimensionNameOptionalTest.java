@@ -19,7 +19,7 @@ import java.util.List;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.result.Result;
-import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
+import org.eclipse.daanse.rolap.common.binding.SqlUsageBinding;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
@@ -38,17 +38,17 @@ import org.junit.jupiter.api.Test;
 class OverrideDimensionNameOptionalTest {
 
     @Test
-    void everyHierarchyUsageHasAFullName(Connection connection) {
+    void everyHierarchyUsageHasItsNames(Connection connection) {
         Cube cube = cube(connection);
 
         for (Hierarchy hierarchy : hierarchies(cube)) {
-            HierarchyUsage[] usages = Star.of(cube).usages(hierarchy);
+            SqlUsageBinding[] usages = Star.of(cube).usages(hierarchy);
             assertThat(usages).as("usages of %s", hierarchy.getUniqueName()).isNotEmpty();
-            for (HierarchyUsage usage : usages) {
-                assertThat(usage.getFullName())
-                        .as("fullName of the usage of %s", hierarchy.getUniqueName())
+            for (SqlUsageBinding usage : usages) {
+                assertThat(usage.hierarchyName())
+                        .as("hierarchy name of the usage of %s", hierarchy.getUniqueName())
                         .isNotNull();
-                assertThat(usage.getName())
+                assertThat(usage.name())
                         .as("name of the usage of %s", hierarchy.getUniqueName())
                         .isEqualTo(hierarchy.getDimension().getName());
             }

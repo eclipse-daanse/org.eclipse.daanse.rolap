@@ -42,6 +42,8 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.eclipse.daanse.rolap.element.RolapColumn;
+
+import org.eclipse.daanse.olap.metadata.model.ValueKind;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.element.Level;
@@ -112,6 +114,22 @@ public class JdbcSchema {
      * @param javaType JDBC type code, as per {@link java.sql.Types}
      * @return Datatype
      */
+    /** The JDBC code of a value kind, for a described column that names none; 0 for none. */
+    static int jdbcTypeOf(ValueKind kind) {
+        if (kind == null) {
+            return 0;
+        }
+        return switch (kind) {
+        case STRING -> Types.VARCHAR;
+        case INTEGER -> Types.INTEGER;
+        case NUMERIC -> Types.NUMERIC;
+        case BOOLEAN -> Types.BOOLEAN;
+        case DATE -> Types.DATE;
+        case TIME -> Types.TIME;
+        case TIMESTAMP -> Types.TIMESTAMP;
+        };
+    }
+
     public static Datatype getDatatype(int javaType) {
         switch (javaType) {
         case Types.TINYINT, Types.SMALLINT, Types.INTEGER:
@@ -677,7 +695,9 @@ public class JdbcSchema {
 
             for (PhysicalColumnDef described : list) {
                 String typeName = described.sqlType().orElse(null);
-                int type = described.jdbcType().orElse(0);
+                // a description that names no JDBC code -- one built in code, or from a model that speaks of value
+                // kinds only (the MS connector) -- is typed by its kind, else a numeric column read as none
+                int type = described.jdbcType().orElseGet(() -> jdbcTypeOf(described.type()));
                 Integer columnSize = described.size().orElse(0);
                 Integer decimalDigits = described.scale().orElse(0);
                 // the description keeps neither the radix nor the octet length JDBC reports; only the generator of

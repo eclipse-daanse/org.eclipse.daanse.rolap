@@ -39,7 +39,7 @@ import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.util.Pair;
 import org.eclipse.daanse.rolap.common.aggmatcher.JdbcSchema.Table.Column;
-import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
+import org.eclipse.daanse.rolap.common.binding.SqlUsageBinding;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 
 
@@ -225,7 +225,7 @@ class PatternbasedRecognizer extends Recognizer {
     @Override
 	protected void matchLevels(
         final Hierarchy hierarchy,
-        final HierarchyUsage hierarchyUsage)
+        final SqlUsageBinding hierarchyUsage)
     {
         msgRecorder.pushContextName("PatternbasedRecognizer.matchLevel");
         try {
@@ -238,7 +238,7 @@ class PatternbasedRecognizer extends Recognizer {
                 }
                 final Level rLevel = level;
 
-                String usagePrefix = hierarchyUsage.getUsagePrefix();
+                String usagePrefix = hierarchyUsage.usagePrefix();
                 String hierName = hierarchy.getName();
                 String levelName = rLevel.getName();
                 String levelColumnName = getColumnName(Star.of(rLevel).keyExp());

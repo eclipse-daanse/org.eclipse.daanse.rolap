@@ -24,6 +24,7 @@
  */
 package org.eclipse.daanse.rolap.common.agg;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.olap.api.element.StoredMeasure;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Cube;
@@ -112,7 +113,8 @@ public class CompoundPredicateInfo {
       // need a base measure to build predicates
       return null;
     }
-    Cube cube = ( (StoredMeasure) measure ).getCube();
+    // the group the measure is read in: its star, and the column each level of the slicer has there
+    StarMeasureGroupBinding factGroup = Star.groupOf( measure );
 
     BitKey compoundBitKey;
     StarPredicate compoundPredicate;
@@ -123,13 +125,13 @@ public class CompoundPredicateInfo {
 
     compoundBitKey = BitKey.Factory.makeBitKey( starColumnCount );
     compoundGroupMap = new LinkedHashMap<>();
-    unsatisfiable = makeCompoundGroup( starColumnCount, cube, tupleList, compoundGroupMap );
+    unsatisfiable = makeCompoundGroup( starColumnCount, factGroup, tupleList, compoundGroupMap );
 
     if ( unsatisfiable ) {
       satisfiable = false;
       return null;
     }
-    compoundPredicate = makeCompoundPredicate( compoundGroupMap, cube, evaluator );
+    compoundPredicate = makeCompoundPredicate( compoundGroupMap, factGroup, evaluator );
     if ( compoundPredicate != null ) {
       for ( BitKey bitKey : compoundGroupMap.keySet() ) {
         compoundBitKey = compoundBitKey.or( bitKey );
@@ -195,7 +197,7 @@ public class CompoundPredicateInfo {
    * possible that only part of the aggregationList can be applied, which still leads to a (partial) constraint that is
    * represented by the compoundGroupMap.
    */
-  private boolean makeCompoundGroup( int starColumnCount, Cube baseCube, List<List<Member>> aggregationList,
+  private boolean makeCompoundGroup( int starColumnCount, StarMeasureGroupBinding factGroup, List<List<Member>> aggregationList,
       Map<BitKey, List<Member[]>> compoundGroupMap ) {
     // The more generalized aggregation as aggregating over tuples.
     // The special case is a tuple defined by only one member.
@@ -224,7 +226,7 @@ public class CompoundPredicateInfo {
       boolean tupleUnsatisfiable = false;
       for ( Member member : tuple ) {
         // Tuple cannot be constrained if any of the member cannot be.
-        tupleUnsatisfiable = makeCompoundGroupForMember( member, baseCube, bitKey );
+        tupleUnsatisfiable = makeCompoundGroupForMember( member, factGroup, bitKey );
         if ( tupleUnsatisfiable ) {
           // If this tuple is unsatisfiable, skip it and try to
           // constrain the next tuple.
@@ -247,14 +249,14 @@ public class CompoundPredicateInfo {
       compoundGroupMap.computeIfAbsent(bitKey, k -> new ArrayList<>()).add( tuple );
   }
 
-  private boolean makeCompoundGroupForMember( Member member, Cube baseCube, BitKey bitKey ) {
+  private boolean makeCompoundGroupForMember( Member member, StarMeasureGroupBinding factGroup, BitKey bitKey ) {
     Member levelMember = member;
     boolean memberUnsatisfiable = false;
     while ( levelMember != null ) {
       Level level = levelMember.getLevel();
       // Only need to constrain the nonAll levels
       if ( !level.isAll() ) {
-        RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
+        RolapStar.Column column = Star.of( level ).starKeyColumn( factGroup );
         if ( column != null ) {
           bitKey.set( column.getBitPosition() );
         } else {
@@ -271,7 +273,7 @@ public class CompoundPredicateInfo {
   }
 
   private StarPredicate makeCompoundPredicate( Map<BitKey, List<Member[]>> compoundGroupMap,
-      Cube baseCube, Evaluator evaluator ) {
+      StarMeasureGroupBinding factGroup, Evaluator evaluator ) {
     List<StarPredicate> compoundPredicateList = new ArrayList<>();
     for ( List<Member[]> group : compoundGroupMap.values() ) {
       // e.g [USA].[CA], [Canada].[BC]
@@ -282,7 +284,7 @@ public class CompoundPredicateInfo {
         StarPredicate tuplePredicate = null;
 
         for ( Member member : tuple ) {
-          tuplePredicate = makePredicateForMember( member, baseCube, tuplePredicate, evaluator );
+          tuplePredicate = makePredicateForMember( member, factGroup, tuplePredicate, evaluator );
         }
         if ( tuplePredicate != null ) {
           tuplePredicateList.add( tuplePredicate );
@@ -320,17 +322,17 @@ public class CompoundPredicateInfo {
     return compoundPredicate;
   }
 
-  private StarPredicate makePredicateForMember( Member member, Cube baseCube,
+  private StarPredicate makePredicateForMember( Member member, StarMeasureGroupBinding factGroup,
       StarPredicate memberPredicate, Evaluator evaluator ) {
     while ( member != null ) {
       Level level = member.getLevel();
       if ( !level.isAll() ) {
-        RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
+        RolapStar.Column column = Star.of( level ).starKeyColumn( factGroup );
         StarPredicate addPredicate = null;
         if ( !member.isCalculated() ) {
           addPredicate = new ValueColumnPredicate( column, Star.keyOf( member ).key() );
         } else {
-          addPredicate = makeCalculatedMemberPredicate( member, baseCube, evaluator );
+          addPredicate = makeCalculatedMemberPredicate( member, factGroup, evaluator );
         }
         if ( memberPredicate == null ) {
           memberPredicate = addPredicate;
@@ -347,7 +349,7 @@ public class CompoundPredicateInfo {
     return memberPredicate;
   }
 
-  private StarPredicate makeCalculatedMemberPredicate( Member member, Cube baseCube,
+  private StarPredicate makeCalculatedMemberPredicate( Member member, StarMeasureGroupBinding factGroup,
       Evaluator evaluator ) {
     assert member.getExpression() instanceof ResolvedFunCallImpl;
 
@@ -359,13 +361,13 @@ public class CompoundPredicateInfo {
     if ( type instanceof SetType ) {
       return makeSetPredicate( exp, evaluator );
     } else if ( type.getArity() == 1 ) {
-      return makeUnaryPredicate( member, baseCube, evaluator );
+      return makeUnaryPredicate( member, factGroup, evaluator );
     } else {
       throw new UnsupportedCalculatedMemberException( member.getName() );
     }
   }
 
-  private StarPredicate makeUnaryPredicate( Member member, Cube baseCube, Evaluator evaluator ) {
+  private StarPredicate makeUnaryPredicate( Member member, StarMeasureGroupBinding factGroup, Evaluator evaluator ) {
     TupleConstraintStruct constraint = new TupleConstraintStruct();
     CalculatedMemberExpander.expandSupportedCalculatedMember( member, evaluator, constraint );
     List<Member> expandedMemberList = constraint.getMembers();
@@ -377,7 +379,7 @@ public class CompoundPredicateInfo {
     List<StarPredicate> predicates = new ArrayList<>( expandedMemberList.size() );
     for ( Member iMember : expandedMemberList ) {
       Level iLevel = iMember.getLevel();
-      RolapStar.Column iColumn = Star.of( iLevel ).starKeyColumn( baseCube );
+      RolapStar.Column iColumn = Star.of( iLevel ).starKeyColumn( factGroup );
       Object iKey = Star.keyOf( iMember ).key();
       StarPredicate iPredicate = new ValueColumnPredicate( iColumn, iKey );
       predicates.add( iPredicate );

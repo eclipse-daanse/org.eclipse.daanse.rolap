@@ -29,7 +29,7 @@
 package org.eclipse.daanse.rolap.common;
 
 import java.util.function.Predicate;
-import org.eclipse.daanse.olap.api.element.StoredMeasure;
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
@@ -285,7 +285,9 @@ public abstract class RolapAggregationManager {
 
         final RolapStar.Measure starMeasure =
             Star.of(measure).starMeasure();
-        final Cube measureCube = ((StoredMeasure) measure).getCube();
+        // the group the measure is read in, and the drill cube's own: the star columns a member constrains
+        final StarMeasureGroupBinding measureCube = Star.groupOf(measure);
+        final StarMeasureGroupBinding drillGroup = cube == null ? null : Star.groupOf(cube);
         assert starMeasure != null;
         final CellRequest request;
         if (drillThrough) {
@@ -307,7 +309,7 @@ public abstract class RolapAggregationManager {
                 // happens when the MDX is a DRILLTHROUGH operation and
                 // includes a RETURN clause.
                 for (OlapElement member : fieldsList) {
-                    addNonConstrainingColumns(member, cube, request);
+                    addNonConstrainingColumns(member, drillGroup, request);
                 }
                 isAllowDefaultMembers = false;
             }
@@ -323,7 +325,7 @@ public abstract class RolapAggregationManager {
                     continue;
                 }
 
-                addNonConstrainingColumns(member, cube, request);
+                addNonConstrainingColumns(member, drillGroup, request);
 
                 final boolean needToReturnNull =
                     Star.of(member.getLevel()).constrainRequest(
@@ -377,12 +379,12 @@ public abstract class RolapAggregationManager {
      *
      *
      * @param member Member to constraint
-     * @param baseCube base cube if virtual
+     * @param factGroup base cube if virtual
      * @param request Cell request
  */
     private static void addNonConstrainingColumns(
         final Member member,
-        final Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         final CellRequest request)
     {
         final List<? extends Level> levels = member.getHierarchy().getLevels();
@@ -390,7 +392,7 @@ public abstract class RolapAggregationManager {
              j > depth; j--)
         {
             final Level level = levels.get(j);
-            RolapStar.Column column = Star.of(level).starKeyColumn(baseCube);
+            RolapStar.Column column = Star.of(level).starKeyColumn(factGroup);
             if (column != null) {
                 request.addConstrainedColumn(column, null);
                 if (request.extendedContext
@@ -406,7 +408,7 @@ public abstract class RolapAggregationManager {
 
     private static void addNonConstrainingColumns(
         final OlapElement member,
-        final Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         final CellRequest request)
     {
         // a RETURN clause names elements of the cube: its levels, hierarchies and dimensions are the cube's uses
@@ -446,7 +448,7 @@ public abstract class RolapAggregationManager {
         if (level == null) {
             return;
         }
-        RolapStar.Column column = Star.of(level).starKeyColumn(baseCube);
+        RolapStar.Column column = Star.of(level).starKeyColumn(factGroup);
         if (column != null) {
             request.addConstrainedColumn(column, null);
             ((DrillThroughCellRequest)request).addDrillThroughColumn(column);
