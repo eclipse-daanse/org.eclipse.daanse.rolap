@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.Context;
@@ -42,12 +41,10 @@ import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.element.db.DatabaseColumnImpl;
 import org.eclipse.daanse.olap.element.db.DatabaseSchemaImpl;
 import org.eclipse.daanse.olap.element.db.DatabaseTableImpl;
-import org.eclipse.daanse.olap.findings.FindingException;
 import org.eclipse.daanse.olap.format.FormatterCreateContext;
 import org.eclipse.daanse.olap.format.FormatterFactory;
 import org.eclipse.daanse.olap.metadata.model.AggregatorDef;
 import org.eclipse.daanse.olap.metadata.model.CatalogDef;
-import org.eclipse.daanse.olap.metadata.relational.ColumnDef;
 import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
 import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.olap.provider.api.spi.QueryContext;
@@ -64,20 +61,17 @@ import org.eclipse.daanse.rolap.common.nativize.RolapNativeRegistry;
 import org.eclipse.daanse.rolap.common.source.StarMemberSource;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStarRegistry;
-import org.eclipse.daanse.rolap.connector.mapping.MappingConnector;
-import org.eclipse.daanse.rolap.connector.mapping.RelationalHalf;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The SQL family's catalog over the tree the common binder builds: the element tree is
- * a {@link RuntimeCatalog} bound from the description the mapping connector makes; this binding keeps what
- * {@code RolapCatalog} keeps beside its elements -- the star registry, the content identity, the internal
- * connection, the aggregate-table manager, the native registry -- and the family's bindings of every element in
- * their {@code family()}. The members come through {@link StarMemberSource}; the stars the {@link StarBinder}
- * builds from the relational half.
+ * The SQL family's catalog over the tree the common binder builds: the element tree is a {@link RuntimeCatalog}
+ * bound from the catalog's description; this binding keeps beside the elements the star registry, the content
+ * identity, the internal connection, the aggregate-table manager and the native registry, and the family's bindings
+ * of every element in their {@code family()}. The members come through {@link StarMemberSource}; the
+ * {@link StarBinder} builds the stars from the description's relational half.
  *
  * <p>The pool builds this for every catalog ({@link RolapCatalogCache}).
  */
@@ -87,9 +81,7 @@ public final class SqlCatalogBinding implements SqlCatalog {
 
     private final RolapCatalogKey key;
     private final RolapContext context;
-    /** The description the tree was bound from, with the identities of the mapping's relations and columns. */
-    private final Translation translation;
-    private final org.eclipse.daanse.rolap.mapping.model.catalog.Catalog mapping;
+    private final CatalogDef description;
     private final RuntimeCatalog catalog;
     private final RolapStarRegistry starRegistry;
     private final ByteString checksum;
@@ -112,28 +104,15 @@ public final class SqlCatalogBinding implements SqlCatalog {
     private SqlCatalogBinding(RolapContext context, ConnectionProps connectionProps, RolapCatalogKey key) {
         this.key = key;
         this.context = context;
-        this.mapping = context.getCatalogMapping();
-        // a description the model refuses is the engine's runtime error, as ROLAP raises a bad catalog (the findings
-        // depend on nothing, so they know no engine exception)
-        try {
-            if (mapping != null) {
-                MappingConnector connector = new MappingConnector(mapping);
-                CatalogDef described = connector.catalog();
-                this.translation = new Translation(described, connector.relational());
-            } else {
-                // a description written without a mapping: there is no mapping relation to translate
-                this.translation = new Translation(context.getCatalogDescriptionSupplier().orElseThrow().get(), null);
-            }
-        } catch (FindingException e) {
-            throw new OlapRuntimeException(e.getMessage(), e);
-        }
+        // the context translated its mapping once; a description the model refuses is its runtime error already
+        this.description = context.getCatalogDescription();
         this.checksum = new ByteString(HexFormat.of().parseHex(key.catalogContentKey().contentFingerprint()));
         this.starRegistry = new RolapStarRegistry(this, context);
         // the members are read over SQL by the family's source; the loader asks it once the tree stands
         StarMemberSource source = new StarMemberSource(context, this::catalog);
         this.memberSource = source;
         // the tree's measures aggregate with the family's aggregators, the ones that render SQL, as the star does
-        RuntimeBinder binder = new RuntimeBinder(translation.catalog(), source, () -> QueryContext.UNBOUNDED) {
+        RuntimeBinder binder = new RuntimeBinder(description, source, () -> QueryContext.UNBOUNDED) {
             @Override
             protected Aggregator aggregator(
                     AggregatorDef def) {
@@ -188,10 +167,10 @@ public final class SqlCatalogBinding implements SqlCatalog {
         this.aggTableManager = new AggTableManager(catalog, context, this::describedSchemas);
         this.nativeRegistry = new RolapNativeRegistry(context.getConfig(),
                 context.getConfig().nativeTupleCacheMaxTuples());
-        // the database under the catalog, for DBSCHEMA: from the description's schemas (point 9); before the
+        // the database under the catalog, for DBSCHEMA: from the description's schemas; before the
         // roles are bound, whose database grants name these schemas (RoleBinder)
         List<DatabaseSchema> databaseSchemas = databaseSchemas(
-                translation.catalog().schemas());
+                description.schemas());
         catalog.databaseSchemas(() -> databaseSchemas);
         this.starBinder = new StarBinder(this, catalog);
         starBinder.bind();
@@ -211,7 +190,7 @@ public final class SqlCatalogBinding implements SqlCatalog {
     }
 
     /**
-     * The database schemas a client reads through DBSCHEMA, as RolapCatalog lists them from the mapping: per schema its
+     * The database schemas a client reads through DBSCHEMA, as the description lists them: per schema its
      * tables, per table its columns with the type the database declares, size, scale and whether NULL is allowed.
      */
     private static List<DatabaseSchema> databaseSchemas(
@@ -278,18 +257,6 @@ public final class SqlCatalogBinding implements SqlCatalog {
     /** The family's member source, which also reads the children a context constraint lets through. */
     public StarMemberSource memberSource() {
         return memberSource;
-    }
-
-    public Translation translation() {
-        return translation;
-    }
-
-    /**
-     * A catalog description and the relational half its connector met, which share their objects; {@code null} for a
-     * description written without a mapping.
-     */
-    public record Translation(CatalogDef catalog,
-            RelationalHalf relational) {
     }
 
     @Override
@@ -368,35 +335,8 @@ public final class SqlCatalogBinding implements SqlCatalog {
     }
 
     @Override
-    public RelationalSource describe(
-            org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource relation) {
-        if (relation == null) {
-            return null;
-        }
-        synchronized (relational()) {
-            return relational().source(relation);
-        }
-    }
-
-    @Override
-    public ColumnDef describeColumn(
-            Column column) {
-        synchronized (relational()) {
-            return relational().column(column);
-        }
-    }
-
-    /** The relational half the mapping connector met; a catalog described without a mapping has none to translate. */
-    private RelationalHalf relational() {
-        if (translation.relational() == null) {
-            throw new IllegalStateException("the catalog " + catalog.getName() + " is described without a mapping");
-        }
-        return translation.relational();
-    }
-
-    @Override
     public List<DatabaseSchemaDef> describedSchemas() {
-        return translation.catalog().schemas();
+        return description.schemas();
     }
 
     @Override

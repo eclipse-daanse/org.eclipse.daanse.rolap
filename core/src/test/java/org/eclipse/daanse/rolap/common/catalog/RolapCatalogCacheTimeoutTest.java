@@ -19,13 +19,16 @@ import java.time.Duration;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.CoreFactory;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.TaggedValue;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
+import org.eclipse.daanse.olap.metadata.model.CatalogDef;
+import org.eclipse.daanse.rolap.connector.mapping.MappingConnector;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.catalog.CatalogFactory;
 import org.junit.jupiter.api.Test;
 
 class RolapCatalogCacheTimeoutTest {
 
-    private static Catalog catalog(String timeoutValue) {
+    /** The description of a catalog that carries the tag or not, as the context hands it to the pool. */
+    private static CatalogDef catalog(String timeoutValue) {
         Catalog catalog = CatalogFactory.eINSTANCE.createCatalog();
         catalog.setName("K");
         if (timeoutValue != null) {
@@ -34,7 +37,7 @@ class RolapCatalogCacheTimeoutTest {
             tag.setValue(timeoutValue);
             catalog.getTaggedValue().add(tag);
         }
-        return catalog;
+        return MappingConnector.describe(catalog);
     }
 
     @Test

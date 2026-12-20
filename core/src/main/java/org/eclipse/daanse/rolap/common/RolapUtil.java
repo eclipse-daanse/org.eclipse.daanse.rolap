@@ -34,7 +34,6 @@ import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.execution.GuardedStatement;
 import org.eclipse.daanse.olap.common.ExecutionConfig;
-import static org.eclipse.daanse.rolap.common.util.RelationUtil.getAlias;
 
 import java.sql.SQLException;
 import java.text.MessageFormat;
@@ -46,12 +45,11 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
-import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
-import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.execution.ExecutionContext;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.element.RolapProperty;
 import org.slf4j.Logger;
@@ -304,31 +302,14 @@ public class RolapUtil {
      */
     /** The star key of a described fact: its SQL alias, then the dialects and text of its where clause. */
     public static List<String> makeRolapStarKey(
-        final org.eclipse.daanse.olap.metadata.relational.RelationalSource fact)
-    {
-      List<String> rlStarKey = new ArrayList<>();
-      rlStarKey.add(DescribedRelations.alias(fact));
-      if (fact instanceof org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table table
-          && table.where() != null && table.where().sql() != null && !table.where().sql().isBlank()) {
-        rlStarKey.addAll(table.where().dialects());
-        rlStarKey.add(table.where().sql());
-      }
-      return Collections.unmodifiableList(rlStarKey);
-    }
-
-    public static List<String> makeRolapStarKey(
         final RelationalSource fact)
     {
       List<String> rlStarKey = new ArrayList<>();
-      rlStarKey.add(getAlias(fact));
-      // Add SQL filter to the key
-      if (fact instanceof TableSource table) {
-        org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement sqlWhere = table.getSqlWhereExpression();
-        String sql = sqlWhere != null ? sqlWhere.getBody() : null;
-        if (sql != null && !sql.isBlank()) {
-          rlStarKey.addAll(sqlWhere.getDialects());
-          rlStarKey.add(sql);
-        }
+      rlStarKey.add(DescribedRelations.alias(fact));
+      if (fact instanceof RelationalSource.Table table
+          && table.where() != null && table.where().sql() != null && !table.where().sql().isBlank()) {
+        rlStarKey.addAll(table.where().dialects());
+        rlStarKey.add(table.where().sql());
       }
       return Collections.unmodifiableList(rlStarKey);
     }

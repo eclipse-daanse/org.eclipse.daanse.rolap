@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.LongAdder;
-import java.util.function.Supplier;
 
 import org.eclipse.daanse.olap.api.cache.CatalogCache;
 import org.eclipse.daanse.olap.api.connection.ConnectionProps;
@@ -215,20 +214,17 @@ public class RolapCatalogCache implements CatalogCache {
      * pooling is disabled, a new catalog is created for each request without caching.
      * </p>
      *
-     * @param catalogMapping  the catalog mapping definition; {@code null} when the context serves a catalog
-     *                        description ({@link RolapContext#getCatalogDescriptionSupplier()})
+     * The catalog is the one of this pool's context, keyed by its content and the connection's data source.
+     *
      * @param connectionProps connection properties containing cache and timeout settings
      * @return the cached or newly created catalog
      */
-    public SqlCatalog getOrCreateCatalog(Catalog catalogMapping, final ConnectionProps connectionProps) {
+    public SqlCatalog getOrCreateCatalog(final ConnectionProps connectionProps) {
+        final CatalogDef description = context.getCatalogDescription();
 
         final boolean useCatalogCache = connectionProps.useCatalogCache();
-        final CatalogDef description = catalogMapping != null ? null
-                : context.getCatalogDescriptionSupplier().map(Supplier::get).orElseThrow(
-                        () -> new IllegalStateException("the context serves neither a mapping nor a description"));
-        final CatalogContentKey catalogContentKey = CatalogContentKey.of(
-                catalogMapping != null ? catalogMapping.getName() : description.name(),
-                context.getContentIdentitySha256());
+        final CatalogContentKey catalogContentKey =
+                CatalogContentKey.of(description.name(), context.getContentIdentitySha256());
         final ConnectionKey connectionKey = ConnectionKey.of(context.getDataSource(),
                 connectionProps.sessionId().orElse(null),
                 connectionProps.aggregateScanSchema().orElse(null),
@@ -239,8 +235,7 @@ public class RolapCatalogCache implements CatalogCache {
 
         // Use the schema pool unless "UseSchemaPool" is explicitly false.
         if (useCatalogCache) {
-            return getCatalogFromCache(context, connectionProps, key, catalogMapping != null
-                    ? timeout(catalogMapping, connectionProps) : timeout(description, connectionProps));
+            return getCatalogFromCache(context, connectionProps, key, timeout(description, connectionProps));
         }
 
         LOGGER.debug("Creating catalog without pooling for key: {}", key);
@@ -338,23 +333,10 @@ public class RolapCatalogCache implements CatalogCache {
         }
     }
 
-    /** daanse:cache.timeout at the catalog (ISO-8601) beats the connection default. */
-    static Duration timeout(Catalog catalogMapping,
-            ConnectionProps connectionProps) {
-        for (var taggedValue : catalogMapping.getTaggedValue()) {
-            if ("daanse:cache.timeout".equals(taggedValue.getTag())) {
-                try {
-                    return Duration.parse(taggedValue.getValue());
-                } catch (RuntimeException e) {
-                    LOGGER.warn("tag daanse:cache.timeout carries '{}' (expected ISO-8601); using the connection default",
-                            taggedValue.getValue());
-                }
-            }
-        }
-        return connectionProps.pinCatalogTimeout();
-    }
-
-    /** daanse:cache.timeout among the meta items of a catalog description, as {@link #timeout(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog, ConnectionProps)}. */
+    /**
+     * daanse:cache.timeout at the catalog (ISO-8601) beats the connection default; the description carries the
+     * catalog's tagged values as its meta items.
+     */
     static Duration timeout(CatalogDef description,
             ConnectionProps connectionProps) {
         for (var item : description.info().meta()) {

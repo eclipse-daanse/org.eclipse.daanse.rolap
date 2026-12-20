@@ -52,6 +52,11 @@ import javax.sql.DataSource;
 
 import org.eclipse.daanse.jdbc.datasource.pools.api.ConnectionPool;
 
+import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
+import org.eclipse.daanse.olap.findings.FindingException;
+import org.eclipse.daanse.olap.metadata.model.ElementInfo;
+import org.eclipse.daanse.olap.metadata.model.MetaItem;
+import org.eclipse.daanse.rolap.connector.mapping.MappingConnector;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.dialect.api.DialectFactory;
@@ -99,11 +104,6 @@ import org.osgi.service.component.annotations.ReferencePolicyOption;
 import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import org.eclipse.daanse.rolap.mapping.model.access.common.AccessRole;
-import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
-import org.eclipse.daanse.cwm.model.cwm.foundation.businessinformation.util.Descriptions;
-import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
 
 @Designate(ocd = BasicContextOCD.class, factory = true)
 @Component(service = Context.class, scope = SINGLETON, configurationPid = BASIC_CONTEXT_PID)
@@ -281,6 +281,7 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
     protected void setCatalogMappingSupplier(CatalogMappingSupplier catalogMappingSupplier) {
         this.catalogMappingSupplier = catalogMappingSupplier;
         this.cachedCatalogMapping = null;
+        this.cachedCatalogDescription = null;
         this.cachedContentIdentitySha256 = null;
     }
 
@@ -288,6 +289,7 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
         if (this.catalogMappingSupplier == catalogMappingSupplier) {
             this.catalogMappingSupplier = null;
             this.cachedCatalogMapping = null;
+            this.cachedCatalogDescription = null;
             this.cachedContentIdentitySha256 = null;
         }
     }
@@ -318,16 +320,6 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
     @Override
     public Optional<CatalogDescriptionSupplier> getCatalogDescriptionSupplier() {
         return catalogMappingSupplier == null ? Optional.ofNullable(catalogDescriptionSupplier) : Optional.empty();
-    }
-
-    /** The description the context serves without a mapping, built once. */
-    private CatalogDef catalogDescription() {
-        CatalogDef description = cachedCatalogDescription;
-        if (description == null) {
-            description = catalogDescriptionSupplier.get();
-            cachedCatalogDescription = description;
-        }
-        return description;
     }
 
     @Reference(name = BASIC_CONTEXT_REF_NAME_EXPRESSION_COMPILER_FACTORY)
@@ -489,28 +481,57 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     @Override
     public String getName() {
-        Catalog mapping = getCatalogMapping();
-        return mapping != null ? mapping.getName() : catalogDescription().name();
+        return getCatalogDescription().name();
     }
 
     @Override
     public Optional<String> getDescription() {
-        Catalog mapping = getCatalogMapping();
-        if (mapping == null) {
-            LocalizedText text = catalogDescription().info().description();
-            return Optional.ofNullable(text == null ? null : text.text());
+        LocalizedText description = getCatalogDescription().info().description();
+        return Optional.ofNullable(description == null ? null : description.text());
+    }
+
+    /**
+     * The description of the catalog: the mapping's, translated once by the mapping connector, or the one the context
+     * serves without a mapping, built once.
+     */
+    @Override
+    public CatalogDef getCatalogDescription() {
+        CatalogDef description = cachedCatalogDescription;
+        if (description == null) {
+            Catalog mapping = getCatalogMapping();
+            if (mapping == null && catalogDescriptionSupplier == null) {
+                throw new IllegalStateException("the context serves neither a mapping nor a description");
+            }
+            // a description the model refuses is the engine's runtime error, as a bad catalog is when it binds (the
+            // findings depend on nothing, so they know no engine exception)
+            try {
+                description = mapping != null
+                        ? MappingConnector.describe(mapping)
+                        : catalogDescriptionSupplier.get();
+            } catch (FindingException e) {
+                throw new OlapRuntimeException(e.getMessage(), e);
+            }
+            cachedCatalogDescription = description;
         }
-        return Optional.ofNullable(Descriptions.localizedBody(mapping, CwmHelper.TYPE_DOCUMENTATION, null).orElse(null));
+        return description;
     }
 
     @Override
     public Optional<String> getDescription(Locale language) {
-        Catalog mapping = getCatalogMapping();
-        if (mapping == null) {
-            LocalizedText text = catalogDescription().info().description();
-            return Optional.ofNullable(text == null ? null : text.resolve(language));
+        ElementInfo info = getCatalogDescription().info();
+        if (language != null) {
+            // a mapping's texts of a language come as the meta items description.<locale>, the locale's, then its
+            // language's
+            for (String key : List.of("description." + language, "description." + language.getLanguage())) {
+                for (MetaItem item : info.meta()) {
+                    if (key.equals(item.key())) {
+                        return Optional.ofNullable(item.value());
+                    }
+                }
+            }
         }
-        return Descriptions.localizedBody(mapping, CwmHelper.TYPE_DOCUMENTATION, language);
+        LocalizedText text = info.description();
+        return Optional.ofNullable(text == null ? null : text.resolve(language));
     }
 
     @Override
@@ -598,24 +619,13 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     @Override
     public List<String> getAccessRoles() {
-    	Catalog catalogMapping = getCatalogMapping();
-        if (catalogMapping != null) {
-            return Packages.available(catalogMapping, AccessRole.class).stream().map(AccessRole::getName).toList();
-        }
-        if (catalogDescriptionSupplier != null) {
-            return catalogDescription().roles().stream().map(RoleDef::name).toList();
-        }
-        return List.of();// may take from mapping
+        return getCatalogDescription().roles().stream().map(RoleDef::name).toList();
     }
 
     /** Whether the catalog names a default role, in its mapping or its description. */
     @Override
     public boolean hasDefaultAccessRole() {
-        Catalog catalogMapping = getCatalogMapping();
-        if (catalogMapping != null) {
-            return catalogMapping.getDefaultAccessRole() != null;
-        }
-        return catalogDescriptionSupplier != null && catalogDescription().defaultRole() != null;
+        return getCatalogDescription().defaultRole() != null;
     }
 
     @Override

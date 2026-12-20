@@ -34,7 +34,7 @@ import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.star.RolapStar.Column;
 import org.eclipse.daanse.rolap.common.binding.Star;
-import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -53,8 +53,8 @@ class RolapStarTest {
             super(schema, context, fact);
         }
 
-        public org.eclipse.daanse.olap.metadata.relational.RelationalSource cloneRelationForTests(
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource rel,
+        public RelationalSource cloneRelationForTests(
+            RelationalSource rel,
             String possibleName)
         {
             return cloneRelation(rel, possibleName);
@@ -71,7 +71,7 @@ class RolapStarTest {
         return new RolapStarForTests(
             rs.getCatalog(),
             rs.getContext(),
-            rs.getFactSource());
+            rs.getFactTable().getDescribedRelation());
     }
 
    //Below there are tests for mondrian.rolap.RolapStar.ColumnComparator

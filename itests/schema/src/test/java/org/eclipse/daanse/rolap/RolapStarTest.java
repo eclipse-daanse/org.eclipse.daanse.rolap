@@ -27,19 +27,18 @@ package org.eclipse.daanse.rolap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.RelationalFactory;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.cwm.model.cwm.resource.relational.Table;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
+import java.util.List;
+import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
+import org.eclipse.daanse.olap.metadata.relational.TableDef;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
-import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
-import org.eclipse.daanse.rolap.mapping.model.database.source.SourceFactory;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
-import org.eclipse.daanse.rolap.mapping.model.database.source.TableSource;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;
 
@@ -52,25 +51,17 @@ import org.junit.jupiter.api.Test;
 class RolapStarTest {
 
     static class RolapStarForTests extends RolapStar {
+        /** Over the described fact, as the binder builds a star. */
         public RolapStarForTests(
             final SqlCatalog schema,
             final Context<?> context,
-            final RelationalSource fact)
+            final RelationalSource described)
         {
-            super(schema, context, fact);
+            super(schema, context, described);
         }
 
-        /** Over the described fact, as the binder builds a star of the bound tree (no mapping key). */
-        public RolapStarForTests(
-            final SqlCatalog schema,
-            final Context<?> context,
-            final org.eclipse.daanse.olap.metadata.relational.RelationalSource described)
-        {
-            super(schema, context, null, described);
-        }
-
-        public org.eclipse.daanse.olap.metadata.relational.RelationalSource cloneRelationForTests(
-            org.eclipse.daanse.olap.metadata.relational.RelationalSource rel,
+        public RelationalSource cloneRelationForTests(
+            RelationalSource rel,
             String possibleName)
         {
             return cloneRelation(rel, possibleName);
@@ -86,7 +77,7 @@ class RolapStarTest {
     RolapStarForTests getStar(Connection connection, String starName) {
         RolapStar rs =  getRolapStar(connection, starName);
 
-        // the star's own described fact: a star of the bound tree has no mapping key (getFactSource() is null)
+        // the star's own described fact
         return new RolapStarForTests(
             rs.getCatalog(),
             rs.getContext(),
@@ -94,29 +85,24 @@ class RolapStarTest {
     }
 
     /**
-     * Tests that given a {@link MappingTableQuery}, cloneRelation
+     * Tests that given a described table with a filter, cloneRelation
      * respects the existing filters.
      */
     @Test
     void testCloneRelationWithFilteredTable(Context<?> context) {
       RolapStarForTests rs = getStar(context.getConnectionWithDefaultRole(), "sales");
-      Schema ds = RelationalFactory.eINSTANCE.createSchema();
-      ds.setName("Sechema");
-      Table pt = RelationalFactory.eINSTANCE.createTable();
-      pt.setName("TestTable");
-      ds.getOwnedElement().add(pt);
-      SqlStatement ss = SourceFactory.eINSTANCE.createSqlStatement();
-      ss.setBody("Alias.clicked = 'true'");
-      ss.getDialects().add("generic");
-      TableSource original = SourceFactory.eINSTANCE.createTableSource();
-      original.setTable(pt);
-      original.setAlias("Alias");
-      original.setSqlWhereExpression(ss);
-
+      RelationalSource.Table original =
+          new RelationalSource.Table("Alias",
+              new TableDef("TestTable",
+                  new DatabaseSchemaDef("Sechema"),
+                  TableDef.Kind.TABLE, null),
+              new org.eclipse.daanse.olap.metadata.relational.SqlStatement(List.of("generic"),
+                  "Alias.clicked = 'true'"),
+              List.of());
 
       // the star clones the relation as the description has it
-      org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table cloned = (org.eclipse.daanse.olap.metadata.relational.RelationalSource.Table) rs.cloneRelationForTests(
-          rs.getCatalog().describe(original),
+      RelationalSource.Table cloned = (RelationalSource.Table) rs.cloneRelationForTests(
+          original,
           "NewAlias");
 
       assertEquals("NewAlias", cloned.givenAlias());
