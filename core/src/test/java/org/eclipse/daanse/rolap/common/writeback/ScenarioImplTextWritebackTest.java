@@ -21,14 +21,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.util.SQLSimpleTypes;
 import org.eclipse.daanse.rolap.common.binding.Bound;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.result.AllocationPolicy;
+import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -48,17 +47,11 @@ class ScenarioImplTextWritebackTest {
 
     @Test void textPathPushesOneRowAndFillsOtherMeasuresWithNull() {
         // ----- columns on the writeback table -----
-        Column wbCategoryColumn = mock(Column.class);
-        when(wbCategoryColumn.getName()).thenReturn("CATEGORY");
-        when(wbCategoryColumn.getType()).thenReturn(SQLSimpleTypes.Sql99.integerType());
+        PhysicalColumnDef wbCategoryColumn = new PhysicalColumnDef("CATEGORY", null, null, null, null, true, "INTEGER");
 
-        Column wbAmountColumn = mock(Column.class);
-        when(wbAmountColumn.getName()).thenReturn("AMOUNT");
-        when(wbAmountColumn.getType()).thenReturn(SQLSimpleTypes.Sql99.integerType());
+        PhysicalColumnDef wbAmountColumn = new PhysicalColumnDef("AMOUNT", null, null, null, null, true, "INTEGER");
 
-        Column wbCommentColumn = mock(Column.class);
-        when(wbCommentColumn.getName()).thenReturn("COMMENT");
-        when(wbCommentColumn.getType()).thenReturn(SQLSimpleTypes.Sql99.varcharType());
+        PhysicalColumnDef wbCommentColumn = new PhysicalColumnDef("COMMENT", null, null, null, null, true, "VARCHAR");
 
         // ----- dimension + (unused) connector for the attribute -----
         Dimension categoryDim = mock(Dimension.class);
@@ -159,12 +152,8 @@ class ScenarioImplTextWritebackTest {
     @Test void textPathReturnsNullKeyForAllMember() {
         // Build the same fixture as the main test, but with the categoryMember
         // configured as the [All] level.
-        Column wbCategoryColumn = mock(Column.class);
-        when(wbCategoryColumn.getName()).thenReturn("CATEGORY");
-        when(wbCategoryColumn.getType()).thenReturn(SQLSimpleTypes.Sql99.varcharType());
-        Column wbCommentColumn = mock(Column.class);
-        when(wbCommentColumn.getName()).thenReturn("COMMENT");
-        when(wbCommentColumn.getType()).thenReturn(SQLSimpleTypes.Sql99.varcharType());
+        PhysicalColumnDef wbCategoryColumn = new PhysicalColumnDef("CATEGORY", null, null, null, null, true, "VARCHAR");
+        PhysicalColumnDef wbCommentColumn = new PhysicalColumnDef("COMMENT", null, null, null, null, true, "VARCHAR");
 
         Dimension categoryDim = mock(Dimension.class);
         when(categoryDim.getName()).thenReturn("Category");
@@ -202,9 +191,7 @@ class ScenarioImplTextWritebackTest {
      * asserts the observable post-condition: no text row is pushed.
      */
     @Test void noMatchingWritebackMeasure_noTextRowPushed() {
-        Column wbAmountColumn = mock(Column.class);
-        when(wbAmountColumn.getName()).thenReturn("AMOUNT");
-        when(wbAmountColumn.getType()).thenReturn(SQLSimpleTypes.Sql99.integerType());
+        PhysicalColumnDef wbAmountColumn = new PhysicalColumnDef("AMOUNT", null, null, null, null, true, "INTEGER");
 
         Member amountMember = mock(Member.class);
         when(amountMember.getUniqueName()).thenReturn("[Measures].[Amount]");
@@ -240,12 +227,8 @@ class ScenarioImplTextWritebackTest {
     // -----------------------------------------------------------------------
 
     private static ScenarioImpl pushTextRow(String dimensionName, String memberKey, String value) {
-        Column wbCategoryColumn = mock(Column.class);
-        when(wbCategoryColumn.getName()).thenReturn("CATEGORY");
-        when(wbCategoryColumn.getType()).thenReturn(SQLSimpleTypes.Sql99.varcharType());
-        Column wbCommentColumn = mock(Column.class);
-        when(wbCommentColumn.getName()).thenReturn("COMMENT");
-        when(wbCommentColumn.getType()).thenReturn(SQLSimpleTypes.Sql99.varcharType());
+        PhysicalColumnDef wbCategoryColumn = new PhysicalColumnDef("CATEGORY", null, null, null, null, true, "VARCHAR");
+        PhysicalColumnDef wbCommentColumn = new PhysicalColumnDef("COMMENT", null, null, null, null, true, "VARCHAR");
 
         Dimension categoryDim = mock(Dimension.class);
         when(categoryDim.getName()).thenReturn(dimensionName);

@@ -26,7 +26,6 @@
 
 package org.eclipse.daanse.rolap.common.writeback;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Column;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.element.db.DatabaseColumn;
 import org.eclipse.daanse.olap.element.db.DatabaseColumnImpl;
@@ -36,12 +35,6 @@ import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
 public abstract class RolapWritebackColumn{
 
     protected final DatabaseColumnImpl column;
-
-    protected RolapWritebackColumn(Column column) {
-        this.column = new DatabaseColumnImpl();
-        this.column.setName(column.getName());
-        this.column.setType(DataTypeJdbc.fromValue(column.getType().getName()));
-    }
 
     /** A column as the description has it: its name and the type the database declares for it. */
     protected RolapWritebackColumn(ColumnDef column) {

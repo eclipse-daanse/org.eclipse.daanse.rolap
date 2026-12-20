@@ -41,7 +41,6 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
-import org.eclipse.daanse.cwm.model.cwm.resource.relational.Schema;
 import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
@@ -540,10 +539,6 @@ public class QueryRecorder {
                 failIfExists);
             case null -> throw Util.newInternal("bad relation type " + relation);
         };
-    }
-
-    private String getSchemaName(Schema schema) {
-        return schema != null ? schema.getName() : null;
     }
 
 	private boolean addJoin(
