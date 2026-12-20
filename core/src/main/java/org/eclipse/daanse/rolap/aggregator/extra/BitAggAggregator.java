@@ -15,7 +15,8 @@ package org.eclipse.daanse.rolap.aggregator.extra;
 import java.util.List;
 import java.util.Optional;
 import org.eclipse.daanse.rolap.aggregator.SqlNodeAggregator;
-import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggType;
+
+import org.eclipse.daanse.olap.metadata.model.AggregatorDef;
 import org.eclipse.daanse.sql.model.sql.BitOperation;
 import org.eclipse.daanse.olap.api.DataTypeJdbc;
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
@@ -27,10 +28,10 @@ import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 public class BitAggAggregator implements Aggregator, SqlNodeAggregator {
 
     private boolean not;
-    private BitAggType bitAggType;
+    private AggregatorDef.BitAgg.Operation bitAggType;
 
     //
-    public BitAggAggregator(boolean not, BitAggType bitAggType) {
+    public BitAggAggregator(boolean not, AggregatorDef.BitAgg.Operation bitAggType) {
         this.not = not;
         this.bitAggType = bitAggType;
     }
@@ -38,9 +39,9 @@ public class BitAggAggregator implements Aggregator, SqlNodeAggregator {
     @Override
     public SqlExpression toNode(SqlExpression operand) {
         BitOperation operation = switch (bitAggType) {
-        case BitAggType.AND -> not ? BitOperation.NAND : BitOperation.AND;
-        case BitAggType.OR -> not ? BitOperation.NOR : BitOperation.OR;
-        case BitAggType.XOR -> not ? BitOperation.NXOR : BitOperation.XOR;
+        case AggregatorDef.BitAgg.Operation.AND -> not ? BitOperation.NAND : BitOperation.AND;
+        case AggregatorDef.BitAgg.Operation.OR -> not ? BitOperation.NOR : BitOperation.OR;
+        case AggregatorDef.BitAgg.Operation.XOR -> not ? BitOperation.NXOR : BitOperation.XOR;
         };
         return new SqlExpression.ExtraAggregate(Optional.ofNullable(operand),
                 new SqlExpression.ExtraAggregate.Spec.BitAggregation(operation));

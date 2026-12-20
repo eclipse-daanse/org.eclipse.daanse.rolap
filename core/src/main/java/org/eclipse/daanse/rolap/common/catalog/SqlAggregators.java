@@ -32,8 +32,6 @@ import org.eclipse.daanse.rolap.aggregator.extra.NoneAggregator;
 import org.eclipse.daanse.rolap.aggregator.extra.NthValueAggregator;
 import org.eclipse.daanse.rolap.aggregator.extra.PercentileAggregator;
 import org.eclipse.daanse.rolap.element.RolapColumn;
-import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.BitAggType;
-import org.eclipse.daanse.rolap.mapping.model.olap.cube.measure.PercentType;
 
 /**
  * The SQL family's aggregators for the description's: the ones that render SQL, as
@@ -57,19 +55,16 @@ final class SqlAggregators {
             case NONE -> NoneAggregator.INSTANCE;
             });
         }
-        // the aggregators over ordered values, as AggregationFactoryImpl makes them of the mapping's measures: the
-        // order columns under their table's name
+        // the aggregators over ordered values, with the order columns under their table's name
         return switch (def) {
         case AggregatorDef.TextAgg text -> Optional.of(new ListAggAggregator(
                 text.distinct(), text.separator(), ordered(text.orderBy()), text.coalesce(), text.onOverflowTruncate()));
         case AggregatorDef.NthValue nth -> Optional.of(new NthValueAggregator(
                 nth.ignoreNulls(), nth.n(), ordered(nth.orderBy())));
         case AggregatorDef.BitAgg bit -> Optional.of(new BitAggAggregator(
-                bit.not(), BitAggType.valueOf(bit.operation().name())));
+                bit.not(), bit.operation()));
         case AggregatorDef.Percentile percentile -> Optional.of(
-                new PercentileAggregator(percentile.continuous()
-                        ? PercentType.CONT
-                        : PercentType.DISC,
+                new PercentileAggregator(percentile.continuous(),
                         percentile.fraction(), percentile.column() == null ? null : ordered(percentile.column())));
         default -> Optional.empty(); // a custom aggregator: the connector refuses one
         };
