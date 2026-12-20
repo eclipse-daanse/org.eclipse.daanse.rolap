@@ -28,6 +28,7 @@
 package org.eclipse.daanse.rolap.common.nativize;
 
 import java.util.function.Supplier;
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.ArrayList;
@@ -241,9 +242,9 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
      */
     @Override
     protected ContributionResult toContribution(
-        Cube baseCube, AggStar aggStar, CalcLift lift ) {
+        StarMeasureGroupBinding factGroup, AggStar aggStar, CalcLift lift ) {
       ContributionResult base =
-          super.toContribution( baseCube, aggStar, lift );
+          super.toContribution( factGroup, aggStar, lift );
       if ( !base.isSupported() ) {
         // The inherited context could not be expressed (a deep composition the calc gate could
         // not lift); the context bail below logs its own precise reason.
@@ -269,9 +270,9 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           continue; // a non-applicable (calc-member) arg contributes no constraint
         }
         Level level = arg.getLevel();
-        // levelIsOnBaseCube needs a non-null baseCube; the contribution path passes null (non-virtual), where
-        // the level is on the cube — only apply the skip when a baseCube is available.
-        if ( level != null && baseCube != null && !levelIsOnBaseCube( baseCube, level ) ) {
+        // levelIsOnBaseCube needs a non-null factGroup; the contribution path passes null (non-virtual), where
+        // the level is on the cube — only apply the skip when a factGroup is available.
+        if ( level != null && factGroup != null && !levelIsOnBaseCube( factGroup, level ) ) {
           continue;
         }
         // The member set + flags applied per arg type:
@@ -304,7 +305,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // table: a fact-rooted ColumnPredicate adds no join steps of its own (the fact join is the
           // cross join's existence join, forced anyway) — only the WHERE conjunct, in arg order.
           RolapStar star =
-              Star.of( baseCube != null ? baseCube : getEvaluator().getCube() ).star();
+              factGroup != null ? factGroup.star() : Star.of( getEvaluator().getCube() ).star();
           if ( star == null ) {
             // No star to hang the conjunct on (virtual cube without a fact) — cannot express it.
             throw dead( "set-arg-empty-members-no-star" );
@@ -335,7 +336,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
         // base form.
         Optional<ConstraintContribution.ColumnPredicate> argCp =
             MemberConstraintWriter.memberConstraintContribution(
-                baseCube, aggStar, argMembers, argRestrict, argExclude );
+                factGroup, aggStar, argMembers, argRestrict, argExclude );
         if ( argCp.isEmpty() && aggStar == null && !argExclude ) {
           // Compound-null-parent retry: an arg whose member set memberConstraintContribution
           // cannot carry BECAUSE of a null ancestor key (the Warehouse2 NECJ shape,
@@ -346,7 +347,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // modelled (no agg provenance), and an exclude arg follows the NOT-IN form — both keep
           // the bail below.
           argCp = MemberConstraintWriter
-              .memberConstraintContributionCompoundNullParent( baseCube, argMembers, argRestrict );
+              .memberConstraintContributionCompoundNullParent( factGroup, argMembers, argRestrict );
         }
         if ( argCp.isEmpty() ) {
           // memberConstraintContribution could not carry this arg as a single ColumnPredicate, so an
@@ -384,7 +385,7 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
           // column (same first-member level the writer's ColumnPredicate table is derived from).
           Optional<AggStar.Table> aggTable =
               MemberConstraintWriter.aggMemberTable(
-                  baseCube, aggStar, argMembers.get( 0 ).getLevel() );
+                  factGroup, aggStar, argMembers.get( 0 ).getLevel() );
           if ( aggTable.isEmpty() ) {
             throw dead( "set-arg-agg-table-unresolved" );
           }
@@ -454,7 +455,8 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
       for ( AggPlan.AggColumnPredicate acp : ctx ) {
         all.add( acp.predicate() );
       }
-      Cube cube = getEvaluator().getCube();
+      // a cube with facts of its own here (a folded one bailed with the context translation above): its group
+      StarMeasureGroupBinding cube = Star.groupOf( getEvaluator().getCube() );
       for ( CrossJoinArg arg : args ) {
         if ( !canApplyCrossJoinArgConstraint( arg ) ) {
           // Calc-member MemberListCrossJoinArg: the constraint is skipped AND the members are
@@ -507,8 +509,8 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
     }
 
     private boolean levelIsOnBaseCube(
-      final Cube baseCube, final Level level ) {
-      return Star.of( baseCube ).baseHierarchy( level.getHierarchy() ) != null;
+      StarMeasureGroupBinding factGroup, final Level level ) {
+      return factGroup.factHierarchy( level.getHierarchy() ) != null;
     }
 
     /**

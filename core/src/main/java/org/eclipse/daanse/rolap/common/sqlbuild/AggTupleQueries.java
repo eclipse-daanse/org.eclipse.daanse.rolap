@@ -13,8 +13,8 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.sql.AggPlan;
 import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
@@ -261,7 +261,7 @@ public final class AggTupleQueries {
             Optional<ConstraintContribution.NativeOrder> nativeOrder,
             Optional<Predicate> nativeHaving,
             boolean factJoinRequired,
-            Cube baseCube,
+            StarMeasureGroupBinding factGroup,
             boolean emitOrderBy) {
         LinkedHashMap<String, FromClause> items =
                 new LinkedHashMap<>();
@@ -310,7 +310,7 @@ public final class AggTupleQueries {
                 // fact — joinLevelTableToFactTable's agg arm, registered BETWEEN the level's own
                 // FROM adds and the inverse arm.
                 if (factJoinRequired) {
-                    RolapStar.Column starKey = Star.of(cubeLevel).starKeyColumn(baseCube);
+                    RolapStar.Column starKey = Star.of(cubeLevel).starKeyColumn(factGroup);
                     if (starKey != null) {
                         registerAggChain(items, edges,
                                 aggStar.lookupColumn(starKey.getBitPosition()).getTable());

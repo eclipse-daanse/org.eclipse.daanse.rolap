@@ -41,6 +41,7 @@ import org.eclipse.daanse.olap.metadata.model.FormatterSpec;
 import org.eclipse.daanse.olap.metadata.model.HierarchyDef;
 import org.eclipse.daanse.olap.metadata.model.LevelDef;
 import org.eclipse.daanse.olap.metadata.model.MeasureDef;
+import org.eclipse.daanse.olap.metadata.model.MeasureGroupDef;
 import org.eclipse.daanse.olap.metadata.model.MeasureUsageDef;
 import org.eclipse.daanse.olap.metadata.model.MemberPropertyDef;
 import org.eclipse.daanse.olap.metadata.model.ParentChildHierarchyDef;
@@ -62,19 +63,22 @@ import org.eclipse.daanse.olap.runtime.RuntimeCube;
 import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
 import org.eclipse.daanse.olap.runtime.RuntimeLevel;
 import org.eclipse.daanse.olap.runtime.RuntimeMeasure;
+import org.eclipse.daanse.olap.runtime.RuntimeMeasureGroup;
 import org.eclipse.daanse.rolap.aggregator.CountAggregator;
 import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
 import org.eclipse.daanse.rolap.aggregator.extra.ListAggAggregator;
 import org.eclipse.daanse.rolap.common.BadMeasureSourceException;
 import org.eclipse.daanse.rolap.common.aggmatcher.ExplicitRules;
 import org.eclipse.daanse.rolap.common.binding.SqlCubeBinding;
+import org.eclipse.daanse.rolap.common.binding.SqlFactTableGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.SqlHierarchyBinding;
 import org.eclipse.daanse.rolap.common.binding.SqlLevelBinding;
 import org.eclipse.daanse.rolap.common.binding.SqlMeasureBinding;
+import org.eclipse.daanse.rolap.common.binding.SqlMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.SqlTypes;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
-import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
+import org.eclipse.daanse.rolap.common.binding.SqlUsageBinding;
 import org.eclipse.daanse.rolap.common.star.RolapSqlExpression;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.writeback.RolapWritebackAttribute;
@@ -129,12 +133,28 @@ final class StarBinder {
         for (RuntimeCube cube : virtual) {
             bindVirtual(cube, cube.binding());
         }
+        // the groups last: a group a fold made reads the star of its base cube, bound above
+        for (Cube cube : catalog.getCubes()) {
+            for (RuntimeMeasureGroup group : ((RuntimeCube) cube).getMeasureGroups()) {
+                if (group.family() == null) {
+                    group.family(new SqlMeasureGroupBinding(group,
+                            group.originCube()));
+                }
+            }
+        }
     }
 
     // ---- a cube with facts of its own ---------------------------------------------------------------------
 
     private void bindPhysical(RuntimeCube cube, PhysicalCubeDef def) {
-        bindPhysical(cube, def, null);
+        if (def.facts().isEmpty() && !def.measureGroups().isEmpty()
+                && def.measureGroups().stream().allMatch(group -> group.facts() != null)) {
+            // a cube over fact tables its groups name, none of its own
+            bindOverGroupTables(cube, def);
+        } else {
+            bindPhysical(cube, def, null);
+        }
+        bindGroupTables(cube, def);
     }
 
     /**
@@ -185,7 +205,7 @@ final class StarBinder {
         // makes one for its rewritten fact (RolapCube.getStar)
         RolapStar star = factOverride != null ? family.starRegistry().makeRolapStar(fact)
                 : family.starRegistry().getOrCreateStar(fact);
-        SqlCubeBinding binding = new SqlCubeBinding(cube, star, false, List.of(), rootReader(cube));
+        SqlCubeBinding binding = new SqlCubeBinding(cube, star, rootReader(cube));
         binding.writeback(family.writebackSupport());
         cube.family(binding);
         // the hierarchies, in the order RolapCube makes its RolapCubeHierarchy objects: the aliases a star gives
@@ -214,7 +234,8 @@ final class StarBinder {
         }
         RolapStar.Table factTable = star.getFactTable();
         for (Member member : cube.getMeasures()) {
-            if (member instanceof RuntimeMeasure measure && measure.binding() instanceof MeasureDef measureDef) {
+            if (member instanceof RuntimeMeasure measure && measure.binding() instanceof MeasureDef measureDef
+                    && !readsATableOfItsGroup(measure)) {
                 bindMeasure(cube, binding, factTable, fact, measure, measureDef);
             }
         }
@@ -271,15 +292,15 @@ final class StarBinder {
             // re-alias the shared relation for this cube's join path (RolapCubeHierarchy): the usage over the shared
             // aliases says which column the facts join and which table carries it
             UsageJoin join = usage.join();
-            HierarchyUsage sharedUsage = new HierarchyUsage(cube.getName(), fact, usage.name(),
+            SqlUsageBinding sharedUsage = SqlUsageBinding.of(cube.getName(), fact, usage.name(),
                     usage.dimension().name(), hierarchy, shared, join, rows, level -> sharedKeyExp(level, shared),
                     UnaryOperator.identity());
-            if (!(sharedUsage.getJoinExp() instanceof RolapColumn joinColumn)) {
+            if (!(sharedUsage.joinExp() instanceof RolapColumn joinColumn)) {
                 throw new IllegalStateException("The usage of " + hierarchy.getUniqueName() + " in cube "
                         + cube.getName() + " joins by an expression; a column is needed to alias it");
             }
             current = star.getUniqueRelation(shared, join.foreignKey().name(), joinColumn.getName(),
-                    DescribedRelations.alias(sharedUsage.getJoinTable()));
+                    DescribedRelations.alias(sharedUsage.joinTable()));
             extractNewAliases(shared, current, aliases);
         }
         SqlHierarchyBinding hierarchyBinding = new SqlHierarchyBinding(cube, hierarchy, current, usingCubeFact,
@@ -464,11 +485,11 @@ final class StarBinder {
         }
     }
 
-    private HierarchyUsage usage(RuntimeCube cube, RelationalSource fact, DimensionUsageDef usage,
+    private SqlUsageBinding usage(RuntimeCube cube, RelationalSource fact, DimensionUsageDef usage,
             Hierarchy hierarchy) {
         SqlHierarchyBinding binding = (SqlHierarchyBinding) Star.of(hierarchy);
         HierarchyDef def = ((RuntimeHierarchy) hierarchy).binding();
-        return new HierarchyUsage(cube.getName(), fact, usage.name(), usage.dimension().name(), hierarchy,
+        return SqlUsageBinding.of(cube.getName(), fact, usage.name(), usage.dimension().name(), hierarchy,
                 binding.relation(), usage.join(), def.rows().orElse(null), level -> Star.of(level).keyExp(),
                 binding::sharedAliasFor);
     }
@@ -480,21 +501,21 @@ final class StarBinder {
         if (relation == null) {
             return;
         }
-        HierarchyUsage[] usages = binding.usages(hierarchy);
+        SqlUsageBinding[] usages = binding.usages(hierarchy);
         if (usages.length == 0) {
             LOGGER.debug("StarBinder: no usage for cube {}, hierarchy {}", cube.getName(), hierarchy.getName());
             return;
         }
         HierarchyRows rows = ((RuntimeHierarchy) hierarchy).<HierarchyDef>binding().rows().orElse(null);
-        for (HierarchyUsage usage : usages) {
+        for (SqlUsageBinding usage : usages) {
             RolapStar.Table table = star.getFactTable();
-            String levelName = usage.getLevelName();
+            String levelName = usage.levelName();
             RelationalSource joined = relation;
             if (levelName != null && joined instanceof RelationalSource.Join) {
                 // the usage joins at a level above the lowest: cut the tables below it (no reorder, as the port)
                 Level level = Util.lookupHierarchyLevel(hierarchy, levelName);
                 if (level == null) {
-                    throw Util.newInternal("For cube \"" + cube.getName() + "\" and HierarchyUsage [" + usage
+                    throw Util.newInternal("For cube \"" + cube.getName() + "\" and SqlUsageBinding [" + usage
                             + "], there is no level with given level name \"" + levelName + "\"");
                 }
                 Level child = level.getChildLevel();
@@ -506,13 +527,13 @@ final class StarBinder {
                 }
             }
             if (joined != null && !DescribedRelations.equalsQuery(joined, table.getDescribedRelation())) {
-                if (usage.getForeignKey() == null) {
+                if (usage.foreignKey() == null) {
                     throw new OlapRuntimeException("In usage of hierarchy '"
                             + hierarchy.getName() + "' in cube '" + cube.getName()
                             + "', you must specify a foreign key, because the hierarchy table is different from the fact table");
                 }
-                RolapColumn column = new RolapColumn(table.getAlias(), usage.getForeignKey().name());
-                RolapStar.Condition joinCondition = new RolapStar.Condition(column, usage.getJoinExp());
+                RolapColumn column = new RolapColumn(table.getAlias(), usage.foreignKey().name());
+                RolapStar.Condition joinCondition = new RolapStar.Condition(column, usage.joinExp());
                 // the primary key's table on the right of a two-table join is swapped to the left, so the fact
                 // joins that table (RolapCube.registerDimension)
                 if (rows != null && rows.primaryKey() instanceof PhysicalColumnDef pk && pk.table() != null
@@ -531,7 +552,7 @@ final class StarBinder {
             for (Level level : Star.modelLevels(hierarchy)) {
                 SqlLevelBinding levelBinding = (SqlLevelBinding) Star.of(level);
                 if (levelBinding.keyExp() != null) {
-                    parentColumn = makeColumns(cube, table, levelBinding, parentColumn, usage.getUsagePrefix());
+                    parentColumn = makeColumns(cube, table, levelBinding, parentColumn, usage.usagePrefix());
                 }
                 if (levelName != null && levelName.equals(level.getName())) {
                     break;
@@ -542,6 +563,16 @@ final class StarBinder {
 
     /** RolapCube.makeColumns: the level's columns on the table its key names, else on the usage's table. */
     private RolapStar.Column makeColumns(RuntimeCube cube, RolapStar.Table table, SqlLevelBinding level,
+            RolapStar.Column parentColumn, String usagePrefix) {
+        RolapStar.Column column = columnsOn(cube, table, level, parentColumn, usagePrefix);
+        if (column != null) {
+            level.starKeyColumn(column);
+        }
+        return column;
+    }
+
+    /** The level's columns on the table its key names, else on the usage's table; the level keeps none of them. */
+    private RolapStar.Column columnsOn(RuntimeCube cube, RolapStar.Table table, SqlLevelBinding level,
             RolapStar.Column parentColumn, String usagePrefix) {
         String tableName = level.tableName();
         RolapStar.Table target = table;
@@ -555,11 +586,7 @@ final class StarBinder {
                         level.level().getName(), tableName);
             }
         }
-        RolapStar.Column column = target.makeColumns(level.shape(), parentColumn, usagePrefix);
-        if (column != null) {
-            level.starKeyColumn(column);
-        }
-        return column;
+        return target.makeColumns(level.shape(), parentColumn, usagePrefix);
     }
 
     /** RolapCube's snip, on the description. */
@@ -579,7 +606,7 @@ final class StarBinder {
         throw Util.newInternal("bad relation type " + relation);
     }
 
-    private void bindMeasure(RuntimeCube cube, SqlCubeBinding binding, RolapStar.Table factTable,
+    private RolapStar.Measure bindMeasure(RuntimeCube cube, SqlCubeBinding binding, RolapStar.Table factTable,
             RelationalSource fact, RuntimeMeasure measure, MeasureDef def) {
         RolapSqlExpression expression = measureExpression(def.column().orElse(null), fact);
         Aggregator aggregator = SqlAggregators.of(def.aggregator());
@@ -601,8 +628,202 @@ final class StarBinder {
         RolapStar.Measure starMeasure = factTable.makeMeasure(measure.getName(), cube.getName(), aggregator,
                 expression, datatype);
         measure.family(new SqlMeasureBinding(starMeasure, expression, aggregator));
-        if (aggregator == CountAggregator.INSTANCE && binding.factCount() == null) {
+        if (binding != null && aggregator == CountAggregator.INSTANCE && binding.factCount() == null) {
             binding.factCount(starMeasure); // the first count measure counts the facts (RolapPhysicalCube)
+        }
+        return starMeasure;
+    }
+
+    // ---- measure groups over fact tables of their own -----------------------------------------
+
+    /** Whether a measure is read from a fact table its group names, not from its cube's. */
+    private static boolean readsATableOfItsGroup(RuntimeMeasure measure) {
+        return measure.group() != null && measure.group().def() != null && measure.group().def().facts() != null;
+    }
+
+    /**
+     * Binds a cube over fact tables its groups name and none of its own: no star of its own -- it reads through its
+     * groups, as a cube folded from others does ({@code Star.readsThroughGroups}) -- and its hierarchies over their
+     * shared relations, as a folded cube's; each group's star joins them (bindGroupTables).
+     */
+    private void bindOverGroupTables(RuntimeCube cube, PhysicalCubeDef def) {
+        SqlCubeBinding binding = new SqlCubeBinding(cube, null, rootReader(cube));
+        binding.writeback(family.writebackSupport());
+        cube.family(binding);
+        // The join path of each usage is aliased once for the cube, in the order of its usages, as a cube with a star of
+        // its own aliases them there: two usages of one table (Order Date, Ship Date) get two aliases, and every group
+        // star reaching a usage takes its alias as it is. The star doing it is a scratch one, never asked.
+        RolapStar aliasing = null;
+        for (DimensionUsageDef usage : def.dimensions()) {
+            Dimension dimension = dimension(cube, usage.name());
+            for (Hierarchy hierarchy : dimension.getHierarchies()) {
+                if (!(((RuntimeHierarchy) hierarchy).binding() instanceof HierarchyDef hierarchyDef)) {
+                    continue;
+                }
+                RelationalSource shared = hierarchyDef.rows().map(HierarchyRows::source).orElse(null);
+                if (shared == null) {
+                    throw new IllegalStateException("Cube '" + cube.getName() + "' names no fact table of its own,"
+                            + " so the hierarchy " + hierarchy.getUniqueName() + " needs rows of its own");
+                }
+                RelationalSource current = shared;
+                Map<String, String> aliases = new HashMap<>();
+                MeasureGroupDef reaching = groupReaching(def, usage);
+                UsageJoin join = reaching == null ? null : reaching.joinOf(usage.name()).orElse(usage.join());
+                if (join != null && join.foreignKey() != null
+                        && !DescribedRelations.equalsQuery(shared, reaching.facts().source())) {
+                    if (aliasing == null) {
+                        aliasing = family.starRegistry().makeRolapStar(reaching.facts().source());
+                    }
+                    HierarchyRows rows = hierarchyDef.rows().orElse(null);
+                    SqlUsageBinding sharedUsage = SqlUsageBinding.of(cube.getName(), reaching.facts().source(),
+                            usage.name(), usage.dimension().name(), hierarchy, shared, join, rows,
+                            level -> sharedKeyExp(level, shared), UnaryOperator.identity());
+                    if (sharedUsage.joinExp() instanceof RolapColumn joinColumn) {
+                        current = aliasing.getUniqueRelation(shared, join.foreignKey().name(), joinColumn.getName(),
+                                DescribedRelations.alias(sharedUsage.joinTable()));
+                        extractNewAliases(shared, current, aliases);
+                    }
+                }
+                SqlHierarchyBinding hierarchyBinding = new SqlHierarchyBinding(cube, hierarchy, current, false,
+                        aliases, uniqueKeyLevelName(hierarchyDef));
+                ((RuntimeHierarchy) hierarchy).family(hierarchyBinding);
+                for (Level level : Star.modelLevels(hierarchy)) {
+                    bindLevel((RuntimeLevel) level, hierarchyDef, shared, hierarchyBinding);
+                }
+                bindHiddenAll((RuntimeHierarchy) hierarchy, hierarchyDef, shared, hierarchyBinding);
+            }
+        }
+    }
+
+    /** The first group over a fact table of its own that varies by a usage, or {@code null}. */
+    private static MeasureGroupDef groupReaching(PhysicalCubeDef def,
+            DimensionUsageDef usage) {
+        return def.measureGroups().stream().filter(group -> group.facts() != null && group.varies(usage.name()))
+                .findFirst().orElse(null);
+    }
+
+    /**
+     * The star of each group over a fact table of its own: the hierarchies the group varies by joined by the
+     * group's own foreign keys (or the cube usage's), their levels' columns kept by the group, the group's
+     * measures, and a count of its rows. The hierarchies keep the aliases of their shared relations; a group
+     * whose star would alias one otherwise -- one table reached twice from one fact table -- is refused
+     * rather than read under the wrong alias.
+     */
+    private void bindGroupTables(RuntimeCube cube, PhysicalCubeDef def) {
+        for (RuntimeMeasureGroup group : cube.getMeasureGroups()) {
+            MeasureGroupDef groupDef = group.def();
+            if (groupDef == null || groupDef.facts() == null) {
+                continue;
+            }
+            RelationalSource fact = groupDef.facts().source();
+            RolapStar star = family.starRegistry().getOrCreateStar(fact);
+            Map<Level, RolapStar.Column> columns = new HashMap<>();
+            List<SqlUsageBinding> usages = new ArrayList<>();
+            for (DimensionUsageDef usage : def.dimensions()) {
+                if (!groupDef.varies(usage.name())) {
+                    continue;
+                }
+                DimensionUsageDef joined = new DimensionUsageDef(usage.name(), usage.dimension(), usage.info(),
+                        groupDef.joinOf(usage.name()).orElse(usage.join()));
+                for (Hierarchy hierarchy : dimension(cube, usage.name()).getHierarchies()) {
+                    registerInGroupStar(cube, group, star, fact, joined, (RuntimeHierarchy) hierarchy, columns,
+                            usages);
+                }
+            }
+            RolapStar.Table factTable = star.getFactTable();
+            RolapStar.Measure factCount = null;
+            for (Member member : group.getMeasures()) {
+                if (member instanceof RuntimeMeasure measure && measure.binding() instanceof MeasureDef measureDef) {
+                    RolapStar.Measure starMeasure = bindMeasure(cube, null, factTable, fact, measure, measureDef);
+                    if (factCount == null && starMeasure.getAggregator() == CountAggregator.INSTANCE) {
+                        factCount = starMeasure;
+                    }
+                }
+            }
+            if (factCount == null) {
+                factCount = factTable.makeMeasure("Fact Count", cube.getName(), CountAggregator.INSTANCE, null,
+                        Datatype.INTEGER);
+            }
+            CubeFacts groupFacts = groupDef.facts();
+            group.family(new SqlFactTableGroupBinding(group, cube, star,
+                    columns, factCount, usages,
+                    () -> Optional.of(ExplicitRules.Group.make(cube, groupFacts, star))));
+        }
+    }
+
+    /** Registers one hierarchy in the star of a group over a fact table of its own. */
+    private void registerInGroupStar(RuntimeCube cube, RuntimeMeasureGroup group,
+            RolapStar star, RelationalSource fact, DimensionUsageDef usage, RuntimeHierarchy hierarchy,
+            Map<Level, RolapStar.Column> columns, List<SqlUsageBinding> usages) {
+        HierarchyDef def = hierarchy.binding();
+        HierarchyRows rows = def.rows().orElse(null);
+        SqlHierarchyBinding hierarchyBinding = (SqlHierarchyBinding) Star.of(hierarchy);
+        RelationalSource relation = hierarchyBinding.relation();
+        if (relation == null) {
+            return;
+        }
+        if (DescribedRelations.equalsQuery(relation, fact)) {
+            // a dimension in the group's own fact table (SSAS: a degenerate measure group dimension): its
+            // levels' columns lie on the fact table itself, with no join -- as a cube's fact dimension in its star
+            levelColumnsOn(cube, star.getFactTable(), hierarchy, null, columns);
+            return;
+        }
+        UsageJoin join = usage.join();
+        if (join == null || join.foreignKey() == null) {
+            throw new OlapRuntimeException("In usage of hierarchy '"
+                    + hierarchy.getName() + "' by measure group '" + group.getName() + "' of cube '" + cube.getName()
+                    + "', you must specify a foreign key, because the hierarchy table is different from the fact table");
+        }
+        if (join.level() != null) {
+            throw new IllegalStateException("Measure group '" + group.getName() + "' of cube '" + cube.getName()
+                    + "' joins " + hierarchy.getUniqueName() + " at a level; a group over a fact table of its own"
+                    + " joins at the lowest level only");
+        }
+        SqlUsageBinding usageBinding = SqlUsageBinding.of(cube.getName(), fact, usage.name(), usage.dimension().name(),
+                hierarchy, relation, join, rows, level -> Star.of(level).keyExp(), hierarchyBinding::sharedAliasFor);
+        usages.add(usageBinding);
+        if (!(usageBinding.joinExp() instanceof RolapColumn joinColumn)) {
+            throw new IllegalStateException("The usage of " + hierarchy.getUniqueName() + " by measure group '"
+                    + group.getName() + "' joins by an expression; a column is needed to alias it");
+        }
+        // the star gives the shared relation its aliases; the hierarchy's levels read them as they are
+        RelationalSource aliased = star.getUniqueRelation(relation, join.foreignKey().name(), joinColumn.getName(),
+                DescribedRelations.alias(usageBinding.joinTable()));
+        if (!DescribedRelations.equalsQuery(aliased, relation)) {
+            throw new IllegalStateException("Measure group '" + group.getName() + "' of cube '" + cube.getName()
+                    + "' reaches " + hierarchy.getUniqueName() + " under aliases of its own (a table its fact table"
+                    + " reaches twice); a group over a fact table of its own needs the hierarchy's own aliases");
+        }
+        RolapStar.Table table = star.getFactTable();
+        RelationalSource joined = aliased;
+        RolapStar.Condition condition = new RolapStar.Condition(new RolapColumn(table.getAlias(),
+                join.foreignKey().name()), usageBinding.joinExp());
+        if (rows != null && rows.primaryKey() instanceof PhysicalColumnDef pk && pk.table() != null
+                && joined instanceof RelationalSource.Join both
+                && both.right().source() instanceof RelationalSource.Table right
+                && right.sqlAlias() != null && right.sqlAlias().equals(pk.table().name())) {
+            joined = new RelationalSource.Join(
+                    new RelationalSource.Element(DescribedRelations.rightAlias(both), both.right().key(),
+                            both.right().source()),
+                    new RelationalSource.Element(DescribedRelations.leftAlias(both), both.left().key(),
+                            both.left().source()));
+        }
+        table = table.addJoin(cube, joined, condition);
+        levelColumnsOn(cube, table, hierarchy, join.usagePrefix(), columns);
+    }
+
+    /** The columns of a hierarchy's levels on a table of a group's star, kept by the group. */
+    private void levelColumnsOn(RuntimeCube cube, RolapStar.Table table, Hierarchy hierarchy, String usagePrefix,
+            Map<Level, RolapStar.Column> columns) {
+        RolapStar.Column parentColumn = null;
+        for (Level level : Star.modelLevels(hierarchy)) {
+            SqlLevelBinding levelBinding = (SqlLevelBinding) Star.of(level);
+            if (levelBinding.keyExp() != null) {
+                parentColumn = columnsOn(cube, table, levelBinding, parentColumn, usagePrefix);
+                if (parentColumn != null) {
+                    columns.put(level, parentColumn);
+                }
+            }
         }
     }
 
@@ -618,11 +839,8 @@ final class StarBinder {
     // ---- a cube that draws from others -------------------------------------------------------------------
 
     private void bindVirtual(RuntimeCube cube, VirtualCubeDef def) {
-        List<Cube> baseCubes = new ArrayList<>();
-        for (var usage : def.cubes()) {
-            catalog.lookupCube(usage.cube().name()).ifPresent(baseCubes::add);
-        }
-        SqlCubeBinding binding = new SqlCubeBinding(cube, null, true, baseCubes, rootReader(cube));
+        // no star of its own: its measures and columns are read in the stars of its groups, bound last
+        SqlCubeBinding binding = new SqlCubeBinding(cube, null, rootReader(cube));
         binding.writeback(family.writebackSupport());
         cube.family(binding);
         // every dimension the virtual cube shows: those it names and those it takes over from the cubes it draws

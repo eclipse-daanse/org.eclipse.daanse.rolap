@@ -29,6 +29,7 @@ import java.util.Map;
 
 import org.eclipse.daanse.olap.runtime.RuntimeMember;
 import org.eclipse.daanse.rolap.common.binding.Bound;
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
@@ -74,7 +75,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     void executedPathReplaysTheTupleBranchForDisjoinedLists() throws Exception {
         EvaluatorImpl evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
-        Bound.BoundCube cube = Bound.cube();
+        StarMeasureGroupBinding cube = Bound.group(Bound.cube());
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
         TupleList disjoined = tupleList(cube, timeTable, 3);
 
@@ -97,7 +98,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     void liftedTwinReplaysOneTupleBranchPerListWithPerListColumnConjuncts() throws Exception {
         EvaluatorImpl evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
-        Bound.BoundCube cube = Bound.cube();
+        StarMeasureGroupBinding cube = Bound.group(Bound.cube());
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
         RolapStar.Table productTable = mock(RolapStar.Table.class);
         TupleList list1 = tupleList(cube, timeTable, 3);
@@ -144,7 +145,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     void columnCoveredByTheListBitKeyIsSkipped() throws Exception {
         EvaluatorImpl evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
-        Bound.BoundCube cube = Bound.cube();
+        StarMeasureGroupBinding cube = Bound.group(Bound.cube());
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
         TupleList list1 = tupleList(cube, timeTable, 3);
 
@@ -178,7 +179,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     @Test
     void optimizedSlicerTuplesAppendLastAndThreadTheIsTupleFlag() throws Exception {
         EvaluatorImpl evaluator = mockEvaluator();
-        Bound.BoundCube cube = Bound.cube();
+        StarMeasureGroupBinding cube = Bound.group(Bound.cube());
         RolapStar.Table timeTable = mock(RolapStar.Table.class);
         RolapStar.Table marketTable = mock(RolapStar.Table.class);
         TupleList disjoined = tupleList(cube, timeTable, 3);
@@ -214,7 +215,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
     void aThrowingExpansionMapsToAnEmptyContribution() throws Exception {
         EvaluatorImpl evaluator = mockEvaluator();
         SqlContextConstraint scc = constraintWith(evaluator);
-        Bound.BoundCube cube = Bound.cube();
+        StarMeasureGroupBinding cube = Bound.group(Bound.cube());
 
         try (MockedStatic<ContextConstraintWriter> writer = mockStatic(ContextConstraintWriter.class)) {
             // A throwing expansion: the shared catch maps it to an empty contribution, never
@@ -280,12 +281,11 @@ class SqlContextConstraintSlicerTupleLiftTest {
 
     /** A one-tuple/one-member slicer TupleList whose member's level key column (bit {@code bit})
      *  lives on {@code table} — enough for the join-table walk and the bitkey coverage checks. */
-    private static TupleList tupleList(Bound.BoundCube cube, RolapStar.Table table, int bit) {
+    private static TupleList tupleList(StarMeasureGroupBinding cube, RolapStar.Table table, int bit) {
         RolapStar.Column column = mock(RolapStar.Column.class);
         when(column.getTable()).thenReturn(table);
         when(column.getBitPosition()).thenReturn(bit);
         Bound.BoundLevel level = Bound.level();
-        when(level.starKeyColumn(cube)).thenReturn(column);
         when(level.starKeyColumn(cube)).thenReturn(column);
         when(level.isUnique()).thenReturn(true);
         RuntimeMember member = mock(RuntimeMember.class);
@@ -300,7 +300,7 @@ class SqlContextConstraintSlicerTupleLiftTest {
      *  member's key column bit, as {@code tupleList} was built with) and its dialect-free
      *  translation. */
     private void stubTuplePredicate(MockedStatic<ContextConstraintWriter> writer,
-        MockedStatic<StarPredicateTranslator> translator, Bound.BoundCube cube, TupleList list,
+        MockedStatic<StarPredicateTranslator> translator, StarMeasureGroupBinding cube, TupleList list,
         Predicate translated, int coveredBit) {
         StarPredicate starPredicate = mock(StarPredicate.class);
         BitKey bitKey = mock(BitKey.class);

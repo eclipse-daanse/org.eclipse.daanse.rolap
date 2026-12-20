@@ -24,7 +24,6 @@ import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
-import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Measure;
 import org.eclipse.daanse.olap.api.element.Member;
@@ -42,7 +41,6 @@ import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.olap.api.result.DrillThroughRows;
 import org.eclipse.daanse.olap.runtime.RowsBehindCells;
 import org.eclipse.daanse.rolap.common.result.SqlRowsBehind;
-import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.writeback.PendingFact;
 import org.eclipse.daanse.rolap.common.writeback.RolapWritebackTable;
@@ -64,22 +62,21 @@ public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.Counts
 
     private final Cube cube;
     private final RolapStar star;
-    private final boolean virtual;
     private final BitKey closureColumnBitKey;
-    private final List<HierarchyUsage> usages = new ArrayList<>();
-    private final List<Cube> baseCubes;
+    private final List<SqlUsageBinding> usages = new ArrayList<>();
     private final Supplier<CatalogReader> rootReader;
     private Supplier<Optional<ExplicitRules.Group>> aggregationRules = Optional::empty;
     private ExplicitRules.Group aggGroup;
     private Optional<RolapWritebackTable> writebackTable = Optional.empty();
     private RolapStar.Measure factCount;
 
-    public SqlCubeBinding(Cube cube, RolapStar star, boolean virtual, List<Cube> baseCubes,
-            Supplier<CatalogReader> rootReader) {
+    /**
+     * @param star the star of the cube's own facts; {@code null} for a cube folded from others, whose measures and
+     *             columns are read in the stars of its groups
+     */
+    public SqlCubeBinding(Cube cube, RolapStar star, Supplier<CatalogReader> rootReader) {
         this.cube = cube;
         this.star = star;
-        this.virtual = virtual;
-        this.baseCubes = List.copyOf(baseCubes);
         this.rootReader = rootReader;
         this.closureColumnBitKey = star == null ? BitKey.Factory.makeBitKey(0)
                 : BitKey.Factory.makeBitKey(star.getColumnCount());
@@ -109,8 +106,8 @@ public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.Counts
     }
 
     /** The usages this cube's hierarchies join the star by, as the binder made them (RolapCube.createUsage). */
-    public void addUsage(HierarchyUsage usage) {
-        for (HierarchyUsage known : usages) {
+    public void addUsage(SqlUsageBinding usage) {
+        for (SqlUsageBinding known : usages) {
             if (known.equals(usage)) {
                 return; // a duplicate, as RolapCube.createUsage leaves it
             }
@@ -147,16 +144,6 @@ public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.Counts
     }
 
     @Override
-    public boolean isVirtual() {
-        return virtual;
-    }
-
-    @Override
-    public List<Cube> baseCubes() {
-        return baseCubes;
-    }
-
-    @Override
     public BitKey closureColumnBitKey() {
         return closureColumnBitKey;
     }
@@ -171,36 +158,17 @@ public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.Counts
 
     @Override
     public void clearWorkingStores() {
-        // a virtual cube clears the stars of the cubes it draws from (RolapCube.clearCachedAggregations(true))
+        // a cube clears its star and the stars its groups read -- a cube folded from others those of the cubes it draws
+        // from
         if (star != null) {
             star.clearWorkingStore();
         }
-        for (Cube base : baseCubes) {
+        for (Cube base : Star.factCubesOf(cube)) {
             RolapStar baseStar = Star.of(base).star();
-            if (baseStar != null) {
+            if (baseStar != null && baseStar != star) {
                 baseStar.clearWorkingStore();
             }
         }
-    }
-
-    @Override
-    public Hierarchy baseHierarchy(Hierarchy hierarchy) {
-        // RolapCube.findBaseCubeHierarchy: the hierarchy of the same dimension and name in a base cube, this cube's
-        // own for a cube with facts of its own
-        List<Cube> cubes = virtual ? baseCubes : List.of(cube);
-        for (Cube candidate : cubes) {
-            for (Dimension dimension : candidate.getDimensions()) {
-                if (!dimension.getName().equals(hierarchy.getDimension().getName())) {
-                    continue;
-                }
-                for (Hierarchy own : dimension.getHierarchies()) {
-                    if (own.getName().equals(hierarchy.getName())) {
-                        return own;
-                    }
-                }
-            }
-        }
-        return null;
     }
 
     @Override
@@ -237,12 +205,12 @@ public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.Counts
      * {@inheritDoc}
      *
      * <p>As ROLAP's cube: a write has a scenario to belong to -- a hierarchy of the cube that names one, or a place
-     * the catalog gave the cube for committed values. A virtual cube takes writes when a measure it shows does
-     * (asked of the measures' own cubes).
+     * the catalog gave the cube for committed values. A cube without a star of its own -- one folded from others --
+     * takes writes when a measure it shows does (asked of the measures' own cubes).
      */
     @Override
     public boolean takesWrites() {
-        if (virtual) {
+        if (star == null) {
             return cube.getMeasures().stream().anyMatch(m -> m instanceof Measure
                     measure && !m.isCalculated() && measure.takesWrites());
         }
@@ -252,7 +220,7 @@ public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.Counts
     /** {@inheritDoc} A cube with a writeback table: the column a client reads before it offers writeback. */
     @Override
     public boolean isWriteEnabled() {
-        return !virtual && writebackTable.isPresent();
+        return star != null && writebackTable.isPresent();
     }
 
     /**
@@ -370,19 +338,19 @@ public final class SqlCubeBinding implements StarCubeBinding, RuntimeCube.Counts
     }
 
     @Override
-    public HierarchyUsage[] usages(Hierarchy hierarchy) {
+    public SqlUsageBinding[] usages(Hierarchy hierarchy) {
         // RolapCube.getUsages: by the usage's hierarchy name, dimension-qualified where the hierarchy is named
         String name = hierarchy.getName();
         if (!name.equals(hierarchy.getDimension().getName())) {
             name = hierarchy.getDimension().getName() + "." + name;
         }
-        List<HierarchyUsage> found = new ArrayList<>();
-        for (HierarchyUsage usage : usages) {
-            if (usage.getHierarchyName().equals(name)) {
+        List<SqlUsageBinding> found = new ArrayList<>();
+        for (SqlUsageBinding usage : usages) {
+            if (usage.hierarchyName().equals(name)) {
                 found.add(usage);
             }
         }
-        return found.toArray(new HierarchyUsage[0]);
+        return found.toArray(new SqlUsageBinding[0]);
     }
 
     @Override

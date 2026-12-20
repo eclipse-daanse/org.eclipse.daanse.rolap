@@ -329,7 +329,7 @@ public class SqlCellSource implements CellSource, LoadsCells, ProviderCapabiliti
      */
     private boolean unrelatedStays(RuntimeMeasure measure, Member member) {
         if (!cube.getCatalog().getInternalConnection().getContext().getConfig()
-            .ignoreMeasureForNonJoiningDimension() || !cube.drawsFromOtherCubes()) {
+            .ignoreMeasureForNonJoiningDimension() || !cube.hasMeasuresOfPartialReach()) {
             return false;
         }
         return cube.unrelatedDimensionsStayFor(measure)

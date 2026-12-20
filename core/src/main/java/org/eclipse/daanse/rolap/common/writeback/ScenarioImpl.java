@@ -158,7 +158,7 @@ public class ScenarioImpl implements Scenario {
         // short path that bypasses allocation and writes one row directly to
         // sessionValues.
         final Member measure = members.getFirst();
-        final Cube baseCube = ((StoredMeasure) measure).getCube();
+        Cube baseCube = ((StoredMeasure) measure).getCube();
         final Optional<RolapWritebackTable> oWritebackTable = Star.of(baseCube).writebackTable();
         RolapWritebackMeasure targetWb = null;
         if (oWritebackTable.isPresent()) {
@@ -244,7 +244,7 @@ public class ScenarioImpl implements Scenario {
                  m = m.getParentMember())
             {
                 final Level level = m.getLevel();
-                RolapStar.Column column = Star.of(level).starKeyColumn(baseCube);
+                RolapStar.Column column = Star.of(level).starKeyColumn(Star.groupOf(measure));
                 if (column != null) {
                     final int bitPos = column.getBitPosition();
                     keyValues[bitPos] = Star.keyOf(m).key();

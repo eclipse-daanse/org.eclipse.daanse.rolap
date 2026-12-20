@@ -27,8 +27,8 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.Cube;
 import java.util.List;
 
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
@@ -53,7 +53,7 @@ public class DefaultMemberChildrenConstraint
 
     @Override
     public ContributionResult toContribution(
-        Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         AggStar aggStar,
         Member parent)
     {

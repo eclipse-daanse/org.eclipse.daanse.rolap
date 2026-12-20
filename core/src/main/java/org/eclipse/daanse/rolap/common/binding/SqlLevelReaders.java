@@ -16,7 +16,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.LevelType;
 import org.eclipse.daanse.olap.api.element.Member;
@@ -44,16 +43,16 @@ final class SqlLevelReaders {
     }
 
     interface LevelReader {
-        boolean constrainRequest(Member member, Cube baseCube, CellRequest request);
+        boolean constrainRequest(Member member, StarMeasureGroupBinding factGroup, CellRequest request);
     }
 
     static LevelReader of(SqlLevelBinding binding) {
         Level level = binding.level();
         if (level.isAll()) {
-            return (member, baseCube, request) -> false;
+            return (member, factGroup, request) -> false;
         }
         if (level.getLevelType() == LevelType.NULL) {
-            return (member, baseCube, request) -> true;
+            return (member, factGroup, request) -> true;
         }
         Regular regular = new Regular(binding);
         if (level.isParentChild()) {
@@ -78,20 +77,20 @@ final class SqlLevelReaders {
         }
 
         @Override
-        public boolean constrainRequest(Member member, Cube baseCube, CellRequest request) {
+        public boolean constrainRequest(Member member, StarMeasureGroupBinding factGroup, CellRequest request) {
             if (member instanceof RuntimeDataMember) {
                 // a data member reads the parent's own rows: its key, neither closure nor descendants, as ROLAP's
                 // data member (getDataMember() null there) takes the regular reader
-                return regular.constrainRequest(member, baseCube, request);
+                return regular.constrainRequest(member, factGroup, request);
             }
-            RolapStar.Column closure = binding.closureColumn(baseCube);
+            RolapStar.Column closure = binding.closureColumn(factGroup);
             if (closure == null && !request.drillThrough && !member.isCalculated()
                     && member instanceof RuntimeMember inner
                     && !inner.childMembers().isEmpty()) {
-                return constrainToDescendants(inner, baseCube, request);
+                return constrainToDescendants(inner, factGroup, request);
             }
             if (closure == null || request.drillThrough || member.isCalculated()) {
-                return regular.constrainRequest(member, baseCube, request);
+                return regular.constrainRequest(member, factGroup, request);
             }
             // the closure's ancestor level is unique by key: no parent to constrain
             request.addConstrainedColumn(closure, new ValueColumnPredicate(closure, Star.keyOf(member).key()));
@@ -105,10 +104,10 @@ final class SqlLevelReaders {
          * The loader holds a parent-child hierarchy whole, so the descendants are known.
          */
         private boolean constrainToDescendants(RuntimeMember member,
-                Cube baseCube, CellRequest request) {
-            RolapStar.Column column = binding.starKeyColumn(baseCube);
+                StarMeasureGroupBinding factGroup, CellRequest request) {
+            RolapStar.Column column = binding.starKeyColumn(factGroup);
             if (column == null) {
-                return regular.constrainRequest(member, baseCube, request);
+                return regular.constrainRequest(member, factGroup, request);
             }
             List<StarColumnPredicate> keys = new ArrayList<>();
             ArrayDeque<RuntimeMember> open = new ArrayDeque<>();
@@ -137,7 +136,7 @@ final class SqlLevelReaders {
         }
 
         @Override
-        public boolean constrainRequest(Member member, Cube baseCube, CellRequest request) {
+        public boolean constrainRequest(Member member, StarMeasureGroupBinding factGroup, CellRequest request) {
             if (Star.modelLevel(member.getLevel()) != binding.level()) {
                 throw new IllegalArgumentException("getLevel should same as : cubeLevel");
             }
@@ -150,7 +149,7 @@ final class SqlLevelReaders {
                     throw Util.newInternal("why is key null?");
                 }
             }
-            RolapStar.Column column = binding.starKeyColumn(baseCube);
+            RolapStar.Column column = binding.starKeyColumn(factGroup);
             if (column == null) {
                 // This hierarchy is not one which qualifies the starMeasure
                 // (this happens in virtual cubes). The starMeasure only has
@@ -199,7 +198,7 @@ final class SqlLevelReaders {
                     parent = parent.getParentMember();
                     continue;
                 }
-                return Star.of(level).constrainRequest(parent, baseCube, request);
+                return Star.of(level).constrainRequest(parent, factGroup, request);
             }
         }
     }

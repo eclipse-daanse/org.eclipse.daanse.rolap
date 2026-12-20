@@ -42,6 +42,7 @@ import java.util.Optional;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 
 import org.eclipse.daanse.olap.api.Context;
+import org.eclipse.daanse.olap.api.element.Measure;
 import org.eclipse.daanse.olap.api.query.Segment;
 import org.eclipse.daanse.olap.api.calc.tuple.TupleList;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
@@ -1907,6 +1908,10 @@ class AggregationOnDistinctCountMeasuresTest {
      *
      * <p>The optimization routine for tuple lists was implementing a single
      * side of an IF conditional, which resulted in an NPE.
+     *
+     * <p>The list holds three of the six tuples that CA, OR, WA and All Gender, F can form, so it is not a
+     * cross product and stays as it is: written as (USA, All Gender), (USA, F) it would name the men of
+     * WA, whom nobody asked for. What the bug was about still holds -- the routine runs through.
      */
   @Test
   void testTupleOptimizationBug1225(Context<?> context) {
@@ -1950,8 +1955,10 @@ class AggregationOnDistinctCountMeasuresTest {
 
         TupleList optimized =
             optimizeChildren(tl);
-        assertEquals(
-            "[[[Store].[Store].[USA], [Gender].[Gender].[All Gender]], [[Store].[Store].[USA], [Gender].[Gender].[F]]]", optimized.toString());
+        assertEquals(3, optimized.size());
+        assertEquals(Arrays.asList(tupleMembersArity1), optimized.get(0));
+        assertEquals(Arrays.asList(tupleMembersArity2), optimized.get(1));
+        assertEquals(Arrays.asList(tupleMembersArity3), optimized.get(2));
     }
 
     private boolean tuppleListContains(
@@ -1975,8 +1982,11 @@ class AggregationOnDistinctCountMeasuresTest {
         return ExecutionContext.where(
             ExecutionImpl.NONE.asContext().createChild(metadata, Optional.empty()),
             () -> {
+                // the measure in context decides which dimensions may shorten to their All member: a stored
+                // measure of Sales varies by every dimension of Sales, as the cube did before
                 return AggregateCalc.optimizeChildren(
-                    memberList, catalogReader, salesCube);
+                    memberList, catalogReader,
+                    (Measure) salesCube.getMeasures().get(0));
             }
         );
     }

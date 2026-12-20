@@ -28,6 +28,7 @@ package org.eclipse.daanse.rolap.common.aggmatcher;
 
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Cube;
+import org.eclipse.daanse.olap.api.element.MeasureGroup;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.Function;
 
 import org.eclipse.daanse.olap.api.aggregator.Aggregator;
 import org.eclipse.daanse.olap.api.element.Dimension;
@@ -55,7 +57,8 @@ import org.eclipse.daanse.rolap.aggregator.SumAggregator;
 import org.eclipse.daanse.rolap.aggregator.countbased.AvgFromAvgAggregator;
 import org.eclipse.daanse.rolap.aggregator.countbased.AvgFromSumAggregator;
 import org.eclipse.daanse.rolap.aggregator.countbased.SumFromAvgAggregator;
-import org.eclipse.daanse.rolap.common.star.HierarchyUsage;
+import org.eclipse.daanse.rolap.common.binding.SqlFactTableGroupBinding;
+import org.eclipse.daanse.rolap.common.binding.SqlUsageBinding;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.statement.api.Expressions;
@@ -532,7 +535,8 @@ public abstract class Recognizer {
         // 3) determine if level columns are represented
 
         // In generaly, there is only one cube.
-        for (Cube cube : findCubes()) {
+        for (Facts facts : findFacts()) {
+            Cube cube = facts.cube();
             List<? extends Dimension> dims = cube.getDimensions();
             // start dimensions at 1 (0 is measures)
             for (int j = 1; j < dims.size(); j++) {
@@ -549,13 +553,13 @@ public abstract class Recognizer {
 
                 List<? extends Hierarchy> hierarchies = dim.getHierarchies();
                 for (Hierarchy hierarchy : hierarchies) {
-                    HierarchyUsage[] hierarchyUsages =
-                        Star.of(cube).usages(hierarchy);
-                    for (HierarchyUsage hierarchyUsage : hierarchyUsages) {
+                    SqlUsageBinding[] hierarchyUsages =
+                        facts.usages().apply(hierarchy);
+                    for (SqlUsageBinding hierarchyUsage : hierarchyUsages) {
                         // Search through the notSeenForeignKeys list
-                        // making sure that this HierarchyUsage's
+                        // making sure that this SqlUsageBinding's
                         // foreign key is not in the list.
-                    	ColumnDef foreignKey = hierarchyUsage.getForeignKey();
+                    	ColumnDef foreignKey = hierarchyUsage.foreignKey();
                         boolean b = foreignKey == null
                             || inNotSeenForeignKeys(
                             foreignKey,
@@ -615,7 +619,7 @@ public abstract class Recognizer {
      */
     protected abstract void matchLevels(
         final Hierarchy hierarchy,
-        final HierarchyUsage hierarchyUsage
+        final SqlUsageBinding hierarchyUsage
     );
 
     /**
@@ -629,7 +633,7 @@ public abstract class Recognizer {
      */
     protected void makeLevelColumnUsage(
         final JdbcSchema.Table.Column aggColumn,
-        final HierarchyUsage hierarchyUsage,
+        final SqlUsageBinding hierarchyUsage,
         final String factColumnName,
         final String levelColumnName,
         final String symbolicName,
@@ -651,7 +655,7 @@ public abstract class Recognizer {
                      uit.hasNext(); ) {
                     JdbcSchema.Table.Column.Usage aggUsage = uit.next();
 
-                    RelationalSource rel = hierarchyUsage.getJoinTable();
+                    RelationalSource rel = hierarchyUsage.joinTable();
 
                     if (!aggUsageMatchesHierarchyUsage(aggUsage,
                         hierarchyUsage, levelColumnName)) {
@@ -676,8 +680,8 @@ public abstract class Recognizer {
                     aggColumn.newUsage(JdbcSchema.UsageType.LEVEL);
                 // Cache table and column for the above
                 // check
-                aggUsage.relation = hierarchyUsage.getJoinTable();
-                aggUsage.joinExp = hierarchyUsage.getJoinExp();
+                aggUsage.relation = hierarchyUsage.joinTable();
+                aggUsage.joinExp = hierarchyUsage.joinExp();
                 aggUsage.levelColumnName = levelColumnName;
                 aggUsage.rightJoinConditionColumnName = levelColumnName;
                 aggUsage.collapsed = isCollapsed;
@@ -724,11 +728,11 @@ public abstract class Recognizer {
                     rc = lookupInChildren(descTable, factColumnName);
                 }
 
-                if (rc == null && hierarchyUsage.getUsagePrefix() != null && descTable != null) {
+                if (rc == null && hierarchyUsage.usagePrefix() != null && descTable != null) {
                     // look for the name w/ usage prefix stripped off
                     rc = descTable.lookupColumn(
                         factColumnName.substring(
-                            hierarchyUsage.getUsagePrefix().length()));
+                            hierarchyUsage.usagePrefix().length()));
                 }
                 if (rc == null) {
                     StringBuilder buf = new StringBuilder(256);
@@ -782,15 +786,15 @@ public abstract class Recognizer {
      */
     private boolean aggUsageMatchesHierarchyUsage(
         JdbcSchema.Table.Column.Usage aggUsage,
-        HierarchyUsage hierarchyUsage,
+        SqlUsageBinding hierarchyUsage,
         String levelColumnName
     ) {
-    	RelationalSource rel = hierarchyUsage.getJoinTable();
+    	RelationalSource rel = hierarchyUsage.joinTable();
 
         JdbcSchema.Table.Column aggColumn = aggUsage.getColumn();
         String aggColumnName = aggColumn.column.getName();
-        String usagePrefix = hierarchyUsage.getUsagePrefix() == null
-            ? "" : hierarchyUsage.getUsagePrefix();
+        String usagePrefix = hierarchyUsage.usagePrefix() == null
+            ? "" : hierarchyUsage.usagePrefix();
 
         if (usagePrefix.length() > 0
             && !usagePrefix.equals(
@@ -798,7 +802,7 @@ public abstract class Recognizer {
             throw new OlapRuntimeException(
                 new StringBuilder("usagePrefix attribute ")
                     .append(usagePrefix)
-                    .append(" was specified for ").append(hierarchyUsage.getHierarchyName())
+                    .append(" was specified for ").append(hierarchyUsage.hierarchyName())
                     .append(", but found agg column without prefix:  ").append(aggColumnName).toString());
         }
         String aggColumnWithoutPrefix = aggColumnName.substring(
@@ -977,23 +981,32 @@ public abstract class Recognizer {
     }
 
     /**
-     * Finds all cubes that use this fact table.
+     * Finds the cubes and the measure groups over a table of their own that read this fact table.
      */
-    protected List<Cube> findCubes() {
+    protected List<Facts> findFacts() {
         String name = dbFactTable.getName();
 
-        List<Cube> list = new ArrayList<>();
+        List<Facts> list = new ArrayList<>();
         for (Cube cube : star.getCatalog().getCubes()) {
-            if (Star.of(cube).isVirtual()) {
-                continue;
+            if (!Star.readsThroughGroups(cube)) {
+                RolapStar cubeStar = Star.of(cube).star();
+                if (name.equals(getFactTableName(cubeStar))) {
+                    list.add(new Facts(cube, Star.of(cube)::usages));
+                }
             }
-            RolapStar cubeStar = Star.of(cube).star();
-            String factTableName = getFactTableName(cubeStar);
-            if (name.equals(factTableName)) {
-                list.add(cube);
+            // a measure group over a table of its own reads this fact table with usages of its own
+            for (MeasureGroup group : cube.getMeasureGroups()) {
+                if (Star.of(group) instanceof SqlFactTableGroupBinding own
+                        && name.equals(getFactTableName(own.star()))) {
+                    list.add(new Facts(cube, own::usages));
+                }
             }
         }
         return list;
+    }
+
+    /** A cube reading a fact table, and the usages by which its hierarchies join it: the cube's or a group's. */
+    protected record Facts(Cube cube, Function<Hierarchy, SqlUsageBinding[]> usages) {
     }
 
     private String getFactTableName(RolapStar star) {

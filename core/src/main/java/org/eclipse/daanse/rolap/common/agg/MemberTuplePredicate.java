@@ -27,11 +27,11 @@ package org.eclipse.daanse.rolap.common.agg;
 
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Level;
-import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.key.BitKey;
@@ -59,7 +59,7 @@ public class MemberTuplePredicate implements StarPredicate {
      * The range can be open above or below, but at least one bound is
      * required.
      *
-     * @param baseCube base cube for virtual members
+     * @param factGroup base cube for virtual members
      * @param lower Member which forms the lower bound, or null if range is
      *   open below
      * @param lowerStrict Whether lower bound of range is strict
@@ -68,7 +68,7 @@ public class MemberTuplePredicate implements StarPredicate {
      * @param upperStrict Whether upper bound of range is strict
      */
     public MemberTuplePredicate(
-        Cube baseCube,
+        StarMeasureGroupBinding factGroup,
         Member lower,
         boolean lowerStrict,
         Member upper,
@@ -76,7 +76,7 @@ public class MemberTuplePredicate implements StarPredicate {
     {
         columnBitKey = null;
         this.columnList =
-            computeColumnList(lower != null ? lower : upper, baseCube);
+            computeColumnList(lower != null ? lower : upper, factGroup);
 
         if (lower == null) {
             bounds = new Bound[] {
@@ -98,11 +98,11 @@ public class MemberTuplePredicate implements StarPredicate {
      * Creates a MemberTuplePredicate which evaluates to true for a given
      * member.
      *
-     * @param baseCube base cube for virtual members
+     * @param factGroup base cube for virtual members
      * @param member Member
      */
-    public MemberTuplePredicate(Cube baseCube, Member member) {
-        this.columnList = computeColumnList(member, baseCube);
+    public MemberTuplePredicate(StarMeasureGroupBinding factGroup, Member member) {
+        this.columnList = computeColumnList(member, factGroup);
 
         this.bounds = new Bound[] {
             new Bound(member, RelOp.EQ)
@@ -127,12 +127,12 @@ public class MemberTuplePredicate implements StarPredicate {
 
     private List<RolapStar.Column> computeColumnList(
         Member member,
-        Cube baseCube)
+        StarMeasureGroupBinding factGroup)
     {
         List<RolapStar.Column> columnListInner = new ArrayList<>();
         while (true) {
             Level level = member.getLevel();
-            RolapStar.Column column = Star.of(level).starKeyColumn(baseCube);
+            RolapStar.Column column = Star.of(level).starKeyColumn(factGroup);
             if (column == null) {
                 LOGGER.debug("level has no column in the star of the base cube");
             }

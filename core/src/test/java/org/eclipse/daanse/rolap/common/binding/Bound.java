@@ -25,6 +25,7 @@ import org.eclipse.daanse.olap.runtime.RuntimeCube;
 import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
 import org.eclipse.daanse.olap.runtime.RuntimeLevel;
 import org.eclipse.daanse.olap.runtime.RuntimeMeasure;
+import org.eclipse.daanse.rolap.common.star.RolapStar;
 
 import org.mockito.Answers;
 import org.mockito.stubbing.Answer;
@@ -72,8 +73,29 @@ public final class Bound {
         return (BoundHierarchy) mock(RuntimeHierarchy.class, withSettings().extraInterfaces(BoundHierarchy.class).defaultAnswer(SELF_FAMILY));
     }
 
+    /**
+     * A cube over facts of its own: it has a star, as a cube bound by the StarBinder from a physical description has. A
+     * cube without one is one folded from others ({@link Star#readsThroughGroups}), which the SQL side reads through its
+     * groups.
+     */
     public static BoundCube cube() {
-        return (BoundCube) mock(RuntimeCube.class, withSettings().extraInterfaces(BoundCube.class).defaultAnswer(SELF_FAMILY));
+        RolapStar star = mock(RolapStar.class);
+        return (BoundCube) mock(RuntimeCube.class, withSettings().extraInterfaces(BoundCube.class)
+                .defaultAnswer(invocation -> "star".equals(invocation.getMethod().getName())
+                        && invocation.getArguments().length == 0 ? star : SELF_FAMILY.answer(invocation)));
+    }
+
+    /**
+     * A measure group's binding that reads the facts of {@code cube}: its star is the cube's; the columns of its levels
+     * are stubbed on the levels with {@code starKeyColumn(group)}.
+     */
+    public static StarMeasureGroupBinding group(BoundCube cube) {
+        return mock(StarMeasureGroupBinding.class, withSettings().defaultAnswer(invocation -> switch (invocation.getMethod().getName()) {
+            case "factCube" -> cube;
+            case "star" -> cube.star();
+            case "factHierarchy" -> invocation.getArgument(0);
+            default -> Answers.RETURNS_DEFAULTS.answer(invocation);
+        }));
     }
 
     public static BoundMeasure measure() {

@@ -31,11 +31,11 @@ import org.eclipse.daanse.rolap.common.sql.ConstraintContribution;
 import org.eclipse.daanse.rolap.common.sql.ContributionResult;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.Cube;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
@@ -130,9 +130,9 @@ public class DescendantsConstraint implements TupleConstraint {
 
     @Override
     public ContributionResult toContribution(
-        Cube baseCube, AggStar aggStar)
+        StarMeasureGroupBinding factGroup, AggStar aggStar)
     {
-        return toContribution(baseCube, aggStar, false);
+        return toContribution(factGroup, aggStar, false);
     }
 
     /**
@@ -148,16 +148,16 @@ public class DescendantsConstraint implements TupleConstraint {
      * composition are identical to {@link #toContribution}.
      */
     public ContributionResult
-        toContributionFactoredMemberForm(Cube baseCube, AggStar aggStar)
+        toContributionFactoredMemberForm(StarMeasureGroupBinding factGroup, AggStar aggStar)
     {
-        return toContribution(baseCube, aggStar, true);
+        return toContribution(factGroup, aggStar, true);
     }
 
     private ContributionResult toContribution(
-        Cube baseCube, AggStar aggStar, boolean factoredMemberForm)
+        StarMeasureGroupBinding factGroup, AggStar aggStar, boolean factoredMemberForm)
     {
         if (parentMembers.size() == 1) {
-            return mcc.toContribution(baseCube, aggStar, parentMembers.get(0));
+            return mcc.toContribution(factGroup, aggStar, parentMembers.get(0));
         }
         // Multiple parents, all from the same level (e.g. a role-restricted descendants set {[OR],[WA]} →
         // store_state IN ('OR','WA')): build the multi-member IN via memberConstraintContribution (a
@@ -178,15 +178,15 @@ public class DescendantsConstraint implements TupleConstraint {
             Optional<ConstraintContribution.ColumnPredicate> cp =
                 factoredMemberForm
                     ? MemberConstraintWriter.memberConstraintContributionFactored(
-                        baseCube, parentMembers, false, false)
+                        factGroup, parentMembers, false, false)
                     : MemberConstraintWriter.memberConstraintContribution(
-                        baseCube, aggMode ? aggStar : null, parentMembers, false, false);
+                        factGroup, aggMode ? aggStar : null, parentMembers, false, false);
             Optional<AggStar.Table> aggMemberTable = aggMode && cp.isPresent()
-                ? MemberConstraintWriter.aggMemberTable(baseCube, aggStar, parentMembers.get(0).getLevel())
+                ? MemberConstraintWriter.aggMemberTable(factGroup, aggStar, parentMembers.get(0).getLevel())
                 : Optional.empty();
             if (aggMode && aggMemberTable.isEmpty()) {
                 aggMode = false;
-                cp = MemberConstraintWriter.memberConstraintContribution(baseCube, parentMembers, false, false);
+                cp = MemberConstraintWriter.memberConstraintContribution(factGroup, parentMembers, false, false);
             }
             if (cp.isEmpty()) {
                 return ContributionResult.unsupported(
@@ -199,7 +199,7 @@ public class DescendantsConstraint implements TupleConstraint {
             // Mirrors RolapNativeSet's composition.
             if (mcc instanceof SqlContextConstraint contextConstraint) {
                 ContributionResult base =
-                    contextConstraint.toContribution(baseCube, aggStar);
+                    contextConstraint.toContribution(factGroup, aggStar);
                 if (!base.isSupported()) {
                     return base;
                 }

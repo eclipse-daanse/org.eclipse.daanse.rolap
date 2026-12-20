@@ -27,6 +27,7 @@
  */
 package org.eclipse.daanse.rolap.common;
 
+import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import static org.eclipse.daanse.olap.fun.sort.Sorter.hierarchizeTupleList;
 
@@ -36,7 +37,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -44,8 +44,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.UnaryOperator;
+import java.util.TreeMap;
 
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -66,7 +66,6 @@ import org.eclipse.daanse.olap.api.catalog.CatalogReader;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Member;
-import org.eclipse.daanse.olap.api.element.StoredMeasure;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.execution.Execution;
 import org.eclipse.daanse.olap.api.execution.Execution.Purpose;
@@ -588,15 +587,15 @@ public TupleList readTuples(
     List<TargetBase> targets, Query query ) {
     List<List<TargetBase>> targetGroupList = new ArrayList<>();
 
-    if ( !Star.isVirtual( query.getCube() ) ) {
+    if ( !Star.readsThroughGroups( query.getCube() ) ) {
       targetGroupList.add( targets );
       return targetGroupList;
     }
-    if ( inapplicableTargetsPresent( getBaseCubeCollection( query ), targets ) ) {
+    if ( inapplicableTargetsPresent( factGroupsOf( query ), targets ) ) {
       return Collections.emptyList();
     }
 
-    Map<TargetBase, List<Cube>> targetToCubeMap =
+    Map<TargetBase, List<RolapStar>> targetToCubeMap =
       getTargetToCubeMap( targets, query );
 
     List<TargetBase> addedTargets = new ArrayList<>();
@@ -635,15 +634,14 @@ public TupleList readTuples(
    *
    * This method is only expected to be called when the cube associated with the current cube is virtual.
    */
-  private Map<TargetBase, List<Cube>> getTargetToCubeMap(
+  private Map<TargetBase, List<RolapStar>> getTargetToCubeMap(
     List<TargetBase> targets, Query query ) {
-    assert Star.isVirtual( query.getCube() );
-    Collection<Cube> cubesFromQuery = List.copyOf( query.getBaseCubes() );
-    assert cubesFromQuery != null;
-    Collection<Cube> baseCubesAssociatedWithVirtual =
-      getBaseCubeCollection( query );
+    assert Star.readsThroughGroups( query.getCube() );
+    Collection<StarMeasureGroupBinding> cubesFromQuery = SqlContextConstraint.measureGroupsOf( query );
+    Collection<StarMeasureGroupBinding> baseCubesAssociatedWithVirtual =
+      factGroupsOf( query );
 
-    Map<TargetBase, List<Cube>> targetMap = new HashMap<>();
+    Map<TargetBase, List<RolapStar>> targetMap = new HashMap<>();
 
     for ( TargetBase target : targets ) {
       targetMap.put( target, new ArrayList<>() );
@@ -664,11 +662,12 @@ public TupleList readTuples(
   }
 
   private void mapTargetToCubes(
-    Collection<Cube> cubes, Map<TargetBase, List<Cube>> targetMap,
+    Collection<StarMeasureGroupBinding> groups, Map<TargetBase, List<RolapStar>> targetMap,
     TargetBase target ) {
-    for ( Cube cube : cubes ) {
-      if ( targetIsOnBaseCube( target, cube ) ) {
-        targetMap.get( target ).add( cube );
+    for ( StarMeasureGroupBinding group : groups ) {
+      if ( targetIsOnBaseCube( target, group ) ) {
+        // by the star the group reads: two groups of one cube over fact tables of their own are two
+        targetMap.get( target ).add( group.star() );
       }
     }
   }
@@ -787,7 +786,7 @@ public TupleList readTuples(
       Query query = constraint.getEvaluator().getQuery();
       cube = query.getCube();
       if ( sqlConstraint.isJoinRequired() ) {
-        virtualCube = Star.isVirtual( cube );
+        virtualCube = Star.readsThroughGroups( cube );
       }
     }
 
@@ -796,9 +795,9 @@ public TupleList readTuples(
 
       // Make fact table appear in fixed sequence
 
-      final Collection<Cube> baseCubes =
-        getBaseCubeCollection( query );
-      Collection<Cube> fullyJoiningBaseCubes =
+      final Collection<StarMeasureGroupBinding> baseCubes =
+        factGroupsOf( query );
+      Collection<StarMeasureGroupBinding> fullyJoiningBaseCubes =
         getFullyJoiningBaseCubes( baseCubes, targetGroup );
       if ( fullyJoiningBaseCubes.isEmpty() ) {
         return sqlForEmptyTuple( context, baseCubes );
@@ -814,21 +813,14 @@ public TupleList readTuples(
         getEvaluator( constraint ).savepoint();
 
       try {
-        for ( Cube baseCube : fullyJoiningBaseCubes ) {
-          // Use the measure from the corresponding base cube in the
-          // context to find the correct join path to the base fact
-          // table.
-          //
-          // The first non-calculated measure is fine since the
-          // constraint logic only uses it
-          // to find the correct fact table to join to.
-          Member measureInCurrentbaseCube = null;
-          for ( Member currMember : baseCube.getMeasures() ) {
-            if ( !currMember.isCalculated() ) {
-              measureInCurrentbaseCube = currMember;
-              break;
-            }
-          }
+        for ( StarMeasureGroupBinding factGroup : fullyJoiningBaseCubes ) {
+          Cube baseCube = factGroup.factCube();
+          // Use a measure of the group's facts in the context to find the
+          // join path to its fact table: the base cube's for a group a fold
+          // made, the group's own for a group over a fact table of its own
+          //. The constraint logic only uses it to find the fact
+          // table to join to.
+          Member measureInCurrentbaseCube = factGroup.contextMeasure();
 
           if ( measureInCurrentbaseCube == null ) {
             // Couldn't find a non-calculated member in this cube.
@@ -854,7 +846,7 @@ public TupleList readTuples(
           // (that would be illegal SQL)
           final BuiltSql guarded =
             generateSelectForLevels(
-              context, baseCube,
+              context, factGroup,
               fullyJoiningBaseCubes.size() == 1
                 ? WhichSelect.ONLY
                 : WhichSelect.NOT_LAST,
@@ -911,7 +903,7 @@ public TupleList readTuples(
       // This is the standard code path with regular single-fact table
       // cubes.
       return generateSelectForLevels(
-        context, cube, WhichSelect.ONLY, targetGroup );
+        context, Star.groupOf( cube ), WhichSelect.ONLY, targetGroup );
     }
   }
 
@@ -924,7 +916,7 @@ public TupleList readTuples(
    * ValidMeasure then we the presence of the target won't necessarily result in an empty tuple.)
    */
   private boolean inapplicableTargetsPresent(
-    Collection<Cube> baseCubes, List<TargetBase> targetGroup ) {
+    Collection<StarMeasureGroupBinding> baseCubes, List<TargetBase> targetGroup ) {
     List<TargetBase> targetListCopy = new ArrayList<>(targetGroup);
     for ( TargetBase target : targetGroup ) {
       if ( targetHasShiftedContext( target ) ) {
@@ -934,20 +926,20 @@ public TupleList readTuples(
     return getFullyJoiningBaseCubes( baseCubes, targetListCopy ).isEmpty();
   }
 
-  private Collection<Cube> getFullyJoiningBaseCubes(
-    Collection<Cube> baseCubes, List<TargetBase> targetGroup ) {
-    final Collection<Cube> fullyJoiningCubes =
+  private Collection<StarMeasureGroupBinding> getFullyJoiningBaseCubes(
+    Collection<StarMeasureGroupBinding> baseCubes, List<TargetBase> targetGroup ) {
+    final Collection<StarMeasureGroupBinding> fullyJoiningCubes =
       new ArrayList<>();
 
-    for ( Cube baseCube : baseCubes ) {
+    for ( StarMeasureGroupBinding factGroup : baseCubes ) {
       boolean allTargetsJoin = true;
       for ( TargetBase target : targetGroup ) {
-        if ( !targetIsOnBaseCube( target, baseCube ) ) {
+        if ( !targetIsOnBaseCube( target, factGroup ) ) {
           allTargetsJoin = false;
         }
       }
       if ( allTargetsJoin ) {
-        fullyJoiningCubes.add( baseCube );
+        fullyJoiningCubes.add( factGroup );
       }
     }
     return fullyJoiningCubes;
@@ -972,20 +964,24 @@ public TupleList readTuples(
    * Retrieves all base cubes associated with the cube specified by query. (not just those applicable to the current
    * query)
    */
-  Collection<Cube> getBaseCubeCollection( final Query query ) {
-    if ( !Star.isVirtual( query.getCube() ) ) {
-      return Collections.singletonList( query.getCube() );
+  /**
+   * The measure groups the cube of a query reads, one per fact cube (and so per star), by the name of the
+   * fact cube: the groups a union of sub-selects joins to, one sub-select each. A cube with facts of its own
+   * reads its own.
+   */
+  Collection<StarMeasureGroupBinding> factGroupsOf( final Query query ) {
+    if ( !Star.readsThroughGroups( query.getCube() ) ) {
+      return Collections.singletonList( Star.groupOf( query.getCube() ) );
     }
-    Set<Cube> cubes = new TreeSet<>( Comparator.comparing( Cube::getName ) );
+    Map<String, StarMeasureGroupBinding> byFacts = new TreeMap<>();
     for ( Member member : getMeasures( query ) ) {
-      // a calculated measure of the bound tree is a StoredMeasure that names no cube: it adds none, the cubes
-      // of the stored measures stand
-      if ( member instanceof StoredMeasure storedMeasure
-          && storedMeasure.getCube() != null ) {
-        cubes.add( storedMeasure.getCube() );
+      // a calculated measure reads no facts and has no group: the groups of the stored measures stand
+      StarMeasureGroupBinding group = Star.groupOf( member );
+      if ( group != null ) {
+        byFacts.putIfAbsent( group.factsKey(), group );
       }
     }
-    return cubes;
+    return byFacts.values();
   }
 
   private List<Member> getMeasures( Query query ) {
@@ -994,11 +990,11 @@ public TupleList readTuples(
 
   BuiltSql sqlForEmptyTuple(
     final Context context,
-    final Collection<Cube> baseCubes ) {
+    final Collection<StarMeasureGroupBinding> baseCubes ) {
     // "select 0 from <fact> where 1 = 0" — a never-matching query used when no base cube fully joins.
     var b = SelectStatementBuilder.create();
     b.project( Expressions.literal( 0, Datatype.INTEGER ), null );
-    b.from( DescribedRelations.from(Star.of( baseCubes.iterator().next() ).star().getFactTable().getDescribedRelation() ) );
+    b.from( DescribedRelations.from( baseCubes.iterator().next().star().getFactTable().getDescribedRelation() ) );
     b.where( Predicates.alwaysFalse() );
     SelectStatement statement = b.build();
     return new BuiltSql( statement, SqlRender.render( statement, RelationalContext.of(context).getDialect() ) );
@@ -1008,20 +1004,20 @@ public TupleList readTuples(
    * Generates the SQL string corresponding to the levels referenced.
    *
    * @param context  Ccontext
-   * @param baseCube    this is the cube object for regular cubes, and the underlying base cube for virtual cubes
+   * @param factGroup    this is the cube object for regular cubes, and the underlying base cube for virtual cubes
    * @param whichSelect Position of this select statement in a union
    * @param targetGroup the set of targets for which to generate a select
    * @return SQL statement string and types
    */
   BuiltSql generateSelectForLevels(
     Context<?> context,
-    Cube baseCube,
+    StarMeasureGroupBinding factGroup,
     WhichSelect whichSelect, List<TargetBase> targetGroup ) {
     String s =
       "while generating query to retrieve members of level(s) " + targets;
 
     Evaluator evaluator = getEvaluator( constraint );
-    AggStar aggStar = chooseAggStar( constraint, evaluator, baseCube, context.getConfig().useAggregates() );
+    AggStar aggStar = chooseAggStar( constraint, evaluator, factGroup, context.getConfig().useAggregates() );
 
     // The route is decided up front, before any QueryRecorder work: the generic mapper is
     // authoritative for (a) a standalone single-target SELECT (no aggregate table, no enumerated
@@ -1061,7 +1057,7 @@ public TupleList readTuples(
       // untranslatable contributions (agg-unavailable:*) and the agg-mixed gate — stays on
       // the recorder below.
       final Optional<BuiltSql> aggAuthoritative = aggAuthoritativeLevelMembersSql(
-        context, baseCube, aggStar, whichSelect, targetGroup, sqlTargetGroup );
+        context, factGroup, aggStar, whichSelect, targetGroup, sqlTargetGroup );
       if ( aggAuthoritative.isPresent() ) {
         return aggAuthoritative.get();
       }
@@ -1087,7 +1083,7 @@ public TupleList readTuples(
       //     target joins to the fact through its star chain (the recorder's per-level
       //     joinLevelTableToFactTable), so the fact join is mandatory here.
       final TupleRouteOutcome outcome =
-        multiTargetRoute( context, baseCube, aggStar, whichSelect, sqlTargetGroup );
+        multiTargetRoute( context, factGroup, aggStar, whichSelect, sqlTargetGroup );
       if ( outcome.built() != null ) {
         return outcome.built();
       }
@@ -1097,7 +1093,7 @@ public TupleList readTuples(
       t4CensusUnionArm = outcome.t4UnionArm();
     } else {
       final TupleRouteOutcome outcome =
-        singleTargetRoute( context, baseCube, aggStar, sqlTargetGroup );
+        singleTargetRoute( context, factGroup, aggStar, sqlTargetGroup );
       if ( outcome.built() != null ) {
         return outcome.built();
       }
@@ -1110,12 +1106,12 @@ public TupleList readTuples(
     // so they are decided BEFORE any QueryRecorder work — the recorder is not built for these
     // families. Empty Optional = documented decline, recorder below.
     final Optional<BuiltSql> noFactAdjacentAuthoritative =
-      noFactAdjacentTupleSql( context, baseCube, aggStar, whichSelect, targetGroup );
+      noFactAdjacentTupleSql( context, factGroup, aggStar, whichSelect, targetGroup );
     if ( noFactAdjacentAuthoritative.isPresent() ) {
       return noFactAdjacentAuthoritative.get();
     }
     final Optional<BuiltSql> computedTupleAuthoritative =
-      computedTupleSql( context, baseCube, aggStar, whichSelect, targetGroup );
+      computedTupleSql( context, factGroup, aggStar, whichSelect, targetGroup );
     if ( computedTupleAuthoritative.isPresent() ) {
       return computedTupleAuthoritative.get();
     }
@@ -1129,7 +1125,7 @@ public TupleList readTuples(
     // The T4 sub-census for the SURVIVING recorder events (no builder route above took
     // the read). Census line only.
     if ( t4CensusLevels != null ) {
-      TupleSqlMapper.logT4SubCensus( t4CensusLevels, baseCube, t4CensusUnionArm,
+      TupleSqlMapper.logT4SubCensus( t4CensusLevels, factGroup, t4CensusUnionArm,
         t4CensusContribution.joinTables(), t4CensusContribution.orderedPredicates() );
     }
 
@@ -1157,7 +1153,7 @@ public TupleList readTuples(
    * deferred census (and the T4 capture) instead of logging inline, so a later rescue route does
    * not produce a phantom recorder-path line.
    */
-  private TupleRouteOutcome multiTargetRoute( Context<?> context, Cube baseCube,
+  private TupleRouteOutcome multiTargetRoute( Context<?> context, StarMeasureGroupBinding factGroup,
     AggStar aggStar, WhichSelect whichSelect, List<TargetBase> sqlTargetGroup ) {
     List<Level> t4CensusLevels = null;
     ConstraintContribution t4CensusContribution = null;
@@ -1166,7 +1162,7 @@ public TupleList readTuples(
       final List<Level> targetLevels = sqlTargetGroup.stream()
         .map( TargetBase::getLevel ).toList();
       final ContributionResult
-        contribution = constraint.toContribution( baseCube, aggStar );
+        contribution = constraint.toContribution( factGroup, aggStar );
       // The decline reason is PRODUCER-OWNED: an Unsupported result carries the constraint's own
       // grep-stable bail reason for the census line below.
       String reason = null;
@@ -1191,7 +1187,7 @@ public TupleList readTuples(
             whichSelect, sqlTargetGroup.size() );
           return TupleRouteOutcome.built( QueryBuildContext.of( context ).build(
             () -> TupleSqlMapper.productTupleLevelMembersSql( targetLevels, true,
-              c.where(), c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(), baseCube,
+              c.where(), c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(), factGroup,
               !unionArm ) ) );
         }
         reason = "contribution carries no fact join";
@@ -1202,7 +1198,7 @@ public TupleList readTuples(
         // emitOrderBy=false suppresses only the LEVEL ordering, the native order is always
         // carried). A native HAVING alone is also fine.
       } else if ( targetLevels.stream().anyMatch( Level::isParentChild )
-          && TupleSqlMapper.supportsTupleReadAllowingParentChild( targetLevels, baseCube ) ) {
+          && TupleSqlMapper.supportsTupleReadAllowingParentChild( targetLevels, factGroup ) ) {
         // Parent-child is the ONLY strict-gate
         // blocker here — the PC-relaxed gate routes the read through the SAME tupleLevelMembersSql call
         // below (reason stays null). The emission already exists in projectTargetLevels: parent
@@ -1213,7 +1209,7 @@ public TupleList readTuples(
         RolapUtil.SQL_GEN_LOGGER.debug(
           "level members: pc-tuple (PC-relaxed gate, whichSelect={} targets={}) -> builder authoritative",
           whichSelect, sqlTargetGroup.size() );
-      } else if ( !TupleSqlMapper.supportsTupleRead( targetLevels, baseCube ) ) {
+      } else if ( !TupleSqlMapper.supportsTupleRead( targetLevels, factGroup ) ) {
         // Capability gate: the sub-reason (parent-child/computed/view level, no star
         // key on the base cube, chain reaching a different fact, out-of-scope projection) is logged
         // by supportsTupleRead itself on the gen channel for the census attribution.
@@ -1227,12 +1223,12 @@ public TupleList readTuples(
         // already attributed the shape). Routing parity: the SetConstraint family reads through
         // the chain-contiguous variant, everything else through the standard fold.
         final List<Level> mapped = targetLevels.stream().allMatch( TupleSqlMapper::supports )
-          ? baseMappedTargetLevels( baseCube, targetLevels ) : null;
+          ? baseMappedTargetLevels( factGroup, targetLevels ) : null;
         // compared by identity: the base cube's level and the virtual cube's are other objects of the same unique
         // name, which the bound tree's levels count as equal -- the route never ran there (SharedDimensionTest
         // testVirtualCube)
         if ( mapped != null && !sameObjects( mapped, targetLevels )
-            && TupleSqlMapper.supportsTupleReadQuiet( mapped, baseCube ) ) {
+            && TupleSqlMapper.supportsTupleReadQuiet( mapped, factGroup ) ) {
           final ConstraintContribution c = contribution.contribution();
           final boolean setFamily =
             constraint instanceof RolapNativeSet.SetConstraint;
@@ -1241,8 +1237,8 @@ public TupleList readTuples(
             unionArm ? "union arm" : "tuple read", whichSelect, sqlTargetGroup.size() );
           return TupleRouteOutcome.built( QueryBuildContext.of( context ).build(
             () -> setFamily
-              ? TupleSqlMapper.tupleLevelMembersSqlRecorderJoinOrder( mapped, true, c, baseCube, !unionArm )
-              : TupleSqlMapper.tupleLevelMembersSql( mapped, true, c, baseCube, !unionArm ) ) );
+              ? TupleSqlMapper.tupleLevelMembersSqlRecorderJoinOrder( mapped, true, c, factGroup, !unionArm )
+              : TupleSqlMapper.tupleLevelMembersSql( mapped, true, c, factGroup, !unionArm ) ) );
         }
         reason = "tuple/arm shape outside the builder's authoritative scope";
         // T4 capture (census fires below only if no builder route takes the read).
@@ -1270,15 +1266,15 @@ public TupleList readTuples(
           unionArm ? "union arm" : "tuple read", whichSelect, sqlTargetGroup.size() );
         return TupleRouteOutcome.built( QueryBuildContext.of( context ).build(
           () -> setFamily
-            ? TupleSqlMapper.tupleLevelMembersSqlRecorderJoinOrder( targetLevels, true, c, baseCube, !unionArm )
-            : TupleSqlMapper.tupleLevelMembersSql( targetLevels, true, c, baseCube, !unionArm ) ) );
+            ? TupleSqlMapper.tupleLevelMembersSqlRecorderJoinOrder( targetLevels, true, c, factGroup, !unionArm )
+            : TupleSqlMapper.tupleLevelMembersSql( targetLevels, true, c, factGroup, !unionArm ) ) );
       }
       // The first-target-no-star-key residue —
       // dominated by an (All) first/co-target on a virtual-cube arm — reads authoritatively
       // through the (All)-dropped tupleLevelMembersSql build. An empty
       // Optional keeps the recorder via the reason line below (documented decline).
       final Optional<BuiltSql> noStarKeyAuthoritative = firstTargetNoStarKeySql(
-        context, baseCube, targetLevels, contribution, unionArm );
+        context, factGroup, targetLevels, contribution, unionArm );
       if ( noStarKeyAuthoritative.isPresent() ) {
         return TupleRouteOutcome.built( noStarKeyAuthoritative.get() );
       }
@@ -1299,14 +1295,14 @@ public TupleList readTuples(
    * later rescue route (noFactAdjacentTupleSql / computedTupleSql) does not produce a phantom
    * recorder-path line.
    */
-  private TupleRouteOutcome singleTargetRoute( Context<?> context, Cube baseCube,
+  private TupleRouteOutcome singleTargetRoute( Context<?> context, StarMeasureGroupBinding factGroup,
     AggStar aggStar, List<TargetBase> sqlTargetGroup ) {
     Runnable recorderPathCensus = null;
     TargetBase only = sqlTargetGroup.get( 0 );
-        // Compute the contribution once; it steers every branch below. Same baseCube the recorded
+        // Compute the contribution once; it steers every branch below. Same factGroup the recorded
         // ops would receive — the contribution must translate against the same star.
         ContributionResult contribution =
-          constraint.toContribution( baseCube, aggStar );
+          constraint.toContribution( factGroup, aggStar );
         // An unrestricted constraint (plain level members) on a shape the dialect overload renders:
         // supportsAllowingExpressions covers plain tables/joins, view/inline relations (incl. a view
         // nested in a join) and computed (expression) columns; the dialect overload renders each via
@@ -1353,7 +1349,7 @@ public TupleList readTuples(
               "level-members {}: computed-expression constrained -> builder authoritative",
               only.getLevel().getUniqueName() );
             return TupleRouteOutcome.built( buildCtx.build(
-              () -> TupleSqlMapper.levelMembersSql( only.getLevel(), true, c, baseCube ) ) );
+              () -> TupleSqlMapper.levelMembersSql( only.getLevel(), true, c, factGroup ) ) );
           }
           // View/inline, guarded-computed and parent-child level shapes stay on the recorder:
           // the guarded non-rectangle descendants read diverges (see above); the builder is
@@ -1374,7 +1370,7 @@ public TupleList readTuples(
               () -> TupleSqlMapper.levelMembersSql( only.getLevel(), true ) ) );
           }
           return TupleRouteOutcome.built( buildCtx.build(
-            () -> TupleSqlMapper.levelMembersSql( only.getLevel(), true, c, baseCube ) ) );
+            () -> TupleSqlMapper.levelMembersSql( only.getLevel(), true, c, factGroup ) ) );
         } else {
           // A constraint that does NOT translate (empty contribution) keeps the recorder: the
           // builder cannot express its restriction, and building the plain SELECT would silently
@@ -1402,7 +1398,7 @@ public TupleList readTuples(
   /**
    * The recorder's virtual-cube mapping ({@code addLevelMemberSql} /
    * {@code planAggReadFrom}'s twin) over a whole target list: each level whose cube hierarchy
-   * is NOT of {@code baseCube} is replaced by the base cube hierarchy's level at the SAME depth
+   * is NOT of {@code factGroup} is replaced by the base cube hierarchy's level at the SAME depth
    * ({@code findBaseCubeHierarchy}). {@code null} when a target resolves no base twin — the read
    * is outside the projection-scope family then (the base-mapping route in
    * {@code generateSelectForLevels}'s T4 branch keeps the recorder).
@@ -1419,15 +1415,13 @@ public TupleList readTuples(
     return true;
   }
 
-  private List<Level> baseMappedTargetLevels( Cube baseCube,
+  private List<Level> baseMappedTargetLevels( StarMeasureGroupBinding factGroup,
     List<Level> targetLevels ) {
     final List<Level> mapped = new ArrayList<>();
     for ( Level target : targetLevels ) {
       Hierarchy hierarchy = target.getHierarchy();
-      if ( !target.isAll() && Star.isCubeHierarchy( hierarchy )
-          && baseCube != null
-          && !Star.sameElement( Star.of( hierarchy ).cube(), baseCube ) ) {
-        hierarchy = Star.of( baseCube ).baseHierarchy( hierarchy );
+      if ( !target.isAll() && Star.isCubeHierarchy( hierarchy ) && factGroup != null ) {
+        hierarchy = factGroup.factHierarchy( hierarchy );
       }
       if ( hierarchy == null ) {
         return null;
@@ -1468,7 +1462,7 @@ public TupleList readTuples(
    * {@code supportsTupleRead} (no resolvable fact join) keeps the recorder as a documented decline.
    */
   private Optional<BuiltSql> firstTargetNoStarKeySql(
-    Context<?> context, Cube baseCube, List<Level> targetLevels,
+    Context<?> context, StarMeasureGroupBinding factGroup, List<Level> targetLevels,
     ContributionResult contribution,
     boolean unionArm ) {
     if ( !contribution.isSupported()
@@ -1479,14 +1473,14 @@ public TupleList readTuples(
     // key (or is no cube level at all) belongs to another decline family.
     final Level firstCube = targetLevels.get( 0 );
     if ( !Star.isCubeLevel( firstCube )
-        || Star.of( firstCube ).starKeyColumn( baseCube ) != null ) {
+        || Star.of( firstCube ).starKeyColumn( factGroup ) != null ) {
       return Optional.empty();
     }
     final List<Level> nonAll = targetLevels.stream().filter( l -> !l.isAll() ).toList();
     if ( nonAll.isEmpty() ) {
       return Optional.empty();
     }
-    if ( nonAll.size() > 1 && !TupleSqlMapper.supportsTupleRead( nonAll, baseCube ) ) {
+    if ( nonAll.size() > 1 && !TupleSqlMapper.supportsTupleRead( nonAll, factGroup ) ) {
       RolapUtil.SQL_GEN_LOGGER.debug(
         "level members: recorder path (first-target-no-star-key survivor set not buildable)" );
       return Optional.empty();
@@ -1497,7 +1491,7 @@ public TupleList readTuples(
       "level members: first-target-no-star-key (all-dropped, targets={}) -> builder authoritative",
       targetLevels.size() );
     return Optional.of( buildCtx.build(
-      () -> TupleSqlMapper.tupleLevelMembersSql( nonAll, true, c, baseCube, !unionArm ) ) );
+      () -> TupleSqlMapper.tupleLevelMembersSql( nonAll, true, c, factGroup, !unionArm ) ) );
   }
 
   /**
@@ -1554,7 +1548,7 @@ public TupleList readTuples(
    * agg-substituted too, so the two channels coincide where both exist — the SCC twins are
    * preferred to keep parity with the collapsed route).
    */
-  private AggReadPlan planAggRead( Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
+  private AggReadPlan planAggRead( StarMeasureGroupBinding factGroup, AggStar aggStar, WhichSelect whichSelect,
     List<Level> targetLevels ) {
     if ( whichSelect != WhichSelect.ONLY ) {
       return AggReadPlan.harvest( "agg-arm" );
@@ -1563,11 +1557,11 @@ public TupleList readTuples(
       return AggReadPlan.harvest( "agg-unclassified" );
     }
     final ContributionResult contribution =
-      constraint.toContribution( baseCube, aggStar );
+      constraint.toContribution( factGroup, aggStar );
     if ( !contribution.isSupported() ) {
       return AggReadPlan.harvest( "agg-unavailable:no-contribution" );
     }
-    return planAggReadFrom( baseCube, aggStar, targetLevels, contribution.contribution() );
+    return planAggReadFrom( factGroup, aggStar, targetLevels, contribution.contribution() );
   }
 
   /**
@@ -1575,7 +1569,7 @@ public TupleList readTuples(
    * lifted semantics run in {@code toContribution} itself, so {@link #planAggRead} is the only
    * caller.
    */
-  private AggReadPlan planAggReadFrom( Cube baseCube, AggStar aggStar,
+  private AggReadPlan planAggReadFrom( StarMeasureGroupBinding factGroup, AggStar aggStar,
     List<Level> targetLevels, ConstraintContribution c ) {
     if ( c.aggPlan().isEmpty() ) {
       return AggReadPlan.harvest( "agg-unavailable:no-plan" );
@@ -1598,12 +1592,13 @@ public TupleList readTuples(
       boolean anyCollapsed = false;
       for ( Level target : targetLevels ) {
         Hierarchy hierarchy = target.getHierarchy();
-        if ( !target.isAll() && Star.isCubeHierarchy( hierarchy )
-            && baseCube != null
-            && !Star.sameElement( Star.of( hierarchy ).cube(), baseCube ) ) {
+        if ( !target.isAll() && Star.isCubeHierarchy( hierarchy ) && factGroup != null ) {
           // Virtual-cube target: the recorder (addLevelMemberSql) walks the BASE cube hierarchy.
-          hierarchy = Star.of( baseCube ).baseHierarchy( hierarchy );
-          virtualMapped = true;
+          Hierarchy mapped = factGroup.factHierarchy( hierarchy );
+          if ( mapped != hierarchy ) {
+            hierarchy = mapped;
+            virtualMapped = true;
+          }
         }
         List<Level> levels = (List<Level>) hierarchy.getLevels();
         mappedTargets.add( levels.get( target.getDepth() ) );
@@ -1689,16 +1684,16 @@ public TupleList readTuples(
    * mixed-collapsed multi-target and virtual-cube-mapped reads route authoritatively.
    */
   private Optional<BuiltSql> aggAuthoritativeLevelMembersSql(
-    Context<?> context, Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
+    Context<?> context, StarMeasureGroupBinding factGroup, AggStar aggStar, WhichSelect whichSelect,
     List<TargetBase> targetGroup, List<TargetBase> sqlTargetGroup ) {
     final Optional<BuiltSql> collapsedAuthoritative =
-      aggCollapsedLevelMembersSql( context, baseCube, aggStar, whichSelect, targetGroup );
+      aggCollapsedLevelMembersSql( context, factGroup, aggStar, whichSelect, targetGroup );
     if ( collapsedAuthoritative.isPresent() ) {
       return collapsedAuthoritative;
     }
     final List<Level> targetLevels = sqlTargetGroup.stream()
       .map( TargetBase::getLevel ).toList();
-    final AggReadPlan plan = planAggRead( baseCube, aggStar, whichSelect, targetLevels );
+    final AggReadPlan plan = planAggRead( factGroup, aggStar, whichSelect, targetLevels );
     if ( !plan.classified() ) {
       return Optional.empty();
     }
@@ -1714,7 +1709,7 @@ public TupleList readTuples(
     return Optional.of( buildCtx.build(
       () -> AggTupleQueries.aggTupleLevelMembersSql( plan.targetLevels(), aggStar,
         true, c.where(), plan.aggPlan().orderedAggPredicates(),
-        plan.havingJoins(), plan.order(), plan.having(), c.factJoinRequired(), baseCube, true ) ) );
+        plan.havingJoins(), plan.order(), plan.having(), c.factJoinRequired(), factGroup, true ) ) );
   }
 
   /**
@@ -1791,7 +1786,7 @@ public TupleList readTuples(
    * the family, or an inexpressible constraint) keeps the recorder as a documented decline.
    */
   private Optional<BuiltSql> computedTupleSql(
-    Context<?> context, Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
+    Context<?> context, StarMeasureGroupBinding factGroup, AggStar aggStar, WhichSelect whichSelect,
     List<TargetBase> targetGroup ) {
     if ( aggStar != null ) {
       return Optional.empty();
@@ -1806,8 +1801,8 @@ public TupleList readTuples(
     }
     final ContributionResult contribution =
       ( constraint instanceof DescendantsConstraint dc )
-        ? dc.toContributionFactoredMemberForm( baseCube, aggStar )
-        : constraint.toContribution( baseCube, aggStar );
+        ? dc.toContributionFactoredMemberForm( factGroup, aggStar )
+        : constraint.toContribution( factGroup, aggStar );
     if ( !contribution.isSupported() ) {
       RolapUtil.SQL_GEN_LOGGER.debug(
         "level members: recorder path (computed-tuple constraint {} not expressible as a contribution)",
@@ -1820,7 +1815,7 @@ public TupleList readTuples(
       "level members: computed-expression tuple read (whichSelect={} targets={}) -> builder authoritative",
       whichSelect, targetGroup.size() );
     return Optional.of( buildCtx.build(
-      () -> TupleSqlMapper.tupleLevelMembersSqlRecorderJoinOrder( targetLevels, true, c, baseCube,
+      () -> TupleSqlMapper.tupleLevelMembersSqlRecorderJoinOrder( targetLevels, true, c, factGroup,
         whichSelect == WhichSelect.ONLY ) ) );
   }
 
@@ -1863,7 +1858,7 @@ public TupleList readTuples(
    * recorder as a documented decline.
    */
   private Optional<BuiltSql> noFactAdjacentTupleSql(
-    Context<?> context, Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
+    Context<?> context, StarMeasureGroupBinding factGroup, AggStar aggStar, WhichSelect whichSelect,
     List<TargetBase> targetGroup ) {
     if ( aggStar != null || whichSelect != WhichSelect.ONLY ) {
       return Optional.empty();
@@ -1876,11 +1871,11 @@ public TupleList readTuples(
     if ( targetLevels.stream().anyMatch( l -> !TupleSqlMapper.supports( l ) ) ) {
       return Optional.empty(); // level-unsupported family = computedTupleSql / rump, not this route
     }
-    if ( TupleSqlMapper.supportsTupleRead( targetLevels, baseCube ) ) {
+    if ( TupleSqlMapper.supportsTupleRead( targetLevels, factGroup ) ) {
       return Optional.empty(); // authoritative branch took it (or would have)
     }
     final ContributionResult contribution =
-      constraint.toContribution( baseCube, aggStar );
+      constraint.toContribution( factGroup, aggStar );
     if ( !contribution.isSupported() ) {
       RolapUtil.SQL_GEN_LOGGER.debug(
         "level members: recorder path (no-fact-adjacent constraint {} not expressible as a contribution)",
@@ -1899,21 +1894,21 @@ public TupleList readTuples(
           ? TupleSqlMapper.levelMembersSql( nonAll.get( 0 ), true )
           : TupleSqlMapper.levelMembersSql( nonAll.get( 0 ), true, c.where(),
               c.joinTables(), c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(),
-              c.factJoinRequired(), baseCube ) ) );
+              c.factJoinRequired(), factGroup ) ) );
     }
     if ( nonAll.size() < targetLevels.size()
-        && TupleSqlMapper.supportsTupleRead( nonAll, baseCube ) ) {
+        && TupleSqlMapper.supportsTupleRead( nonAll, factGroup ) ) {
       RolapUtil.SQL_GEN_LOGGER.debug(
         "level members {}: no-fact-adjacent (all-dropped) tuple -> builder authoritative",
         nonAll.get( 0 ).getUniqueName() );
       return Optional.of( buildCtx.build(
         () -> TupleSqlMapper.tupleLevelMembersSql( nonAll, true,
           c.where(), c.joinTables(), c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(),
-          c.factJoinRequired(), baseCube, true ) ) );
+          c.factJoinRequired(), factGroup, true ) ) );
     }
     // same-table sub-shape: the gate logs its own grep-stable decline reason; false = documented
     // decline (the recorder keeps any other no-fact-adjacent topology as the rump).
-    if ( !TupleSqlMapper.supportsSameTableTupleRead( targetLevels, baseCube, c.joinTables(),
+    if ( !TupleSqlMapper.supportsSameTableTupleRead( targetLevels, factGroup, c.joinTables(),
         c.orderedPredicates() ) ) {
       return Optional.empty();
     }
@@ -1923,7 +1918,7 @@ public TupleList readTuples(
     return Optional.of( buildCtx.build(
       () -> TupleSqlMapper.sameTableTupleLevelMembersSql( targetLevels, true,
         c.where(), c.joinTables(), c.orderedPredicates(), c.nativeOrder(), c.nativeHaving(),
-        baseCube, true ) ) );
+        factGroup, true ) ) );
   }
 
   /**
@@ -1946,7 +1941,7 @@ public TupleList readTuples(
    * classifies it next.
    */
   private Optional<BuiltSql> aggCollapsedLevelMembersSql(
-    Context<?> context, Cube baseCube, AggStar aggStar, WhichSelect whichSelect,
+    Context<?> context, StarMeasureGroupBinding factGroup, AggStar aggStar, WhichSelect whichSelect,
     List<TargetBase> targetGroup ) {
     // Only the aggStar (recorder-taken) single-target standalone read — the shape addLevelMemberSql
     // reduces to pure addAggColumnToSql projection. A null aggStar is the ordinary non-agg recorder
@@ -1979,10 +1974,8 @@ public TupleList readTuples(
     // Resolve the level's hierarchy exactly as addLevelMemberSql does (a virtual-cube read maps to the
     // base cube hierarchy) so the projected-level enumeration matches the recorder.
     Hierarchy hierarchy = targetLevel.getHierarchy();
-    if ( !targetLevel.isAll() && Star.isCubeHierarchy( hierarchy )
-        && baseCube != null
-        && !Star.sameElement( Star.of( hierarchy ).cube(), baseCube ) ) {
-      hierarchy = Star.of( baseCube ).baseHierarchy( hierarchy );
+    if ( !targetLevel.isAll() && Star.isCubeHierarchy( hierarchy ) && factGroup != null ) {
+      hierarchy = factGroup.factHierarchy( hierarchy );
     }
     final List<Level> levels = (List<Level>) hierarchy.getLevels();
     final int levelDepth = targetLevel.getDepth();
@@ -2082,10 +2075,10 @@ public TupleList readTuples(
     return !( constraint instanceof DescendantsConstraint dc ) || dc.contributionReproducesRecorder();
   }
 
-  private boolean targetIsOnBaseCube( TargetBase target, Cube baseCube ) {
+  private boolean targetIsOnBaseCube( TargetBase target, StarMeasureGroupBinding factGroup ) {
     return target.getLevel().isAll()
-      || baseCube == null
-      || Star.of( baseCube ).baseHierarchy( target.getLevel().getHierarchy() ) != null;
+      || factGroup == null
+      || factGroup.factHierarchy( target.getLevel().getHierarchy() ) != null;
   }
 
 
@@ -2158,13 +2151,13 @@ public TupleList readTuples(
    * @param constraint The tuple constraint to apply.
    * @param evaluator  the current evaluator to obtain the cube and members to be queried  @return AggStar for aggregate
    *                   table
-   * @param baseCube   The base cube from which to choose an aggregation star. Can be null, in which case we use the
+   * @param factGroup   The base cube from which to choose an aggregation star. Can be null, in which case we use the
    *                   evaluator's cube.
    */
   public AggStar chooseAggStar(
     TupleConstraint constraint,
     Evaluator evaluator,
-    Cube baseCube,
+    StarMeasureGroupBinding factGroup,
     boolean useAggregates) {
     if ( !useAggregates ) {
       return null;
@@ -2174,16 +2167,18 @@ public TupleList readTuples(
       return null;
     }
 
-    if ( baseCube == null ) {
-      baseCube = evaluator.getCube();
+    RolapStar star;
+    if ( factGroup != null ) {
+      star = factGroup.star();
+    } else {
+      Cube cube = evaluator.getCube();
+      // Current cannot support aggregate tables for virtual cubes
+      if ( Star.readsThroughGroups( cube ) ) {
+        return null;
+      }
+      star = Star.of( cube ).star();
+      factGroup = Star.groupOf( cube );
     }
-
-    // Current cannot support aggregate tables for virtual cubes
-    if ( Star.isVirtual( baseCube ) ) {
-      return null;
-    }
-
-    RolapStar star = Star.of( baseCube ).star();
     final int starColumnCount = star.getColumnCount();
     BitKey measureBitKey = BitKey.Factory.makeBitKey( starColumnCount );
     BitKey levelBitKey = BitKey.Factory.makeBitKey( starColumnCount );
@@ -2232,7 +2227,7 @@ public TupleList readTuples(
       Level level = target.level;
       if ( !level.isAll() ) {
         RolapStar.Column column =
-          Star.of( level ).starKeyColumn( baseCube );
+          Star.of( level ).starKeyColumn( factGroup );
         if ( column != null ) {
           levelBitKey.set( column.getBitPosition() );
         }
@@ -2250,7 +2245,7 @@ public TupleList readTuples(
           final Level level = arg.getLevel();
           if ( level != null && !level.isAll() ) {
             RolapStar.Column column =
-              Star.of( level ).starKeyColumn( baseCube );
+              Star.of( level ).starKeyColumn( factGroup );
             if ( column == null ) {
               // this can happen if the constraint includes
               // levels that are not present in the current
@@ -2265,7 +2260,7 @@ public TupleList readTuples(
       for ( Member slicer : evaluator.getSlicerMembers() ) {
         final Level level = slicer.getLevel();
         if ( level != null && !level.isAll() ) {
-          final RolapStar.Column column = Star.of( level ).starKeyColumn( baseCube );
+          final RolapStar.Column column = Star.of( level ).starKeyColumn( factGroup );
           levelBitKey.set( column.getBitPosition() );
         }
       }
