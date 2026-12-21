@@ -308,8 +308,10 @@ mondrian.olap.fun.CrossJoinFunDef$CrossJoinIterCalc(type=SetType<TupleType<Membe
             + " , NON EMPTY\r\n" + " [*SORTED_ROW_AXIS] ON ROWS\r\n" + " FROM [Sales]";
 
     ArrayList<String> strings = executeQuery(context, mdx );
+    // four: the non-empty check of the crossjoin reads [*SORTED_MEASURE] at its fixed Gender member, which saves
+    // the pass that the check at the All member needed
     assertTrue(strings.get( strings.size() - 1 ).contains(
-        "OrderFunDef invoked 5 times" ),  strings.get( strings.size() - 1 ));
+        "OrderFunDef invoked 4 times" ),  strings.get( strings.size() - 1 ));
   }
 
   /**

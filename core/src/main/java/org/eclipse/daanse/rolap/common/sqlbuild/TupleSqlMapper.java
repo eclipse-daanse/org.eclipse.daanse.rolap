@@ -33,6 +33,7 @@ import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
+import org.eclipse.daanse.rolap.common.sql.NativeReadDeclinedException;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
 import org.eclipse.daanse.rolap.element.RolapColumn;
@@ -517,11 +518,12 @@ public final class TupleSqlMapper {
                     nativeHaving, emitOrderBy, true);
         }
         // No resolvable fact-adjacent table (e.g. a degenerate dimension keyed on the fact) — fall back
-        // to the grouped comma-join assembly (single-target only: supportsTupleRead requires the
-        // fact-adjacent table for multi-target reads, so reaching this with several targets is a
-        // caller bug — the comma join would drop the further targets' joins).
+        // to the grouped comma-join assembly (single-target only: the comma join would drop the further
+        // targets' joins). A multi-target read without one -- an (All) target first, which has no table
+        // (NonEmptyCrossJoin({[Marital Status].[All Marital Status]}, {customer})) -- is declined, and the
+        // calc reads the crossing itself.
         if (targetLevels.size() > 1) {
-            throw new IllegalStateException(
+            throw new NativeReadDeclinedException(
                     "multi-target tuple read requires a fact-adjacent first target: " + targetLevels);
         }
         return buildLevelSelect(targetLevels, from, viewAware,
@@ -538,6 +540,9 @@ public final class TupleSqlMapper {
      */
     private static FromClause starTableFrom(
             RolapStar.Table table) {
+        if (table.readsDistinct()) {
+            return JoinPlanner.distinctTableFrom(table);
+        }
         // Schema-qualified like DescribedRelations.fromTable — the star table's relation may
         // live outside the connection's default search path.
         String schema = DescribedRelations.schemaOf(table.getDescribedRelation());
@@ -1433,8 +1438,11 @@ public final class TupleSqlMapper {
     static FromClause fromForLevels(
             Level targetLevel, boolean viewAware) {
         Hierarchy hierarchy = targetLevel.getHierarchy();
-        if (viewAware && !DescribedRelations.supports(Star.of(hierarchy).relation())) {
-            // view / inline-table relation — no snowflake subset applies; render it whole.
+        if (viewAware && DescribedRelations.isSingleViewOrInline(Star.of(hierarchy).relation())) {
+            // a single view or inline table has no snowflake subset: render it whole. A join that holds one goes on to
+            // the subset below (fromReferenced renders its view and inline leaves) -- returning the whole join here
+            // read a level through every table and dropped the childless members FilterChildlessSnowflakeMembers=false
+            // keeps
             return DescribedRelations.from(Star.of(hierarchy).relation());
         }
         List<? extends Level> levels = hierarchy.getLevels();
@@ -1622,6 +1630,12 @@ public final class TupleSqlMapper {
                 // The measure ORDER BY collates nulls last: DESC renders plain `c DESC`
                 // (MySQL DESC is naturally nulls-last), ASC adds an ISNULL term.
                 q.orderOn(measureRef, new SortSpec(dir, no.nullable(), NullOrder.LAST, false));
+                if (dir == SortDirection.DESC) {
+                    // a member whose facts give no value has an empty cell: it ranks with the members without
+                    // facts, which the read pads in the order of the level, not ahead of them
+                    q.having(Predicates.isNotNull(no.measureExpr()),
+                            "native order: an empty value ranks with the empty cells");
+                }
             });
         }
         // A union arm carries no LEVEL ORDER BY: the deferred entries are simply dropped.
@@ -1686,7 +1700,7 @@ public final class TupleSqlMapper {
                 ProjectionRef captionRef = q.project(JoinPlanner.expressionFor(Star.of(level).captionExp().orElse(null)), null,
                         null, "level caption " + level.getUniqueName());
                 if (needsGroupBy) {
-                    q.groupOn(captionRef);
+                    JoinPlanner.groupOn(q, captionRef, Star.of(level).captionExp().orElse(null));
                 }
             }
 
@@ -1699,7 +1713,7 @@ public final class TupleSqlMapper {
                         ProjectionRef ref = q.project(JoinPlanner.expressionFor(ordinalExp), null,
                                 null, "level ordinal " + level.getUniqueName());
                         if (needsGroupBy) {
-                            q.groupOn(ref);
+                            JoinPlanner.groupOn(q, ref, ordinalExp);
                         }
                         orderOnce(levelOrders, orderedColumns, ref, ordinalExp, sortSpec(ordinalExp.getSortingDirection()));
                         // the level key is a tiebreaker after a non-key ordinal (deterministic member order).
@@ -1717,7 +1731,7 @@ public final class TupleSqlMapper {
                 // dependent on the level value; the renderer completes the group by on restrictive
                 // dialects (completeNonAggregatesGroupBy below).
                 if (!property.dependsOnLevelValue()) {
-                    q.groupOn(ref);
+                    JoinPlanner.groupOn(q, ref, property.getExp());
                 }
             }
             if (needsGroupBy) {

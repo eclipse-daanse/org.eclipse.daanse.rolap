@@ -48,6 +48,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import javax.sql.DataSource;
 
+import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
@@ -1184,6 +1185,27 @@ public class RolapStar {
          * Sometimes one need to get to the "real" name when the table has
          * been given an alias.
  */
+        /**
+         * The columns this table is read through as {@code select distinct}, or {@code null} for the plain
+         * table. Set when a usage joins the hierarchy above its lowest level: the join column is not unique
+         * in the table, so a plain join counts every fact once per row that shares its value. The distinct
+         * rows of the join level's columns and those of the levels above join each fact once.
+         */
+        private List<String> distinctColumns;
+
+        public void readAsDistinct(List<String> columns) {
+            this.distinctColumns = List.copyOf(columns);
+        }
+
+        /** Whether this table is read through the distinct rows of {@link #distinctColumns()}. */
+        public boolean readsDistinct() {
+            return distinctColumns != null;
+        }
+
+        public List<String> distinctColumns() {
+            return distinctColumns;
+        }
+
         public String getTableName() {
             return getDescribedRelation() instanceof RelationalSource.Table t && t.table() != null ? t.table().name() : null;
         }
@@ -1606,7 +1628,12 @@ public class RolapStar {
             boolean failIfExists,
             boolean joinToParent)
         {
-            query.addFrom(getDescribedRelation(), alias, failIfExists);
+            if (readsDistinct()) {
+                query.addFromClause(JoinPlanner.distinctTableFrom(this),
+                        alias, failIfExists);
+            } else {
+                query.addFrom(getDescribedRelation(), alias, failIfExists);
+            }
             Util.assertTrue((parent == null) == (joinCondition == null));
             if (joinToParent) {
                 if (parent != null) {

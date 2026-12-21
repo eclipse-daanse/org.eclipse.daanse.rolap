@@ -37,6 +37,7 @@ import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.element.db.DatabaseSchemaImpl;
 import org.eclipse.daanse.olap.element.db.DatabaseTableImpl;
+import org.eclipse.daanse.olap.fun.VanishesWithFacts;
 import org.eclipse.daanse.olap.runtime.RuntimeCatalog;
 import org.eclipse.daanse.olap.runtime.RuntimeCatalogReader;
 import org.eclipse.daanse.olap.runtime.RuntimeCube;
@@ -44,6 +45,7 @@ import org.eclipse.daanse.olap.runtime.RuntimeMember;
 import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
+import org.eclipse.daanse.rolap.common.constraint.MeasureConflictDetector;
 import org.eclipse.daanse.rolap.common.sql.SqlConstraintFactory;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.olap.calc.base.compiler.EvaluatorSimplifier;
@@ -97,6 +99,18 @@ public class SqlCatalogReader extends RuntimeCatalogReader {
         // the children under a slicer or NON EMPTY are the rows the context constraint lets through, read as ROLAP's
         // member reader reads them: the cells then ask for those members only, and a segment holds them
         // instead of the whole level (CacheControlTest#testMondrian1094)
+        // a measure of the cells that fixes a member of this hierarchy has a value at a child without facts (the
+        // NonEmptyCrossJoin over the children of Mexico City beside ([Warehouse].[...].[Jorgensen Service Storage],
+        // [Measures].[Store Invoice]) keeps them): no constraint narrows the children then
+        if (evaluator.isNonEmpty()) {
+            Set<Member> cellMeasures =
+                    VanishesWithFacts.cellMeasures(evaluator.getQuery());
+            if (MeasureConflictDetector.fixesAMemberOf(
+                    cellMeasures != null ? cellMeasures : evaluator.getQuery().getMeasuresMembers(),
+                    member.getHierarchy())) {
+                return children;
+            }
+        }
         MemberChildrenConstraint constraint =
                 sqlConstraintFactory.getMemberChildrenConstraint(evaluator);
         if (!(constraint instanceof SqlContextConstraint)) {

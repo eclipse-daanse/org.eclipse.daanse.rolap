@@ -91,7 +91,7 @@ public class ContextConstraintWriter {
         throw Util.newInternal( "can not restrict SQL to calculated Members" );
       }
     } else {
-      members = CalculatedMemberExpander.removeCalculatedAndDefaultMembers( members );
+      members = CalculatedMemberExpander.removeCalculatedAndDefaultMembers( members, evaluator.getSlicerMembers() );
     }
 
     expandedSet.setMembers( members );

@@ -29,12 +29,16 @@
 package org.eclipse.daanse.rolap.common.constraint;
 
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
+import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.fun.MemberExtractingVisitor;
+import org.eclipse.daanse.olap.fun.VanishesWithFacts;
 import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
+import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
 
 /**
  * Detects whether measure calculations reference dimension members that conflict with the members
@@ -69,6 +73,39 @@ public class MeasureConflictDetector {
     return false;
   }
 
+  /**
+   * The hierarchies the measures navigate against the members: those whose only conflicting member in the formulas
+   * is the All member -- what a navigating function (PrevMember, ParallelPeriod, Ytd) maps to -- and none of the
+   * members covers. {@code null} when a formula names a member that is not an All member and no member covers it: a
+   * fixed member, which reading over the hierarchy would not make right.
+   */
+  public static Set<Hierarchy> hierarchiesNavigatedAgainst( Set<Member> measures,
+      Member[] members ) {
+    Set<Hierarchy> open = new LinkedHashSet<>();
+    for ( Member memberInMeasure : getMembersNestedInMeasures( measures ) ) {
+      if ( !anyMemberOverlaps( members, memberInMeasure ) ) {
+        if ( !memberInMeasure.isAll() ) {
+          return null;
+        }
+        open.add( memberInMeasure.getHierarchy() );
+      }
+    }
+    return open;
+  }
+
+  /**
+   * Whether a calculated measure fixes a member of the hierarchy: its cell then reads that member, whatever the one of
+   * the row, and has a value at a member without facts.
+   */
+  public static boolean fixesAMemberOf( Set<Member> measures, Hierarchy hierarchy ) {
+    for ( Member fixed : getMembersDecidingEmptiness( measures ) ) {
+      if ( !fixed.isMeasure() && hierarchy.equals( fixed.getHierarchy() ) ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   public static Set<Member> getMembersNestedInMeasures( Set<Member> measures ) {
     Set<Member> membersNestedInMeasures = new HashSet<>();
     for ( Member m : measures ) {
@@ -82,6 +119,47 @@ public class MeasureConflictDetector {
 
   public static boolean measuresConflictWithMembers( Set<Member> measuresMembers, CrossJoinArg[] cjArgs ) {
     return measuresConflictWithMembers( measuresMembers, getCJArgMembers( cjArgs ) );
+  }
+
+  /**
+   * Whether a calculated measure fixes a member of a hierarchy the crossing reads by a level: its cell reads the fixed
+   * member, whatever the row's -- {@code ([Time].[Weekly].[All Weeklys], [Measures].[Sales Count])} beside the years of
+   * that hierarchy has a value in a year without facts, which a read joined to the facts never gives. A member list is
+   * checked by {@link #measuresConflictWithMembers(Set, CrossJoinArg[])}.
+   */
+  public static boolean fixesAMemberOfALevelRead( Set<Member> measures, CrossJoinArg[] cjArgs ) {
+    Set<Hierarchy> readByLevel = new HashSet<>();
+    for ( CrossJoinArg arg : cjArgs ) {
+      // a level, the children of a member, the descendants at a level: every argument but a named member list reads
+      // the members of a level
+      if ( !( arg instanceof MemberListCrossJoinArg ) && arg.getLevel() != null ) {
+        readByLevel.add( arg.getLevel().getHierarchy() );
+      }
+    }
+    if ( readByLevel.isEmpty() ) {
+      return false;
+    }
+    for ( Member fixed : getMembersDecidingEmptiness( measures ) ) {
+      if ( !fixed.isMeasure() && readByLevel.contains( fixed.getHierarchy() ) ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The members the calculated measures fix in the parts of their formulas that decide whether a cell is empty
+   * ({@link VanishesWithFacts#decidingParts(Member)}): the denominator of a ratio is not
+   * among them.
+   */
+  public static Set<Member> getMembersDecidingEmptiness( Set<Member> measures ) {
+    Set<Member> members = new HashSet<>();
+    for ( Member measure : measures ) {
+      for ( Expression part : VanishesWithFacts.decidingParts( measure ) ) {
+        part.accept( new MemberExtractingVisitor( members, null, false ) );
+      }
+    }
+    return members;
   }
 
   /**

@@ -124,7 +124,37 @@ public final class DescribedRelations {
             RelationalSource subset = relationSubset(relation, table);
             collectTableAliases(subset == null ? relation : subset, out);
         }
+        while (closeOverJoins(relation, out)) {
+            // until no join adds a table
+        }
         return out;
+    }
+
+    /**
+     * Adds the tables of a join's ON whenever both sides of the join hold a table of the set, so that the set
+     * is a connected part of the snowflake: under FilterChildlessSnowflakeMembers=false the subsets are the
+     * level tables alone, and a table between two of them that carries no level of its own (a bridge,
+     * {@code product ⋈ (product_class ⋈ family_group)} with levels on product and family_group) would be
+     * missing from the FROM while the outer ON still names it. The FROM is decided before it is built.
+     * Returns whether a table was added.
+     */
+    private static boolean closeOverJoins(RelationalSource relation, Set<String> tables) {
+        if (!(relation instanceof RelationalSource.Join join)) {
+            return false;
+        }
+        boolean added = closeOverJoins(join.left().source(), tables);
+        added |= closeOverJoins(join.right().source(), tables);
+        if (holdsAny(join.left().source(), tables) && holdsAny(join.right().source(), tables)) {
+            added |= tables.add(leftAlias(join));
+            added |= tables.add(rightAlias(join));
+        }
+        return added;
+    }
+
+    private static boolean holdsAny(RelationalSource relation, Set<String> tables) {
+        Set<String> aliases = new LinkedHashSet<>();
+        collectTableAliases(relation, aliases);
+        return aliases.stream().anyMatch(tables::contains);
     }
 
     /**
@@ -323,13 +353,32 @@ public final class DescribedRelations {
         if (a instanceof RelationalSource.Inline i1 && b instanceof RelationalSource.Inline i2) {
             return i1.givenAlias() != null && i1.givenAlias().equals(i2.givenAlias());
         }
+        // a snowflake: the same tables under the same aliases, joined by the same columns -- what a star's
+        // getUniqueRelation gives back for a relation it needs no new aliases for, as a copy
+        if (a instanceof RelationalSource.Join j1 && b instanceof RelationalSource.Join j2) {
+            return sameSide(j1.left(), j2.left()) && sameSide(j1.right(), j2.right());
+        }
         return false;
     }
 
-    /** dialect → statement, as ViewCodeSet collects it: a later statement for a dialect wins. */
+    private static boolean sameSide(RelationalSource.Element a, RelationalSource.Element b) {
+        return Objects.equals(a.sqlAlias(), b.sqlAlias())
+                && Objects.equals(a.key() == null ? null : a.key().name(),
+                        b.key() == null ? null : b.key().name())
+                && equalsQuery(a.source(), b.source());
+    }
+
+    /**
+     * dialect → statement, as ViewCodeSet collects it: a later statement for a dialect wins. A statement that names no
+     * dialect is written for all ({@link SqlStatement#of}) and stands as the generic one; it was dropped, and a
+     * description that wrote its SQL that way had no text for any database.
+     */
     public static Map<String, String> codeSet(List<SqlStatement> statements) {
         Map<String, String> codes = new LinkedHashMap<>();
         for (SqlStatement statement : statements) {
+            if (statement.dialects().isEmpty()) {
+                codes.put(SqlStatement.GENERIC, statement.sql());
+            }
             for (String dialect : statement.dialects()) {
                 codes.put(dialect, statement.sql());
             }
@@ -342,10 +391,27 @@ public final class DescribedRelations {
         InlineTableDef data = inline.table();
         List<PhysicalColumnDef> columns = data.table().columns();
         List<String> names = columns.stream().map(PhysicalColumnDef::name).toList();
-        List<String> types = columns.stream().map(c -> c.sqlType().orElse(null)).toList();
+        // a column the builder wrote has a kind but no SQL type name: the kind names it, as the connector's type would
+        List<String> types = columns.stream().map(c -> c.sqlType().orElseGet(() -> inlineType(c))).toList();
         List<String[]> rows = data.rows().stream()
                 .map(row -> row.stream().map(v -> v == null ? null : String.valueOf(v)).toArray(String[]::new))
                 .toList();
         return From.inline(names, types, rows, TableAlias.of(alias(inline)));
+    }
+
+    /** The type name of an inline column without one of its own, from its kind; a column of no kind holds text. */
+    private static String inlineType(PhysicalColumnDef column) {
+        if (column.type() == null) {
+            return "VARCHAR";
+        }
+        return switch (column.type()) {
+        case STRING -> "VARCHAR";
+        case INTEGER -> "INTEGER";
+        case NUMERIC -> "NUMERIC";
+        case BOOLEAN -> "BOOLEAN";
+        case DATE -> "DATE";
+        case TIME -> "TIME";
+        case TIMESTAMP -> "TIMESTAMP";
+        };
     }
 }

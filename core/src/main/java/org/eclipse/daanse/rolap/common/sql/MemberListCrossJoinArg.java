@@ -27,6 +27,8 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import java.util.HashSet;
+import org.eclipse.daanse.olap.fun.sort.Sorter;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.element.Level;
@@ -199,10 +201,35 @@ public class MemberListCrossJoinArg implements CrossJoinArg {
             }
             members.add(m);
         }
+        if (!exclude && namesAMemberTwice(members)) {
+            return null;
+        }
 
         return new MemberListCrossJoinArg(
             level, members, restrictMemberTypes,
             hasCalcMembers, hasNonCalcMembers, hasAllMember, exclude);
+    }
+
+    /**
+     * Whether the list names a member twice. The native read is an IN list and answers each member once; CrossJoin
+     * under NON EMPTY keeps a member named twice twice (Analysis Services), so such a list is left to the calc. The
+     * order the list gives is restored on the native answer ({@code RolapNativeSet}).
+     */
+    private static boolean namesAMemberTwice(List<Member> members) {
+        return new HashSet<>(members).size() < members.size();
+    }
+
+    /**
+     * Whether the members stand in the order of the hierarchy, the order the native read answers them in.
+     */
+    public boolean inHierarchyOrder() {
+        for (int i = 1; i < members.size(); i++) {
+            if (Sorter.compareHierarchically(members.get(i - 1), members.get(i),
+                false) > 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean supportedParentChild(

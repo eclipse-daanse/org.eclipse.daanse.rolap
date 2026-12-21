@@ -26,7 +26,10 @@
 
 package org.eclipse.daanse.rolap.common.constraint;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.olap.api.element.StoredMeasure;
 import org.eclipse.daanse.rolap.common.binding.Star;
@@ -43,19 +46,24 @@ import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Dimension;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.LimitedMember;
+import org.eclipse.daanse.olap.api.element.Measure;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.query.component.MemberExpression;
+import org.eclipse.daanse.olap.api.query.component.NamedSetExpression;
 import org.eclipse.daanse.olap.api.query.component.Query;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.key.BitKey;
+import org.eclipse.daanse.olap.api.query.component.ResolvedFunCall;
+import org.eclipse.daanse.olap.fun.VanishesWithFacts;
 import org.eclipse.daanse.olap.query.component.ResolvedFunCallImpl;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.rolap.common.agg.CellRequest;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
+import org.eclipse.daanse.rolap.common.sql.NativeReadDeclinedException;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
 import org.eclipse.daanse.rolap.common.sqlbuild.StarPredicateTranslator;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -144,6 +152,44 @@ public class SqlContextConstraint
      *
      * @return false if this contstraint will not work for the current context
      */
+    /**
+     * Whether a calculated measure of the query holds a ValidMeasure over a stored measure that does not reach one of
+     * the levels: such a measure has a value off its facts, which a reading joined to the facts cannot see.
+     */
+    static boolean validMeasureLeavesItsFacts(Collection<Member> measures, Level[] levels) {
+        for (Member measure : measures) {
+            if (!measure.isCalculated() || !Util.containsValidMeasure(
+                    measure.getExpression())) {
+                continue;
+            }
+            // the members the formula names; MemberExtractingVisitor leaves measures out, so walk it here
+            List<Measure> named = new ArrayList<>();
+            storedMeasuresIn(measure.getExpression(), named);
+            for (Measure stored : named) {
+                for (Level level : levels) {
+                    // varies, not levelReached: both trees answer it (the bound tree reaches every level)
+                    if (level != null && !level.isAll() && !stored.varies(level.getHierarchy().getDimension())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void storedMeasuresIn(Expression expression,
+            List<Measure> found) {
+        if (expression instanceof MemberExpression named
+                && named.getMember() instanceof Measure measure
+                && !named.getMember().isCalculated()) {
+            found.add(measure);
+        } else if (expression instanceof ResolvedFunCall call) {
+            for (Expression argument : call.getArgs()) {
+                storedMeasuresIn(argument, found);
+            }
+        }
+    }
+
     public static boolean isValidContext(Evaluator context, boolean strict) {
         return isValidContext(context, true, null, strict);
     }
@@ -162,6 +208,106 @@ public class SqlContextConstraint
         boolean disallowVirtualCube,
         Level [] levels,
         boolean strict)
+    {
+        return isValidContext(context, disallowVirtualCube, levels, strict, Set.of());
+    }
+
+    /**
+     * {@link #isValidContext(Evaluator, boolean, Level[], boolean)} for a read that leaves the given hierarchies open
+     * and checks every tuple against the cells after it: a measure that navigates one of them
+     * stays inside what is read.
+     *
+     * @param readWhole the hierarchies the read leaves open
+     */
+    /**
+     * Whether a formula of the cells asks the current member of a hierarchy the slicer holds a set of, where that is an
+     * error ({@code currentMemberWithCompoundSlicerAlert} ERROR).
+     */
+    private static boolean aCellAsksTheSlicerSetForItsMember(Evaluator context) {
+        String alert = context.getCatalogReader().getContext().getConfig().currentMemberWithCompoundSlicerAlert();
+        if (!"ERROR".equalsIgnoreCase(alert)) {
+            return false;
+        }
+        Set<Hierarchy> sets = new HashSet<>();
+        for (Map.Entry<Hierarchy, Set<Member>> entry
+                : context.getSlicerMembersByHierarchy().entrySet()) {
+            if (entry.getValue().size() > 1) {
+                sets.add(entry.getKey());
+            }
+        }
+        if (sets.isEmpty()) {
+            return false;
+        }
+        Set<Member> cells = VanishesWithFacts.cellMeasures(context.getQuery());
+        Collection<Member> measures = cells != null ? cells : context.getQuery().getMeasuresMembers();
+        Set<Object> seen = new HashSet<>();
+        for (Member measure : measures) {
+            if (measure.isCalculated() && measure.getExpression() != null
+                    && asksTheMemberOf(measure.getExpression(), sets, seen)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the expression, through the calculated members and named sets it names, asks CurrentMember of one. */
+    private static boolean asksTheMemberOf(Expression expression,
+            Set<Hierarchy> hierarchies, Set<Object> seen) {
+        if (expression instanceof MemberExpression memberExpression) {
+            Member member = memberExpression.getMember();
+            return member.isCalculated() && member.getExpression() != null && seen.add(member)
+                    && asksTheMemberOf(member.getExpression(), hierarchies, seen);
+        }
+        if (expression instanceof NamedSetExpression named) {
+            return seen.add(named.getNamedSet())
+                    && asksTheMemberOf(named.getNamedSet().getExp(), hierarchies, seen);
+        }
+        if (expression instanceof ResolvedFunCall call) {
+            if ("CurrentMember".equalsIgnoreCase(call.getFunDef().getFunctionMetaData().operationAtom().name())
+                    && call.getArgs().length == 1 && call.getArgs()[0].getType() != null
+                    && hierarchies.contains(call.getArgs()[0].getType().getHierarchy())) {
+                return true;
+            }
+            for (Expression arg : call.getArgs()) {
+                if (asksTheMemberOf(arg, hierarchies, seen)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether a calculated slicer member aggregates the empty set. */
+    private static boolean aSlicerMemberAggregatesNothing(Evaluator context) {
+        for (Member member : context.getSlicerMembers()) {
+            if (CalculatedMemberExpander.aggregatesNothing(member, context)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether a set in the slicer holds a member of a parent-child hierarchy that has children. */
+    private static boolean aSlicerSetHoldsAParentWithChildren(Evaluator context) {
+        List<Member> slicer = context.getSlicerMembers();
+        if (!SlicerAnalyzer.hasMultiPositionSlicer(slicer)) {
+            return false;
+        }
+        for (Member member : slicer) {
+            if (!member.isMeasure() && !member.isAll() && member.getLevel().isParentChild()
+                    && !member.isParentChildLeaf()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isValidContext(
+        Evaluator context,
+        boolean disallowVirtualCube,
+        Level [] levels,
+        boolean strict,
+        Set<? extends Hierarchy> readWhole)
     {
         if (context == null) {
             return false;
@@ -185,12 +331,47 @@ public class SqlContextConstraint
             }
         }
 
+        if (aCellAsksTheSlicerSetForItsMember(context)) {
+            // each such cell is the error of CurrentMember under a set in the slicer; an error is not empty, and the
+            // facts do not decide where it stands
+            return false;
+        }
+        if (aSlicerMemberAggregatesNothing(context)) {
+            // [C1] AS Aggregate({}) in the slicer makes every cell empty; expanded it left no member and the read went
+            // over all the facts
+            return false;
+        }
+        if (aSlicerSetHoldsAParentWithChildren(context)) {
+            // a member of a parent-child hierarchy stands for its subtree (the closure, or its descendants); a set in the
+            // slicer is read as the keys of its members and lost the facts of their subordinates
+            return false;
+        }
         if (MeasureConflictDetector.measuresConflictWithMembers(
                 context.getQuery().getMeasuresMembers(), context.getMembers()))
         {
             // one or more dimension members referenced within measure calcs
             // conflict with the context members.  Not safe to apply
             // SqlContextConstraint.
+            return false;
+        }
+
+        if (contextLeavesTheFacts(context)) {
+            // a member of the context sits on a dimension a stored measure does not reach, in a cube that empties such
+            // a cell: the reading joined to that measure's facts cannot join the dimension and drops the condition,
+            // so it gave tuples whose cells are empty ([Warehouse Profit] under a customer's yearly income)
+            return false;
+        }
+        if (context.isNonEmpty() && !measuresVanishWithFacts(context, readWhole)) {
+            // NON EMPTY reads cells, a reading joined to the facts keeps only tuples with facts: the two agree only for
+            // measures that are empty without facts. A constant, a sum with a constant, CoalesceEmpty or IIf have a
+            // value there, and SSAS keeps those tuples (WITH MEMBER F AS 1 ... NON EMPTY Categories keeps the one
+            // without sales), so they are not read natively
+            return false;
+        }
+        if (levels != null && validMeasureLeavesItsFacts(context.getQuery().getMeasuresMembers(), levels)) {
+            // NON EMPTY reads cells: a ValidMeasure over a level its measure does not reach has a value in every
+            // tuple, so a reading joined to the facts drops tuples the cells keep (Analysis Services); Mondrian
+            // read natively here and kept only the members with facts of the stored measure
             return false;
         }
 
@@ -213,6 +394,68 @@ public class SqlContextConstraint
     }
 
     /**
+     * Whether a member of the context other than an all member sits on a dimension a stored measure of the cells does
+     * not reach, in a cube that empties such a cell instead of reading it at the dimension's top
+     * ({@link Cube#unrelatedDimensionsStayFor}). The measures are those of the cells, as the read joins their facts
+     * ({@link #measureGroupsOf}): a formula the query defines and shows nowhere reaches other facts, and asked instead
+     * it let the read go over the facts of the cells without the condition
+     * (NonEmptyCrossJoin over Warehouse and Sales under the warehouse Canada beside WITH MEMBER over Warehouse Sales
+     * kept a tuple whose Store Sales are empty there).
+     */
+    static boolean contextLeavesTheFacts(Evaluator context) {
+        Cube cube = context.getCube();
+        if (!cube.hasMeasuresOfPartialReach()) {
+            return false;
+        }
+        List<Measure> stored = new ArrayList<>();
+        for (Member measure : measuresOfTheCells(context.getQuery())) {
+            if (measure.isCalculated()) {
+                storedMeasuresIn(measure.getExpression(), stored);
+            } else if (measure instanceof Measure plain) {
+                stored.add(plain);
+            }
+        }
+        if (stored.isEmpty() && context.getMembers()[0] instanceof Measure plain
+                && !plain.isCalculated()) {
+            stored.add(plain);
+        }
+        Member[] members = context.getMembers();
+        for (int i = 1; i < members.length; i++) {
+            Member member = members[i];
+            if (member == null || member.isAll() || member.isMeasure() || member.isCalculated()) {
+                continue;
+            }
+            for (Measure measure : stored) {
+                if (!cube.unrelatedDimensionsStayFor(measure)
+                        && !measure.dimensionsNotReached(new Member[] { member }).isEmpty()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether every measure of the query's cells -- the context's when the query names none -- is empty without facts,
+     * a navigation along a hierarchy the read leaves open counting as inside the read.
+     */
+    private static boolean measuresVanishWithFacts(Evaluator context,
+            Set<? extends Hierarchy> readWhole) {
+        // a navigation along a hierarchy the slicer gives a set of fails (CurrentMember of a set): the cell is an
+        // error, a value NON EMPTY keeps, not an empty one the read could drop -- such a hierarchy does not count as
+        // read whole (Profit Growth under WHERE {1997, June 1997})
+        Set<Hierarchy> whole = new HashSet<>(readWhole);
+        if (context instanceof EvaluatorImpl impl) {
+            impl.getSlicerMembersByHierarchy().forEach((hierarchy, members) -> {
+                if (members.size() > 1) {
+                    whole.remove(hierarchy);
+                }
+            });
+        }
+        return VanishesWithFacts.ofCells(context.getQuery(), context.getMembers()[0], whole);
+    }
+
+    /**
      * The measure groups the measures of a query are read in, by the stars they read: the groups of its
      * stored measures and of the stored measures its calculated ones name, one per fact cube, in the order
      * met. What the readers of a folded cube join to, asked of the query's measures rather than kept on the
@@ -223,7 +466,7 @@ public class SqlContextConstraint
      */
     public static List<StarMeasureGroupBinding> measureGroupsOf(Query query) {
         Map<String, StarMeasureGroupBinding> byFacts = new LinkedHashMap<>();
-        for (Member member : query.getMeasuresMembers()) {
+        for (Member member : measuresOfTheCells(query)) {
             if (Star.isStored(member)) {
                 addGroup(member, byFacts);
             } else if (Star.formulaOf(member) != null) {
@@ -231,6 +474,27 @@ public class SqlContextConstraint
             }
         }
         return List.copyOf(byFacts.values());
+    }
+
+    /**
+     * The measures the cells of a query show: those its axes and its slicer name, the cube's default measure when they
+     * name none, the measures the query names when an axis holds measures it does not name. A formula the query
+     * defines but shows nowhere is read in no cell (WITH MEMBER F1 AS [Warehouse Cost] beside a crossing that shows no
+     * measure read the warehouse facts and dropped the tuples with sales; Analysis Services decides by the cells).
+     */
+    private static Collection<Member> measuresOfTheCells(Query query) {
+        Set<Member> cells = VanishesWithFacts.cellMeasures(query);
+        if (cells == null) {
+            return query.getMeasuresMembers();
+        }
+        if (cells.isEmpty()) {
+            for (Dimension dimension : query.getCube().getDimensions()) {
+                if (dimension.isMeasures()) {
+                    return List.of(dimension.getHierarchy().getDefaultMember());
+                }
+            }
+        }
+        return cells;
     }
 
     /** Adds the group a stored measure is read in, unless a group over the same facts is there. */
@@ -299,9 +563,13 @@ public class SqlContextConstraint
             cacheKey.addAll(list);
         }
 
-        // MONDRIAN-2597: a cube without a star of its own adds the cubes its groups read to the key
+        // a cube without a star of its own reads the facts of the groups of the query's measures: they go into the key,
+        // so a query over another base cube's measure reads again; the cube's groups alone would be the same for every
+        // query
         if (Star.readsThroughGroups(evaluator.getCube())) {
-            cacheKey.addAll(Star.factCubesOf(evaluator.getCube()));
+            for (StarMeasureGroupBinding group : measureGroupsOf(evaluator.getQuery())) {
+                cacheKey.add(group.factsKey());
+            }
         }
     }
 
@@ -759,7 +1027,7 @@ public class SqlContextConstraint
             Map<org.eclipse.daanse.olap.api.sql.SqlExpression, Set<Member>> slicerMap =
                 SlicerAnalyzer.getSlicerMemberMap(ev);
             RolapStar.Column[] columns = request.getConstrainedColumns();
-            Object[] values = request.getSingleValues();
+            Object[] values = singleValues(request);
             List<AggPlan.AggColumnPredicate> predicates = new ArrayList<>();
             for (int i = 0; i < columns.length; i++) {
                 RolapStar.Column column = columns[i];
@@ -1045,7 +1313,7 @@ public class SqlContextConstraint
                     aggStar, List.of()));
             }
             RolapStar.Column[] columns = request.getConstrainedColumns();
-            Object[] values = request.getSingleValues();
+            Object[] values = singleValues(request);
             // LAZY slicer expansion (writer parity — ContextConstraintWriter's
             // mapOfSlicerMembers is computed only inside the constrained-columns loop): the
             // expansion EVALUATES supported calc slicer members through the per-query
@@ -1272,6 +1540,20 @@ public class SqlContextConstraint
      * {@code contextContribution}'s non-agg tail: parent-key group appended, ALWAYS the And wrap,
      * {@code factJoinRequired} carried.
      */
+    /**
+     * The value of each constrained column of the context's cell request. A request whose context names contradicting
+     * values of one column -- two hierarchies of one dimension sharing it, [Time].[Weekly].[1998] beside the default
+     * [Time].[Time] 1997 -- is satisfied by no fact row, and the contribution has no form for that: a native read is
+     * declined and the calc evaluates the set over cells that are all empty.
+     */
+    private static Object[] singleValues(CellRequest request) {
+        if (request.isUnsatisfiable()) {
+            throw new NativeReadDeclinedException(
+                "the context names contradicting values of one column");
+        }
+        return request.getSingleValues();
+    }
+
     private ContributionResult slicerTupleListsContribution(
         StarMeasureGroupBinding group,
         List<TupleList> slicerTupleLists,
@@ -1282,7 +1564,7 @@ public class SqlContextConstraint
         List<RolapStar.Table> joinTables = new ArrayList<>();
         List<ConstraintContribution.ColumnPredicate> ordered = new ArrayList<>();
         RolapStar.Column[] columns = request.getConstrainedColumns();
-        Object[] values = request.getSingleValues();
+        Object[] values = singleValues(request);
         for (TupleList tupleList : slicerTupleLists) {
             StarPredicate listPred =
                 ContextConstraintWriter.getSlicerTuplesPredicatePure(tupleList, group);

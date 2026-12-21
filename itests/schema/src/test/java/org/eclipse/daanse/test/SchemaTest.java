@@ -5281,6 +5281,9 @@ class SchemaTest {
             }
         }
         */
+        // [Store] is joined at the state level on customer.state_province, which is not unique in "store": the join
+        // goes through the distinct state rows, so each customer counts once -- the sums are those of the customer
+        // table per state (a plain join counted each customer once per store of its state, WA 32,767 = 7 x 4,681)
         assertThatQuery(context.getConnectionWithDefaultRole(),
             "select\n"
             + " {[Store].[Store State].members} on columns \n"
@@ -5298,16 +5301,16 @@ class SchemaTest {
             + "{[Store].[Store].[USA].[CA]}\n"
             + "{[Store].[Store].[USA].[OR]}\n"
             + "{[Store].[Store].[USA].[WA]}\n"
-            + "Row #0: 7,700\n"
-            + "Row #0: 1,492\n"
+            + "Row #0: 3,850\n"
+            + "Row #0: 746\n"
             + "Row #0: 228\n"
             + "Row #0: 206\n"
             + "Row #0: 195\n"
             + "Row #0: 229\n"
-            + "Row #0: 1,209\n"
-            + "Row #0: 46,965\n"
-            + "Row #0: 4,686\n"
-            + "Row #0: 32,767\n");
+            + "Row #0: 403\n"
+            + "Row #0: 9,393\n"
+            + "Row #0: 2,343\n"
+            + "Row #0: 4,681\n");
 
         // BC.children should return an empty list, considering that we've
         // joined Store at the State level.

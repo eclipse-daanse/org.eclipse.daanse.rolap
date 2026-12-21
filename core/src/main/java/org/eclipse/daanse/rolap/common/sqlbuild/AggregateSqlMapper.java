@@ -720,6 +720,9 @@ public final class AggregateSqlMapper {
      */
     private static FromClause tableFromClause(RolapStar.Table table,
             Dialect dialect) {
+        if (table.readsDistinct()) {
+            return JoinPlanner.distinctTableFrom(table);
+        }
         String name = table.getTableName();
         if (name == null || name.isBlank()) {
             return DescribedRelations.from(table.getDescribedRelation());
@@ -734,6 +737,9 @@ public final class AggregateSqlMapper {
      *  {@code null}). The mapper fast path must emit it, else a fact/dimension table-level
      *  filter is silently dropped. */
     private static Predicate tableWhere(RolapStar.Table table) {
+        if (table.readsDistinct()) {
+            return null; // the filter is inside the derived table (JoinPlanner.distinctTableFrom)
+        }
         return DescribedRelations.tableFilter(table.getDescribedRelation());
     }
 }

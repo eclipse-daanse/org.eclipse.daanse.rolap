@@ -13,6 +13,8 @@
  */
 package org.eclipse.daanse.rolap.common.sqlbuild;
 import org.eclipse.daanse.rolap.common.RolapUtil;
+
+import java.util.regex.Pattern;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.common.Util;
@@ -38,10 +40,13 @@ import org.eclipse.daanse.rolap.common.util.SqlExpressionResolver;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.From;
 import org.eclipse.daanse.sql.statement.api.Predicates;
+import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.expression.ComparisonOperator;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
 import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
+import org.eclipse.daanse.sql.statement.api.model.ColumnAlias;
 import org.eclipse.daanse.sql.statement.api.model.FromClause;
+import org.eclipse.daanse.sql.statement.api.model.ProjectionRef;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 
 /**
@@ -83,6 +88,37 @@ public final class JoinPlanner {
             return Expressions.column(TableAlias.of(c.getTable()), c.getName());
         }
         return Expressions.rawVariant(SqlExpressionResolver.sqlVariants(expression));
+    }
+
+    /**
+     * Groups a member read on the projection of a level expression (caption, ordinal, property) -- unless the
+     * expression is a constant ({@code 'foobar'} as a caption): it is the same in every row and needs no
+     * group, and SQL Server refuses a GROUP BY expression without a column ("Each GROUP BY expression must
+     * contain at least one column that is not an outer reference"). The constant is also kept out of the
+     * dialect's completion of the GROUP BY, which would add it back.
+     */
+    public static void groupOn(SelectStatementBuilder query,
+            ProjectionRef projection,
+            org.eclipse.daanse.olap.api.sql.SqlExpression levelExpression) {
+        if (levelExpression != null && isConstant(expressionFor(levelExpression))) {
+            query.excludeFromGroupByCompletion(projection);
+            return;
+        }
+        query.groupOn(projection);
+    }
+
+    /** A string or number literal, in every dialect's text of a raw expression, parentheses allowed. */
+    private static final Pattern LITERAL =
+            Pattern.compile("\\s*\\(*\\s*('(?:[^']|'')*'|[-+]?\\d+(?:\\.\\d+)?)\\s*\\)*\\s*");
+
+    static boolean isConstant(SqlExpression expression) {
+        return switch (expression) {
+            case SqlExpression.Literal literal -> true;
+            case SqlExpression.Raw raw -> LITERAL.matcher(raw.sql()).matches();
+            case SqlExpression.RawVariant variant -> !variant.byDialectName().isEmpty()
+                    && variant.byDialectName().values().stream().allMatch(sql -> LITERAL.matcher(sql).matches());
+            default -> false;
+        };
     }
 
     /**
@@ -294,11 +330,35 @@ public final class JoinPlanner {
     }
 
     /**
+     * A star table read through the distinct rows of its join-level columns:
+     * {@code (select distinct c1, c2 from <table> [where <filter>]) as <alias>}. The alias is the table's own, so
+     * every column expression of the levels at and above the join level resolves against it unchanged; the table's
+     * own filter goes inside, where its columns exist.
+     */
+    public static FromClause distinctTableFrom(RolapStar.Table table) {
+        String schema = DescribedRelations.schemaOf(table.getDescribedRelation());
+        SelectStatementBuilder inner =
+                SelectStatementBuilder.create();
+        inner.header("distinct join-level rows of " + table.getAlias());
+        inner.distinct(true);
+        inner.from(From.table(From.tableRef(schema, table.getTableName()), TableAlias.of(table.getAlias()),
+                DescribedRelations.tableFilter(table.getDescribedRelation()), Map.of()));
+        for (String column : table.distinctColumns()) {
+            inner.project(Expressions.column(TableAlias.of(table.getAlias()), column), null,
+                    ColumnAlias.of(column));
+        }
+        return From.subquery(inner.build(), TableAlias.of(table.getAlias()));
+    }
+
+    /**
      * The FROM clause for a star table (fact or a joined dimension): a plain {@link From#table} for a
      * named table, or — when the table has no name (an inline {@code VALUES} table, or a view) — the
      * dialect-aware rendering of its relation via {@link DescribedRelations#from}.
      */
     public static FromClause tableFromClause(RolapStar.Table table) {
+        if (table.readsDistinct()) {
+            return distinctTableFrom(table);
+        }
         String name = table.getTableName();
         if (name == null || name.isBlank()) {
             return DescribedRelations.from(table.getDescribedRelation());

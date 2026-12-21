@@ -191,7 +191,7 @@ public class CrossJoinArgFactory {
         if (cjArgs != null) {
             return Collections.singletonList(cjArgs);
         }
-        cjArgs = checkLevelMembers(role, fun, args);
+        cjArgs = checkLevelMembers(evaluator, role, fun, args);
         if (cjArgs != null) {
             return Collections.singletonList(cjArgs);
         }
@@ -590,8 +590,9 @@ public class CrossJoinArgFactory {
         final boolean returnAny)
     {
         // is this "CrossJoin([A].children, [B].children)"
-        if (!"Crossjoin".equalsIgnoreCase(fun.getFunctionMetaData().operationAtom().name())
-            && !"NonEmptyCrossJoin".equalsIgnoreCase(fun.getFunctionMetaData().operationAtom().name()))
+        String name = fun.getFunctionMetaData().operationAtom().name();
+        if (!"Crossjoin".equalsIgnoreCase(name) && !"NonEmptyCrossJoin".equalsIgnoreCase(name)
+            && !"*".equals(name))
         {
             return null;
         }
@@ -714,6 +715,17 @@ public class CrossJoinArgFactory {
         return new CrossJoinArg[]{cjArg};
     }
 
+    /** Whether every argument is a list of all members only: nothing a native reading has a column for. */
+    public static boolean onlyAllMembers(CrossJoinArg[] args) {
+        for (CrossJoinArg arg : args) {
+            if (!(arg instanceof MemberListCrossJoinArg list) || list.getMembers() == null
+                || list.getMembers().isEmpty() || !list.getMembers().stream().allMatch(Member::isAll)) {
+                return false;
+            }
+        }
+        return args.length > 0;
+    }
+
     private boolean restrictMemberTypes() {
         return restrictMemberTypes;
     }
@@ -786,18 +798,29 @@ public class CrossJoinArgFactory {
      *         function, or null if fun represents something else.
      */
     private CrossJoinArg[] checkLevelMembers(
+        EvaluatorImpl evaluator,
         Role role,
         FunctionDefinition fun,
         Expression[] args)
     {
-        if (!"Members".equalsIgnoreCase(fun.getFunctionMetaData().operationAtom().name())) {
+        String name = fun.getFunctionMetaData().operationAtom().name();
+        boolean allMembers = "AllMembers".equalsIgnoreCase(name);
+        if (!"Members".equalsIgnoreCase(name) && !allMembers) {
             return null;
         }
         if (args.length != 1) {
             return null;
         }
         Level level;
-        if (args[0] instanceof LevelExpression levelExpression) {
+        if (allMembers) {
+            // a level's ALLMEMBERS is its Members and its calculated members: without calculated members it is the
+            // level as SQL reads it; with them the interpreter gives the set, as SQL cannot give a formula
+            if (!(args[0] instanceof LevelExpression levelExpression)
+                    || !evaluator.getCatalogReader().getCalculatedMembers(levelExpression.getLevel()).isEmpty()) {
+                return null;
+            }
+            level = levelExpression.getLevel();
+        } else if (args[0] instanceof LevelExpression levelExpression) {
             level = levelExpression.getLevel();
         } else if (args[0] instanceof HierarchyExpression hierarchyExpression
                 && !hierarchyExpression.getHierarchy().hasAll()
@@ -807,6 +830,14 @@ public class CrossJoinArgFactory {
             level = hierarchyExpression.getHierarchy().getLevels().get(0);
         } else {
             return null;
+        }
+        if (level.isAll()) {
+            // the all level has no column and one member: it is the set {All}, which the native readers know -- ignored
+            // beside a real level, left to the interpreter when every argument is all (read as a level, the all row
+            // vanished from a cross join, a filter selected no column, a top count joined a dimension table twice)
+            CrossJoinArg all = MemberListCrossJoinArg.create(evaluator,
+                List.of(level.getHierarchy().getAllMember()), restrictMemberTypes(), false);
+            return all == null ? null : new CrossJoinArg[] { all };
         }
         if (!Star.of(level).isSimple()) {
             return null;
@@ -900,7 +931,8 @@ public class CrossJoinArgFactory {
             return null;
         }
 
-        if (level == null || !Star.of(level).isSimple()) {
+        if (level == null || level.isAll() || !Star.of(level).isSimple()) {
+            // Descendants down to the all level is the all member: no column to read (see checkLevelMembers)
             return null;
         }
         // Descendants of a member in an access-controlled hierarchy cannot be
@@ -994,6 +1026,18 @@ public class CrossJoinArgFactory {
         if (currentPredicateArgs == null) {
             return null;
         }
+        // an All member has no column: a predicate naming it ([Yearly Income].CurrentMember IS [All Yearly Incomes])
+        // or a set holding it (Filter({[Gender].[All Gender]}, [Gender].CurrentMember IS [Gender].[F])) would test the
+        // facts instead of the member -- the calc decides it
+        if (holdsAnAllMember(cjArgs) || holdsAnAllMember(currentPredicateArgs)) {
+            return null;
+        }
+        // CurrentMember IS m compares members: read as a list of keys, a member of a higher level than the filtered
+        // one ([Time].CurrentMember IS [1997] over the months) became the_year = 1997 and kept every month of the
+        // year, where no month is the year. Only Ancestor(CurrentMember, level) IS m reads at m's own level.
+        if (!mentionsAncestor(filterArgs[1]) && !onTheFilteredLevels(cjArgs, currentPredicateArgs)) {
+            return null;
+        }
 
         // cjArgs remain the same but now there is more predicateArgs
         // Combine the previous predicate args with the current predicate args.
@@ -1009,6 +1053,49 @@ public class CrossJoinArgFactory {
         // CJ args do not change.
         // Predicate args will grow if filter is native.
         return Arrays.asList(cjArgs, combinedPredicateArgs);
+    }
+
+    private static boolean mentionsAncestor(Expression expression) {
+        if (!(expression instanceof ResolvedFunCallImpl call)) {
+            return false;
+        }
+        if ("Ancestor".equalsIgnoreCase(call.getFunDef().getFunctionMetaData().operationAtom().name())) {
+            return true;
+        }
+        for (Expression arg : call.getArgs()) {
+            if (mentionsAncestor(arg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether every member a predicate names stands on the level the filter reads of its hierarchy. */
+    private static boolean onTheFilteredLevels(CrossJoinArg[] cjArgs, CrossJoinArg[] predicateArgs) {
+        for (CrossJoinArg predicate : predicateArgs) {
+            if (predicate.getMembers() == null) {
+                continue;
+            }
+            for (Member member : predicate.getMembers()) {
+                for (CrossJoinArg arg : cjArgs) {
+                    Level filtered = arg.getLevel();
+                    if (filtered != null && filtered.getHierarchy().equals(member.getHierarchy())
+                            && !Star.sameElement(Star.modelLevel(member.getLevel()), Star.modelLevel(filtered))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean holdsAnAllMember(CrossJoinArg[] args) {
+        for (CrossJoinArg arg : args) {
+            if (arg instanceof MemberListCrossJoinArg list && list.hasAllMember()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -113,8 +113,16 @@ public class SlicerAnalyzer {
             : slicerMembers;
 
     if ( hasMultiPositionSlicer( expandedSlicers ) ) {
+      // a set in the slicer that holds the All member of a hierarchy is all of it: {[Store 16], [All Stores]}
+      // restricts nothing, and leaving the All member out restricted the columns to Store 16
+      Set<Hierarchy> whole = new HashSet<>();
       for ( Member slicerMember : expandedSlicers ) {
-        if ( slicerMember.isMeasure() ) {
+        if ( slicerMember.isAll() ) {
+          whole.add( slicerMember.getHierarchy() );
+        }
+      }
+      for ( Member slicerMember : expandedSlicers ) {
+        if ( slicerMember.isMeasure() || whole.contains( slicerMember.getHierarchy() ) ) {
           continue;
         }
         addSlicedMemberToMap( mapOfSlicerMembers, slicerMember );

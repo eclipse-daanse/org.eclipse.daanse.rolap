@@ -31,11 +31,13 @@ import static org.eclipse.daanse.rolap.testkit.assertions.Mdx.executeQuery;
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatAxis;
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatExpr;
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatQuery;
+import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.Arrays;
 import java.util.regex.Pattern;
 
 import org.eclipse.daanse.olap.api.Context;
@@ -43,8 +45,10 @@ import org.eclipse.daanse.olap.api.calc.Calc;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.function.FunctionService;
 import org.eclipse.daanse.olap.api.query.component.Query;
+import org.eclipse.daanse.olap.api.result.Axis;
 import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.calc.profile.SimpleCalculationProfileWriter;
+import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.Util;
 import  org.eclipse.daanse.olap.util.Bug;
@@ -54,6 +58,7 @@ import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTe
 import org.eclipse.daanse.rolap.testkit.assertions.FunDependencies;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -348,24 +353,50 @@ public class FunctionTest {
    * Multiselect friendly MDX calculations</a>.
    *
    * <p>Mondrian's behavior is consistent with MSAS 2K: it returns zeroes.
-   * SSAS 2005 returns an error, which can be fixed by reformulating the calculated members.
+   * SSAS 2005 returns an error, which can be fixed by reformulating the calculated members. Daanse answers as SSAS
+   * the Aggregate member in the slicer stands for a set, and CurrentMember of its hierarchy is an error of each
+   * cell under the alert ERROR, as SSAS shows it; under OFF it reads on as Mondrian did.
    *
    */
   //* @see mondrian.rolap.FastBatchingCellReaderTest#testAggregateDistinctCount()
   @Test
   void testMultiselectCalculations(Context<?> context) {
-    assertThatQuery(context.getConnectionWithDefaultRole(),
-      "WITH\n"
-        + "MEMBER [Measures].[Declining Stores Count] AS\n"
-        + " ' Count(Filter(Descendants(Store.CurrentMember, Store.[Store Name]), [Store Sales] < ([Store Sales],Time"
-        + ".Time.PrevMember))) '\n"
-        + " MEMBER \n"
-        + "  [Store].[XL_QZX] AS 'Aggregate ({ [Store].[All Stores].[USA].[WA] , [Store].[All Stores].[USA].[CA] })' \n"
-        + "SELECT \n"
-        + "  NON EMPTY HIERARCHIZE(AddCalculatedMembers({DrillDownLevel({[Product].[All Products]})})) \n"
-        + "    DIMENSION PROPERTIES PARENT_UNIQUE_NAME ON COLUMNS \n"
-        + "FROM [Sales] \n"
-        + "WHERE ([Measures].[Declining Stores Count], [Time].[1998].[Q3], [Store].[XL_QZX])").returnsGrid(
+    everyCellFailsWith( executeQuery( context.getConnectionWithDefaultRole(), MULTISELECT ), "The MDX function"
+        + " CURRENTMEMBER failed because the coordinate for the '[Store].[Store]' hierarchy contains a set" );
+  }
+
+  /**
+   * Every cell of the answer is an error with that message, and the answer comes: CurrentMember under a set in the
+   * slicer is an error of the cell that asks, as Analysis Services shows it (e2a).
+   */
+  private static void everyCellFailsWith(Result result, String message) {
+    Axis[] axes = result.getAxes();
+    int[] sizes = new int[axes.length];
+    int total = 1;
+    for (int a = 0; a < axes.length; a++) {
+      sizes[a] = axes[a].getPositions().size();
+      total *= sizes[a];
+    }
+    Assertions.assertTrue(total > 0, "the answer has cells");
+    for (int i = 0; i < total; i++) {
+      int[] coordinate = new int[axes.length];
+      int rest = i;
+      for (int a = 0; a < axes.length; a++) {
+        coordinate[a] = rest % sizes[a];
+        rest /= sizes[a];
+      }
+      Cell cell = result.getCell(coordinate);
+      Assertions.assertTrue(cell.isError(), "cell " + Arrays.toString(coordinate));
+      Assertions.assertEquals(message, ((Throwable) cell.getValue()).getMessage());
+    }
+  }
+
+
+  @Test
+  @RolapConfig(key = ConfigConstants.CURRENT_MEMBER_WITH_COMPOUND_SLICER_ALERT, value = "OFF", type = String.class)
+  void testMultiselectCalculationsWithTheAlertOff(Context<?> context) {
+    assertThatQuery(context.getConnectionWithDefaultRole(), MULTISELECT).returnsGrid(
+
       "Axis #0:\n"
         + "{[Measures].[Declining Stores Count], [Time].[Time].[1998].[Q3], [Store].[Store].[XL_QZX]}\n"
         + "Axis #1:\n"
@@ -378,6 +409,19 @@ public class FunctionTest {
         + "Row #0: .00\n"
         + "Row #0: .00\n" );
   }
+
+  private static final String MULTISELECT =
+      "WITH\n"
+        + "MEMBER [Measures].[Declining Stores Count] AS\n"
+        + " ' Count(Filter(Descendants(Store.CurrentMember, Store.[Store Name]), [Store Sales] < ([Store Sales],Time"
+        + ".Time.PrevMember))) '\n"
+        + " MEMBER \n"
+        + "  [Store].[XL_QZX] AS 'Aggregate ({ [Store].[All Stores].[USA].[WA] , [Store].[All Stores].[USA].[CA] })' \n"
+        + "SELECT \n"
+        + "  NON EMPTY HIERARCHIZE(AddCalculatedMembers({DrillDownLevel({[Product].[All Products]})})) \n"
+        + "    DIMENSION PROPERTIES PARENT_UNIQUE_NAME ON COLUMNS \n"
+        + "FROM [Sales] \n"
+        + "WHERE ([Measures].[Declining Stores Count], [Time].[1998].[Q3], [Store].[XL_QZX])";
 
   @Test
   void testBug715177(Context<?> context) {

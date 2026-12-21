@@ -15,6 +15,7 @@ package org.eclipse.daanse.rolap.common.catalog;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -547,6 +548,12 @@ final class StarBinder {
                                     join.left().source()));
                 }
                 table = table.addJoin(cube, joined, joinCondition);
+                if (levelName != null && joined instanceof RelationalSource.Table) {
+                    List<String> columns = distinctJoinColumns(hierarchy, levelName, table.getAlias());
+                    if (columns != null) {
+                        table.readAsDistinct(columns);
+                    }
+                }
             }
             RolapStar.Column parentColumn = null;
             for (Level level : Star.modelLevels(hierarchy)) {
@@ -559,6 +566,57 @@ final class StarBinder {
                 }
             }
         }
+    }
+
+    /**
+     * The columns of the levels from the top down to the join level that live in {@code tableAlias}, when the
+     * join level is above the lowest one: the join then goes through the distinct rows of these columns, not
+     * the table, so no fact is counted once per row below the join level. {@code null} when the join level is
+     * the lowest level of the table, or when one of these levels reads an SQL expression rather than a column
+     * (the derived table projects plain columns only; such a usage keeps the plain join).
+     */
+    private static List<String> distinctJoinColumns(Hierarchy hierarchy, String levelName, String tableAlias) {
+        Level joinLevel = Util.lookupHierarchyLevel(hierarchy, levelName);
+        if (joinLevel == null || joinLevel.getChildLevel() == null) {
+            return null;
+        }
+        LinkedHashSet<String> columns = new LinkedHashSet<>();
+        for (Level level : Star.modelLevels(hierarchy)) {
+            SqlLevelBinding binding = (SqlLevelBinding) Star.of(level);
+            if (binding.keyExp() != null) {
+                List<SqlExpression> expressions = new ArrayList<>();
+                expressions.add(binding.keyExp());
+                binding.nameExp().ifPresent(expressions::add);
+                binding.captionExp().ifPresent(expressions::add);
+                binding.parentExp().ifPresent(expressions::add);
+                expressions.addAll(binding.ordinalExps());
+                if (binding.starProperties() != null) {
+                    for (RolapProperty property : binding.starProperties()) {
+                        if (property.getExp() != null) {
+                            expressions.add(property.getExp());
+                        }
+                    }
+                }
+                for (SqlExpression expression : expressions) {
+                    if (!(expression instanceof RolapColumn column)) {
+                        return null;
+                    }
+                    if (column.getTable() == null || column.getTable().equals(tableAlias)) {
+                        columns.add(column.getName());
+                    }
+                }
+            }
+            if (level.getName().equals(levelName)) {
+                break;
+            }
+        }
+        // the lower level's table is this one: below the join level the rows repeat the join value
+        Level child = joinLevel.getChildLevel();
+        String childTable = ((SqlLevelBinding) Star.of(child)).tableName();
+        if (childTable != null && !childTable.equals(tableAlias)) {
+            return null;
+        }
+        return columns.isEmpty() ? null : List.copyOf(columns);
     }
 
     /** RolapCube.makeColumns: the level's columns on the table its key names, else on the usage's table. */
@@ -966,8 +1024,10 @@ final class StarBinder {
         if (hierarchy == null || hierarchy.usingCubeFact()) {
             return alias;
         }
-        if (hierarchy.relation() instanceof RelationalSource.Table table) {
-            return table.sqlAlias();
+        // a single source -- a table, a query of the catalog's own (a named query of a data source view), an inline
+        // table -- reads under its own alias; only a join maps the shared aliases to the cube's
+        if (!(hierarchy.relation() instanceof RelationalSource.Join)) {
+            return hierarchy.relation().sqlAlias();
         }
         return hierarchy.aliasFor(alias);
     }

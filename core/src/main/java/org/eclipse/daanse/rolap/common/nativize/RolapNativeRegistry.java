@@ -66,6 +66,8 @@ public class RolapNativeRegistry extends NativeEvaluatorFactory {
             new RolapNativeCrossJoin(config::enableNativeCrossJoin, nativeTupleCacheMaxTuples);
         map.put(upper("NonEmptyCrossJoin"), nativeCrossJoin);
         map.put(upper("CrossJoin"), nativeCrossJoin);
+        // the operator form A * B is a crossjoin too, so a NON EMPTY {A * B} runs natively as the function does
+        map.put(upper("*"), nativeCrossJoin);
         // one instance under both names: the impl derives ASC/DESC from the
         // function name
         RolapNativeTopCount nativeTopCount =

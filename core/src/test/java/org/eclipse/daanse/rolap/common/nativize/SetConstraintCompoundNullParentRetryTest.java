@@ -127,6 +127,7 @@ class SetConstraintCompoundNullParentRetryTest {
         when(sc.toContribution(any(), any(),
             any(SqlContextConstraint.CalcLift.class))).thenCallRealMethod();
         when(sc.canApplyCrossJoinArgConstraint(any())).thenCallRealMethod();
+        when(sc.withArgConstraints(any(), any(), any())).thenCallRealMethod();
         when(sc.executedCalcLift()).thenCallRealMethod();
         when(sc.getEvaluator()).thenReturn(evaluator);
         inject(sc, "evaluator", evaluator);

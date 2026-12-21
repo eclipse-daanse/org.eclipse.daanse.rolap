@@ -204,6 +204,11 @@ public final class AggTupleQueries {
             q.excludeFromGroupByCompletion(measureRef);
             SortDirection dir = no.direction() == SortingDirection.DESC ? SortDirection.DESC : SortDirection.ASC;
             q.orderOn(measureRef, new SortSpec(dir, no.nullable(), NullOrder.LAST, false));
+            if (dir == SortDirection.DESC) {
+                // as buildLevelSelect: an empty value ranks with the empty cells the read pads
+                q.having(Predicates.isNotNull(no.measureExpr()),
+                        "native order: an empty value ranks with the empty cells");
+            }
         });
         levelOrders.forEach(e -> q.orderOn(e.getKey(), e.getValue()));
         return q.build();
@@ -712,7 +717,7 @@ public final class AggTupleQueries {
             ProjectionRef captionRef = q.project(JoinPlanner.expressionFor(captionExp), null, null,
                     "level caption " + level.getUniqueName());
             if (needsGroupBy) {
-                q.groupOn(captionRef);
+                JoinPlanner.groupOn(q, captionRef, captionExp);
             }
         }
         List<? extends SqlExpression> ordinals = Star.of(level).ordinalExps();
@@ -728,7 +733,7 @@ public final class AggTupleQueries {
                     ProjectionRef ref = q.project(JoinPlanner.expressionFor(oe), null, null,
                             "level ordinal " + level.getUniqueName());
                     if (needsGroupBy) {
-                        q.groupOn(ref);
+                        JoinPlanner.groupOn(q, ref, oe);
                     }
                     TupleSqlMapper.orderOnce(levelOrders, orderedColumns, ref, oe,
                             TupleSqlMapper.sortSpec(ordinalExp.getSortingDirection()));
@@ -748,7 +753,7 @@ public final class AggTupleQueries {
             ProjectionRef ref = q.project(JoinPlanner.expressionFor(toProject), null, null,
                     "member property " + property.getName());
             if (!property.dependsOnLevelValue()) {
-                q.groupOn(ref);
+                JoinPlanner.groupOn(q, ref, toProject);
             }
         }
         if (needsGroupBy) {

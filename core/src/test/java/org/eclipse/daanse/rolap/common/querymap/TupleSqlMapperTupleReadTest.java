@@ -633,6 +633,7 @@ class TupleSqlMapperTupleReadTest {
                 + " on \"sales_fact_1997\".\"product_id\" = \"product\".\"product_id\""
                 + " group by \"product_class\".\"product_family\","
                 + " \"product_class\".\"product_department\""
+                + " having sum(\"sales_fact_1997\".\"unit_sales\") is not null"
                 + " order by CASE WHEN sum(\"sales_fact_1997\".\"unit_sales\") IS NULL"
                 + " THEN 1 ELSE 0 END, sum(\"sales_fact_1997\".\"unit_sales\") DESC");
     }

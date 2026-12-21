@@ -27,6 +27,7 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
+import org.eclipse.daanse.olap.fun.VanishesWithFacts;
 import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.rolap.common.constraint.MemberConstraintWriter;
@@ -42,7 +43,9 @@ import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.query.component.MemberExpression;
+import org.eclipse.daanse.olap.api.query.component.Literal;
 import org.eclipse.daanse.olap.api.query.component.NumericLiteral;
+import org.eclipse.daanse.olap.api.query.component.ResolvedFunCall;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.api.sql.SortingDirection;
 import org.eclipse.daanse.olap.common.Util;
@@ -64,6 +67,7 @@ import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.Predicates;
 import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
+import org.eclipse.daanse.rolap.common.sql.CrossJoinArgFactory;
 
 /**
  * Computes a TopCount in SQL.
@@ -392,6 +396,22 @@ public class RolapNativeTopCount extends RolapNativeSet {
         return true;
     }
 
+    /** Whether an expression is a literal, or an operator or function over literals only. */
+    static boolean isConstant(Expression expression) {
+        if (expression instanceof Literal) {
+            return true;
+        }
+        if (expression instanceof ResolvedFunCall call && call.getArgs().length > 0) {
+            for (Expression argument : call.getArgs()) {
+                if (!isConstant(argument)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
     @Override
     public
 	NativeEvaluator createEvaluator(
@@ -438,6 +458,17 @@ public class RolapNativeTopCount extends RolapNativeSet {
         }
 
         CrossJoinArg[] cjArgs = allArgs.getFirst();
+        if (CrossJoinArgFactory.onlyAllMembers(cjArgs)) {
+            // the all member alone has no column to rank by; the interpreter gives it
+            return null;
+        }
+        for (CrossJoinArg arg : cjArgs) {
+            if (arg.getLevel() != null && arg.getLevel().getHierarchy().isRagged()) {
+                // a ragged hierarchy places a row on a member of another level or under a hidden one: the read of n
+                // rows gave fewer than n members (Geography of Sales Ragged lost Seattle)
+                return null;
+            }
+        }
         if (isPreferInterpreter(cjArgs, false)) {
             alertNonNativeTopCount(
                 "One or more args prefer non-native.",
@@ -473,6 +504,17 @@ public class RolapNativeTopCount extends RolapNativeSet {
         Expression orderByExpr = null;
         if (args.length == 3) {
             orderByExpr = args[2];
+            if (isConstant(orderByExpr)) {
+                // a constant orders nothing: every member ties and the set keeps its order (SSAS, the interpreter);
+                // read natively a number went behind ORDER BY, where SQL takes it for the position of a column
+                return null;
+            }
+            if (!VanishesWithFacts.ofExpression(orderByExpr)) {
+                // the order may have a value at a member without facts -- 0 - [Store Sales] is nought there, 10000 /
+                // [Store Cost] infinite, a measure AS 100 a hundred, an IIf either branch -- where SQL, joined to the
+                // facts, has no row or a NULL that sorts last
+                return null;
+            }
             if (sql.generateTopCountOrderByNode(args[2]) == null) {
                 alertNonNativeTopCount(
                     "Cannot convert order by expression to SQL.",
