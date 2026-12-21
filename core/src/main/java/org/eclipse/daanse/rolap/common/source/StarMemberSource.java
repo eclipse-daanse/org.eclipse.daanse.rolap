@@ -303,10 +303,8 @@ public final class StarMemberSource implements MemberSource {
             return OptionalLong.empty();
         }
         String sql = QueryBuildContext.of(context).build(() -> select).render().sql();
-        ExecutionContext execution = ExecutionContext.current().createChild(
-                ExecutionMetadata.of("StarMemberSource.levelCardinality", "while counting the members of a level",
-                        Execution.Purpose.TUPLES, 0),
-                Optional.empty());
+        ExecutionContext execution = execution(ExecutionMetadata.of("StarMemberSource.levelCardinality",
+                "while counting the members of a level", Execution.Purpose.TUPLES, 0));
         SqlStatement statement = RolapUtil.executeQuery(context, sql, execution);
         try {
             ResultSet rows = statement.getResultSet();
@@ -431,18 +429,7 @@ public final class StarMemberSource implements MemberSource {
         ExecutionMetadata metadata = ExecutionMetadata.of("StarMemberSource.levelMembers",
                 "while reading the members of a level", Execution.Purpose.TUPLES,
                 0);
-        // a level is read inside a query, or by a reader asked outside one (a catalog's reader, a client's
-        // metadata request): then under an execution of its own
-        ExecutionContext current = ExecutionContext.currentOrNull();
-        if (current == null) {
-            // under an execution of the catalog's internal statement, as a ROLAP reader takes its locus
-            // (Util.executionCatalogReader)
-            Connection internal = catalog.get().getInternalConnection();
-            current = new ExecutionImpl(internal.getInternalStatement(),
-                    ExecuteDurationUtil.executeDurationValue(internal.getContext()))
-                    .asContext();
-        }
-        ExecutionContext execution = current.createChild(metadata, Optional.empty());
+        ExecutionContext execution = execution(metadata);
         SqlStatement statement = RolapUtil.executeQuery(context, sql, types, 0, 0, execution, -1, -1, null);
         try {
             List<SqlStatement.Accessor> accessors = statement.getAccessors();
@@ -562,6 +549,22 @@ public final class StarMemberSource implements MemberSource {
         return hierarchy instanceof RuntimeHierarchy bound
                 && bound.binding() instanceof HierarchyDef def ? def.name()
                         : hierarchy.getName();
+    }
+
+    /**
+     * The execution a read runs under: a child of the query's, or, for a read asked outside a query (a catalog's
+     * reader, a client's metadata request), of an execution of the catalog's internal statement, as a ROLAP reader
+     * takes its locus (Util.executionCatalogReader).
+     */
+    private ExecutionContext execution(ExecutionMetadata metadata) {
+        ExecutionContext current = ExecutionContext.currentOrNull();
+        if (current == null) {
+            Connection internal = catalog.get().getInternalConnection();
+            current = new ExecutionImpl(internal.getInternalStatement(),
+                    ExecuteDurationUtil.executeDurationValue(internal.getContext()))
+                    .asContext();
+        }
+        return current.createChild(metadata, Optional.empty());
     }
 
     private Level level(LevelRef ref) {
