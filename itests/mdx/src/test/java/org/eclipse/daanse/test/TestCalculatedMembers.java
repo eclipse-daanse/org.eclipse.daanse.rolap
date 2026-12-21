@@ -447,7 +447,8 @@ import org.eclipse.daanse.rolap.SchemaModifiersEmf;
             + "{}\n"
             + "Axis #1:\n"
             + "{[Measures].[has a [bracket]] in it]}\n"
-            + "Row #0: Unit Sales\n");
+            // its own name inside its formula
+            + "Row #0: has a [bracket] in it\n");
     }
 
     /**

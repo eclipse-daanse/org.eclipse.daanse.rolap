@@ -56,6 +56,7 @@ import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.eclipse.daanse.cwm.model.cwm.objectmodel.core.util.Packages;
@@ -918,12 +919,13 @@ class NamedSetTest {
         String queryString;
         String pattern;
         Connection connection = context.getConnectionWithDefaultRole();
-        // Formula for a named set must not be a member.
+        // A member as the formula of a named set is a set of one (SSAS); Mondrian refused it.
         queryString =
             "with set [Foo] as ' [Store].CurrentMember  '"
             + "select {[Foo]} on columns from [Sales]";
+        result = executeQuery(connection, queryString);
+        Assertions.assertEquals(1, result.getAxes()[0].getPositions().size());
         pattern = "Set expression '[Foo]' must be a set";
-        assertThatQuery(connection, queryString).throwsMessage(pattern);
 
         // Formula for a named set must not be a dimension.
         queryString =
@@ -956,11 +958,12 @@ class NamedSetTest {
             + "select {[Foo]} on columns from [Sales]";
         assertThatQuery(connection, queryString).throwsMessage(pattern);
 
-        // Formula for a named set must not be a tuple.
+        // A tuple as the formula of a named set is a set of one (SSAS); Mondrian refused it.
         queryString =
             "with set [Foo] as ' ([Gender].[M], [Marital Status].[S]) '"
             + "select {[Foo]} on columns from [Sales]";
-        assertThatQuery(connection, queryString).throwsMessage(pattern);
+        result = executeQuery(connection, queryString);
+        Assertions.assertEquals(1, result.getAxes()[0].getPositions().size());
 
         // Formula for a named set may be a set of tuples.
         queryString =

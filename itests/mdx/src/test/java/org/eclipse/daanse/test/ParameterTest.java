@@ -416,7 +416,8 @@ class ParameterTest {
         Connection connection = context.getConnectionWithDefaultRole();
         assertThatExpr(connection, "Sales",
             "Parameter(\"S\",NUMERIC,\"x\" || \"y\",\"A string parameter\")").throwsMessage(
-            "java.lang.NumberFormatException: For input string: \"xy\"");
+            // refused when the query is resolved, naming the parameter and its type
+            "Default value of parameter 'S' is inconsistent with its type, NUMERIC");
     }
 
     @Test
