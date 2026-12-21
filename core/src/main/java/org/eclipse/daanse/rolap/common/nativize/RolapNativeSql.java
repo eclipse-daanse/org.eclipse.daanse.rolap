@@ -47,6 +47,7 @@ import org.eclipse.daanse.olap.api.query.component.FunctionCall;
 import org.eclipse.daanse.olap.api.query.component.LevelExpression;
 import org.eclipse.daanse.olap.api.query.component.Literal;
 import org.eclipse.daanse.olap.api.query.component.MemberExpression;
+import org.eclipse.daanse.olap.api.query.component.NumericLiteral;
 import org.eclipse.daanse.olap.api.sql.SqlExpression;
 import org.eclipse.daanse.olap.api.type.MemberType;
 import org.eclipse.daanse.olap.api.type.StringType;
@@ -820,6 +821,46 @@ public class RolapNativeSql {
     }
 
     /**
+     * Whether a numeric expression is empty in MDX exactly where its SQL is NULL, whichever of its measures are
+     * empty. SQL arithmetic is NULL as soon as one operand is; MDX is not: a number over an empty denominator is
+     * infinite (DivideCalc), and a sum or difference is empty only when both operands are, an empty one beside a
+     * number counting as nought. A measure, a number, a negation, a parenthesis and a product agree in both; a
+     * quotient agrees when its denominator reads no measure; a sum or difference only when neither side does.
+     * Anything else is not known to agree.
+     */
+    static boolean emptyWhereSqlIsNull(Expression exp) {
+        if (exp instanceof NumericLiteral) {
+            return true;
+        }
+        if (exp instanceof MemberExpression memberExpr) {
+            Member member = memberExpr.getMember();
+            if (!member.isMeasure()) {
+                return false;
+            }
+            Expression formula = member.isCalculated() ? Star.formulaOf(member) : null;
+            return formula == null ? !member.isCalculated() : emptyWhereSqlIsNull(formula);
+        }
+        if (!(exp instanceof FunctionCall call)) {
+            return false;
+        }
+        Expression[] callArgs = call.getArgs();
+        String name = call.getOperationAtom().name();
+        if (callArgs.length == 1 && ("()".equals(name) || "-".equals(name))) {
+            return emptyWhereSqlIsNull(callArgs[0]);
+        }
+        if (callArgs.length != 2) {
+            return false;
+        }
+        return switch (name) {
+            case "*" -> emptyWhereSqlIsNull(callArgs[0]) && emptyWhereSqlIsNull(callArgs[1]);
+            case "/" -> emptyWhereSqlIsNull(callArgs[0]) && !RolapNativeFilter.readsAMeasure(callArgs[1]);
+            case "+", "-" -> !RolapNativeFilter.readsAMeasure(callArgs[0])
+                && !RolapNativeFilter.readsAMeasure(callArgs[1]);
+            default -> false;
+        };
+    }
+
+    /**
      * Compiles an IsEmpty(measure)
      * expression into SQL measure is null.
      */
@@ -846,8 +887,13 @@ public class RolapNativeSql {
             if (!match(exp)) {
                 return null;
             }
+            Expression operand = ((FunctionCall) exp).getArgs()[0];
+            if (!emptyWhereSqlIsNull(operand)) {
+                // "x is null" would answer another question than IsEmpty(x)
+                return null;
+            }
             org.eclipse.daanse.sql.statement.api.expression.SqlExpression inner =
-                compiler.compileNodeExpr(((FunctionCall) exp).getArgs()[0]);
+                compiler.compileNodeExpr(operand);
             if (inner == null) {
                 return null;
             }

@@ -15,6 +15,7 @@ package org.eclipse.daanse.olap.function.def.member.prevmember;
 
 import static org.eclipse.daanse.rolap.testkit.assertions.Mdx.executeQuery;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.result.Result;
@@ -73,7 +74,10 @@ class PrevMemberFunDefTest {
 
     @Test
     void testCalculatedMemberInTheSlicer(Context<?> context) {
-        // Profit last Period of no previous period is the Profit of the months aggregated
+        // A calculated member aggregating two months in the slicer is a set on that coordinate: [Time].CurrentMember
+        // in Profit last Period fails, as Analysis Services answers "the coordinate for the 'Calendar Year' attribute
+        // contains a set"; the upstream test read the
+        // Profit of the months, as Mondrian
         Result result =
             executeQuery(context.getConnectionWithDefaultRole(),
                 "with member [Time].[Time].[X] as Aggregate({[Time].[1997].[Q1].[2], [Time].[1997].[Q1].[3]}),"
@@ -82,9 +86,8 @@ class PrevMemberFunDefTest {
                     + " + ([Measures].[Profit], [Time].[1997].[Q1].[3])\n"
                     + "select {[Measures].[Profit last Period], [Measures].[P]} ON COLUMNS from Sales\n"
                     + "where [Time].[Time].[X]" );
-        assertEquals(
-            result.getCell( new int[] { 1 } ).getValue(),
-            result.getCell( new int[] { 0 } ).getValue() );
+        assertInstanceOf( Throwable.class, result.getCell( new int[] { 0 } ).getValue() );
+        assertInstanceOf( Number.class, result.getCell( new int[] { 1 } ).getValue() );
     }
 
 }

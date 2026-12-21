@@ -61,6 +61,7 @@ import org.eclipse.daanse.rolap.common.sql.CrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.SqlQueryCapabilities;
 import org.eclipse.daanse.rolap.common.sqlbuild.AggTupleQueries;
 import org.eclipse.daanse.sql.statement.api.expression.Predicate;
+import org.eclipse.daanse.rolap.common.sql.CrossJoinArgFactory;
 
 /**
  * Computes a Filter(set, condition) in SQL.
@@ -98,18 +99,7 @@ public class RolapNativeFilter extends RolapNativeSet {
       // else then we don't really care. It will show up in
       // the evaluator as a non-all member and trigger the
       // join when we call RolapNativeSet.isJoinRequired().
-      final AtomicBoolean mustJoin = new AtomicBoolean( false );
-      filterExpr.accept( new MdxVisitorImpl() {
-        @Override
-		public Object visitMemberExpression( MemberExpression memberExpr ) {
-          if ( memberExpr.getMember().isMeasure() ) {
-            mustJoin.set( true );
-            return null;
-          }
-          return super.visitMemberExpression( memberExpr );
-        }
-      } );
-      return mustJoin.get() || ( getEvaluator().isNonEmpty() && super.isJoinRequired() );
+      return readsAMeasure( filterExpr ) || ( getEvaluator().isNonEmpty() && super.isJoinRequired() );
     }
 
     /**
@@ -166,15 +156,23 @@ public class RolapNativeFilter extends RolapNativeSet {
         return ContributionResult.of(
             base.contribution().withNativeHaving( having ) );
       }
-      // No context: just the condition HAVING over the plain level-members snowflake. Under an agg
-      // routing the HAVING above was compiled agg-substituted (RolapNativeSql + aggStar), so the
-      // translation is complete with no context predicates — a PRESENT, empty-predicates AggPlan
-      // (the valid unconstrained plan), never an absent one.
-      ConstraintContribution pureHaving =
-          ConstraintContribution.EMPTY.withNativeHaving( having );
-      return ContributionResult.of( aggStar == null ? pureHaving
-          : pureHaving.withAggPlan( new AggPlan(
-              aggStar, List.of() ) ) );
+      // No context: the condition HAVING over the level-members snowflake, kept to the members the args name -- they
+      // are the set the filter runs over, not context. Left out with the context,
+      // Filter(CrossJoin({[Store2].[USA].Children}, ..)) returned the states of another country whose names matched.
+      // Under an agg routing the HAVING above was compiled agg-substituted (RolapNativeSql + aggStar), and the plan
+      // stays PRESENT with the args' predicates only, never absent.
+      ConstraintContribution noContext =
+          ConstraintContribution.EMPTY;
+      if ( aggStar != null ) {
+        noContext = noContext.withAggPlan( new AggPlan(
+            aggStar, List.of() ) );
+      }
+      ContributionResult args = withArgConstraints( noContext, factGroup, aggStar );
+      if ( !args.isSupported() ) {
+        return args;
+      }
+      return ContributionResult.of(
+          args.contribution().withNativeHaving( having ) );
     }
 
     /**
@@ -187,6 +185,14 @@ public class RolapNativeFilter extends RolapNativeSet {
     public SqlContextConstraint.AggWhereResult
         levelMembersAggWhereCandidateState( AggStar aggStar ) {
       if ( !( getEvaluator().isNonEmpty() || isJoinRequired() ) ) {
+        // no context; an arg that restricts the set is not reproduced on this collapsed shape: the reference reads it
+        for ( CrossJoinArg arg : args ) {
+          List<Member> members =
+              canApplyCrossJoinArgConstraint( arg ) ? arg.getMembers() : null;
+          if ( members != null && !members.stream().allMatch( Member::isAll ) ) {
+            return SqlContextConstraint.AggWhereResult.BAIL;
+          }
+        }
         return SqlContextConstraint
             .AggWhereResult.UNCONSTRAINED;
       }
@@ -330,6 +336,22 @@ protected boolean restrictMemberTypes() {
    * follow Kleene logic; anything unrecognized is UNKNOWN and treated as
    * potentially true by the caller.
    */
+  /** Whether the filter condition names a measure: only then does the native SQL join the fact table. */
+  static boolean readsAMeasure( Expression filterExpr ) {
+    final AtomicBoolean measure = new AtomicBoolean( false );
+    filterExpr.accept( new MdxVisitorImpl() {
+      @Override
+      public Object visitMemberExpression( MemberExpression memberExpr ) {
+        if ( memberExpr.getMember().isMeasure() ) {
+          measure.set( true );
+          return null;
+        }
+        return super.visitMemberExpression( memberExpr );
+      }
+    } );
+    return measure.get();
+  }
+
   private static EmptyVerdict conditionMayAcceptEmpty( Expression exp ) {
     if ( !( exp instanceof FunctionCall call ) ) {
       return EmptyVerdict.UNKNOWN;
@@ -402,6 +424,10 @@ protected NativeEvaluator createEvaluator( EvaluatorImpl evaluator, FunctionDefi
     }
 
     CrossJoinArg[] cjArgs = allArgs.get( 0 );
+    if ( CrossJoinArgFactory.onlyAllMembers( cjArgs ) ) {
+      // the all member alone has no column to filter: read natively it selected none; the interpreter gives it
+      return null;
+    }
     if ( isPreferInterpreter( cjArgs, false ) ) {
       return null;
     }
@@ -423,13 +449,13 @@ protected NativeEvaluator createEvaluator( EvaluatorImpl evaluator, FunctionDefi
     if ( sql.generateFilterPredicate( filterExpr ) == null ) {
       return null;
     }
-    if ( !evaluator.isNonEmpty() && conditionMayAcceptEmpty( filterExpr ) != EmptyVerdict.FALSE ) {
-      // The native SQL inner-joins the fact table, so members WITHOUT fact
-      // rows never appear — correct only when the condition is false for an
-      // empty cell (comparisons collapse MDX NULL to false). A condition
-      // that can be true on empty (IsEmpty, negations over comparisons)
-      // stays on the calc engine unless NON EMPTY drops those members
-      // anyway.
+    if ( !evaluator.isNonEmpty() && readsAMeasure( filterExpr )
+      && conditionMayAcceptEmpty( filterExpr ) != EmptyVerdict.FALSE ) {
+      // A condition that names a measure makes the native SQL inner-join the fact table, so members WITHOUT fact rows
+      // never appear -- correct only when the condition is false for an empty cell (comparisons collapse MDX NULL to
+      // false). A condition that can be true on empty (IsEmpty, negations over comparisons) stays on the calc engine
+      // unless NON EMPTY drops those members anyway. A condition over member properties alone (Caption MATCHES) joins
+      // no fact (isJoinRequired) and reads every member of the dimension table.
       return null;
     }
 

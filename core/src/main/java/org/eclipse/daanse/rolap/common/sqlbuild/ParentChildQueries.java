@@ -196,7 +196,7 @@ public final class ParentChildQueries {
                     q.orderOn(keyRef, TupleSqlMapper.sortSpec(ordinalExp.getSortingDirection()));
                 } else {
                     ProjectionRef ref = q.project(JoinPlanner.expressionFor(ordinalExp), null);
-                    q.groupOn(ref);
+                    JoinPlanner.groupOn(q, ref, ordinalExp);
                     q.orderOn(ref, TupleSqlMapper.sortSpec(ordinalExp.getSortingDirection()));
                 }
             }
@@ -207,7 +207,7 @@ public final class ParentChildQueries {
         for (RolapProperty property : Star.of(level).starProperties()) {
             ProjectionRef ref = q.project(JoinPlanner.expressionFor(property.getExp()), null);
             if (!property.dependsOnLevelValue()) {
-                q.groupOn(ref);
+                JoinPlanner.groupOn(q, ref, property.getExp());
             }
         }
         q.completeNonAggregatesGroupBy();

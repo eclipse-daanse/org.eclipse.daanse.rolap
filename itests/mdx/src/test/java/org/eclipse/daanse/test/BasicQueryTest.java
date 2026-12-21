@@ -84,7 +84,6 @@ import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.StandardProperty;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.olap.exceptions.CurrentMemberWithCompoundSlicerException;
 import org.eclipse.daanse.olap.exceptions.QueryCanceledException;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.query.component.IdImpl;
@@ -5054,8 +5053,8 @@ public class BasicQueryTest {
         + ", Crossjoin({[Product].[All Products]}, {[Customers].[All Customers]})) ON ROWS " + "from [Sales]")
             .returnsGrid(
         expectedResult );
-    // using * operator
-    assertThatQuery( context.getConnectionWithDefaultRole(),"select {[Measures].[Unit Sales]} ON COLUMNS, " + "NON EMPTY [Store].[All Stores] "
+    // using * operator; between two members it multiplies their values (SSAS), so the first operand is a set
+    assertThatQuery( context.getConnectionWithDefaultRole(),"select {[Measures].[Unit Sales]} ON COLUMNS, " + "NON EMPTY {[Store].[All Stores]} "
         + " * [Product].[All Products]" + " * [Customers].[All Customers] ON ROWS " + "from [Sales]")
             .returnsGrid( expectedResult );
     // combining tuple
@@ -5068,7 +5067,7 @@ public class BasicQueryTest {
         "Axis #0:\n" + "{}\n" + "Axis #1:\n" + "{[Measures].[Unit Sales]}\n" + "Axis #2:\n"
             + "{[Store].[Store].[All Stores], [Product].[Product].[All Products], [Customers].[Customers].[All Customers], [Gender].[Gender].[All Gender]}\n"
             + "Row #0: 266,773\n";
-    assertThatQuery( context.getConnectionWithDefaultRole(),"select {[Measures].[Unit Sales]} ON COLUMNS, " + "NON EMPTY [Store].[All Stores] "
+    assertThatQuery( context.getConnectionWithDefaultRole(),"select {[Measures].[Unit Sales]} ON COLUMNS, " + "NON EMPTY {[Store].[All Stores]} "
         + " * [Product].[All Products]" + " * {([Customers].[All Customers], [Gender].[All Gender])} ON ROWS "
         + "from [Sales]")
             .returnsGrid( expectedResult4 );
@@ -5316,7 +5315,8 @@ public class BasicQueryTest {
         String[] states = { "USA", "Canada", "Mexico" };
         for ( String state : states ) {
           for ( String gender : genders ) {
-            executeQuery(context.getConnectionWithDefaultRole(), "select [Gender].[" + gender + "] * [Store].[" + state
+            // between two members * multiplies their values (SSAS): the first operand is a set
+            executeQuery(context.getConnectionWithDefaultRole(), "select {[Gender].[" + gender + "]} * [Store].[" + state
                 + "] * [Product].Children on 0\n" + "from [Sales]" );
           }
         }
@@ -5840,23 +5840,36 @@ public class BasicQueryTest {
         "" + "with\n" + "member [Measures].[Gender Current Member] " + "as '[Gender].CurrentMember.Name'\n"
             + "select [Measures].[Gender Current Member] on 0\n" + "from [Sales]\n"
             + "where { [Gender].[M], [Gender].[F] }";
-    Result result = executeQuery(context.getConnectionWithDefaultRole(), mdx );
-    assertFailsForTheSet( result.getCell( new int[] { 0 } ) );
+    everyCellFailsWith( executeQuery( context.getConnectionWithDefaultRole(), mdx ), "The MDX function CURRENTMEMBER"
+        + " failed because the coordinate for the '[Gender].[Gender]' hierarchy contains a set" );
   }
 
   /**
-   * CurrentMember of a hierarchy the WHERE clause holds a set of fails the cell that asks, not the query, as in
-   * Analysis Services.
+   * Every cell of the answer is an error with that message, and the answer comes: CurrentMember under a set in the
+   * slicer is an error of the cell that asks, as Analysis Services shows it (e2a).
    */
-  private static void assertFailsForTheSet( Cell cell ) {
-    Assertions.assertTrue( cell.isError(), "the cell that asks for the CurrentMember fails" );
-    boolean forTheSet = false;
-    for ( Object failure = cell.getValue(); failure instanceof Throwable thrown;
-        failure = thrown.getCause() == thrown ? null : thrown.getCause() ) {
-      forTheSet |= failure instanceof CurrentMemberWithCompoundSlicerException;
+  private static void everyCellFailsWith(Result result, String message) {
+    Axis[] axes = result.getAxes();
+    int[] sizes = new int[axes.length];
+    int total = 1;
+    for (int a = 0; a < axes.length; a++) {
+      sizes[a] = axes[a].getPositions().size();
+      total *= sizes[a];
     }
-    Assertions.assertTrue( forTheSet, "the cell fails because the coordinate is a set" );
+    Assertions.assertTrue(total > 0, "the answer has cells");
+    for (int i = 0; i < total; i++) {
+      int[] coordinate = new int[axes.length];
+      int rest = i;
+      for (int a = 0; a < axes.length; a++) {
+        coordinate[a] = rest % sizes[a];
+        rest /= sizes[a];
+      }
+      Cell cell = result.getCell(coordinate);
+      Assertions.assertTrue(cell.isError(), "cell " + Arrays.toString(coordinate));
+      Assertions.assertEquals(message, ((Throwable) cell.getValue()).getMessage());
+    }
   }
+
 
     @Test
   @RolapConfig(key = ConfigConstants.CURRENT_MEMBER_WITH_COMPOUND_SLICER_ALERT, value = "OFF", type = String.class)
@@ -5886,9 +5899,8 @@ public class BasicQueryTest {
             + "'( Time.Time.CurrentMember, [Product].[Product].[All Products].[Drink]," + " [Measures].[Unit Sales] )'\n" + "select\n"
             + "{ [Measures].[Drink Sales Current Period]," + " [Measures].[Drink Sales Current Period] } on 0\n"
             + "from [Sales]\n" + "where { [Time].[Time].[1997].[Q4],[Time].[Time].[1997].[Q3] }\n";
-    Result result = executeQuery(context.getConnectionWithDefaultRole(), mdx);
-    assertFailsForTheSet( result.getCell( new int[] { 0 } ) );
-    assertFailsForTheSet( result.getCell( new int[] { 1 } ) );
+    everyCellFailsWith( executeQuery( context.getConnectionWithDefaultRole(), mdx ), "The MDX function CURRENTMEMBER"
+        + " failed because the coordinate for the '[Time].[Time]' hierarchy contains a set" );
   }
 
     @Test

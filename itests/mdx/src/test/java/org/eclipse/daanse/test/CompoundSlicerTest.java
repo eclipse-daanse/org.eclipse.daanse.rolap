@@ -26,9 +26,11 @@ package org.eclipse.daanse.test;
 
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatQuery;
 
+import org.assertj.core.api.Assertions;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import  org.eclipse.daanse.olap.util.Bug;
+import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -65,6 +67,24 @@ class CompoundSlicerTest {
      * Query that simulates a compound slicer by creating a calculated member
      * that aggregates over a set and places it in the WHERE clause.
      */
+    /**
+     * A measure that navigates a hierarchy the slicer gives a set of is an error there (CurrentMember of a set),
+     * a value NON EMPTY keeps: Profit Growth reads the period before through Time's current member, and under
+     * WHERE {1997, June 1997} the row of a warehouse without sales stands with that error, as in the interpreter. The
+     * native read took the navigation for one inside a hierarchy it reads whole and dropped the row for having no
+     * facts.
+     */
+    @Test
+    @RolapContextTest(FoodmartTestInstance.class)
+    void aMeasureNavigatingASlicerSetIsAnErrorNonEmptyKeeps(Connection connection) {
+        Result result = connection.execute(connection.parseQuery("SELECT"
+                + " {[Measures].[Profit Growth]} ON COLUMNS, NON EMPTY CrossJoin([Warehouse].[Warehouse].[Mexico]"
+                + ".[Veracruz].[Orizaba].Children, {[Product].[Product].[Food].[Canned Foods]}) ON ROWS"
+                + " FROM [Warehouse and Sales] WHERE {[Time].[Time].[1997], [Time].[Time].[1997].[Q2].[6]}"));
+        Assertions.assertThat(result.getAxes()[1].getPositions()).hasSize(1);
+        Assertions.assertThat(result.getCell(new int[] { 0, 0 }).isError()).isTrue();
+    }
+
     @Test
     void testSimulatedCompoundSlicer(Context<?> context) {
         Connection connection = context.getConnectionWithDefaultRole();
@@ -515,15 +535,13 @@ class CompoundSlicerTest {
                         + "Row #1: 107,016\n"
                         + "Row #2: 109,521\n");
 
-        // sum list that contains duplicates
-        // duplicates are ignored (checked SSAS 2005)
+        // sum list that contains duplicates: a duplicate adds no fact, as in Analysis Services
         assertThatQuery(context.getConnectionWithDefaultRole(),
                 "select [Measures].[Unit Sales] on 0,\n"
                         + "[Gender].Members on 1\n"
                         + "from [Sales]\n"
                         + "where {[Product].[Drink], [Product].[Food], [Product].[Drink]}").returnsGrid(
-                Bug.Bug555Fixed
-                        ? "Axis #0:\n"
+                "Axis #0:\n"
                         + "{[Product].[Product].[Drink]}\n"
                         + "{[Product].[Product].[Food]}\n"
                         + "{[Product].[Product].[Drink]}\n"
@@ -533,22 +551,9 @@ class CompoundSlicerTest {
                         + "{[Gender].[Gender].[All Gender]}\n"
                         + "{[Gender].[Gender].[F]}\n"
                         + "{[Gender].[Gender].[M]}\n"
-                        + "Row #0: 241,134, 241,134, 241,134\n"
-                        + "Row #1: 119,218, 119,218, 119,218\n"
-                        + "Row #2: 121,916, 121,916, 121,916\n"
-                        : "Axis #0:\n"
-                        + "{[Product].[Product].[Drink]}\n"
-                        + "{[Product].[Product].[Food]}\n"
-                        + "{[Product].[Product].[Drink]}\n"
-                        + "Axis #1:\n"
-                        + "{[Measures].[Unit Sales]}\n"
-                        + "Axis #2:\n"
-                        + "{[Gender].[Gender].[All Gender]}\n"
-                        + "{[Gender].[Gender].[F]}\n"
-                        + "{[Gender].[Gender].[M]}\n"
-                        + "Row #0: 241,134\n"
-                        + "Row #1: 119,218\n"
-                        + "Row #2: 121,916\n");
+                        + "Row #0: 216,537\n"
+                        + "Row #1: 107,016\n"
+                        + "Row #2: 109,521\n");
 
         // sum list that contains a null member -
         // null member is ignored;
@@ -592,10 +597,8 @@ class CompoundSlicerTest {
                         + "Row #1: 18,715\n"
                         + "Row #2: 18,767\n");
 
-        // Sum list that contains a member and one of its children;
-        // SSAS 2005 doesn't simply sum them: it behaves behavior as if
-        // predicates are pushed down to the fact table. Mondrian double-counts,
-        // and that is a bug.
+        // Sum list that contains a member and one of its descendants: the descendant adds no fact, as in Analysis
+        // Services; Mondrian double-counted (MONDRIAN-555).
         assertThatQuery(context.getConnectionWithDefaultRole(),
                 "select [Measures].[Unit Sales] on 0,\n"
                         + "[Gender].Members on 1\n"
@@ -604,8 +607,7 @@ class CompoundSlicerTest {
                         + "  [Product].[Drink],\n"
                         + "  [Product].[Food].[Dairy],\n"
                         + "  [Product].[Drink].[Alcoholic Beverages].[Beer and Wine].[Beer]}").returnsGrid(
-                Bug.Bug555Fixed
-                        ? "Axis #0:\n"
+                "Axis #0:\n"
                         + "{[Product].[Product].[Drink]}\n"
                         + "{[Product].[Product].[Food].[Dairy]}\n"
                         + "{[Product].[Product].[Drink].[Alcoholic Beverages].[Beer and Wine].[Beer]}\n"
@@ -617,23 +619,11 @@ class CompoundSlicerTest {
                         + "{[Gender].[Gender].[M]}\n"
                         + "Row #0: 37,482\n"
                         + "Row #1: 18,715\n"
-                        + "Row #2: 18.767\n"
-                        : "Axis #0:\n"
-                        + "{[Product].[Product].[Drink]}\n"
-                        + "{[Product].[Product].[Food].[Dairy]}\n"
-                        + "{[Product].[Product].[Drink].[Alcoholic Beverages].[Beer and Wine].[Beer]}\n"
-                        + "Axis #1:\n"
-                        + "{[Measures].[Unit Sales]}\n"
-                        + "Axis #2:\n"
-                        + "{[Gender].[Gender].[All Gender]}\n"
-                        + "{[Gender].[Gender].[F]}\n"
-                        + "{[Gender].[Gender].[M]}\n"
-                        + "Row #0: 39,165\n"
-                        + "Row #1: 19,532\n"
-                        + "Row #2: 19,633\n");
+                        + "Row #2: 18,767\n");
 
-        // The correct behavior of the aggregate function is to double-count.
-        // SSAS 2005 and Mondrian give the same behavior.
+        // Mondrian double-counted here and said SSAS 2005 did too. Analysis Services reads an Aggregate member in
+        // the slicer as the facts its set covers: Beer lies below Drink and adds nothing, as in the set above; on an
+        // axis the same member adds up every member of its set.
         assertThatQuery(context.getConnectionWithDefaultRole(),
                 "with member [Product].[Foo] as\n"
                         + "  Aggregate({\n"
@@ -652,9 +642,9 @@ class CompoundSlicerTest {
                         + "{[Gender].[Gender].[All Gender]}\n"
                         + "{[Gender].[Gender].[F]}\n"
                         + "{[Gender].[Gender].[M]}\n"
-                        + "Row #0: 39,165\n"
-                        + "Row #1: 19,532\n"
-                        + "Row #2: 19,633\n");
+                        + "Row #0: 37,482\n"
+                        + "Row #1: 18,715\n"
+                        + "Row #2: 18,767\n");
     }
 
     /**

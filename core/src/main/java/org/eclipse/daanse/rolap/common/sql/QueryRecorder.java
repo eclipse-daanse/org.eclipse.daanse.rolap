@@ -443,6 +443,11 @@ public class QueryRecorder {
         return true;
     }
 
+    /** Adds a ready, dialect-free FROM item (a derived table of the star) under its alias. */
+    public boolean addFromClause(final FromClause from, final String alias, final boolean failIfExists) {
+        return addDeferredFrom(alias, failIfExists, () -> from);
+    }
+
     public void addFrom(
         final QueryRecorder sqlQuery,
         final String alias,

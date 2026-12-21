@@ -1440,10 +1440,9 @@ class NonEmptyTest extends BatchTestCase {
         + "  [Time].[1997].[Q1].[1])";
 
 
-    // Get a fresh connection; Otherwise the mondrian property setting
-    // is not refreshed for this parameter.
-    boolean requestFreshConnection = true;
-    checkNative(context, 3, 3, query, null, requestFreshConnection );
+    // (3 * [Store Sales]) - 100 is -100 at a customer and promotion without facts, a value the cells rank: the native
+    // read, joined to the facts, never counts such a tuple, so the calc ranks them (Mondrian read natively)
+    checkNotNative(context, 3, query);
   }
 
   /**
@@ -3589,6 +3588,11 @@ class NonEmptyTest extends BatchTestCase {
         + "Row #1: \n" );
   }
 
+  /**
+   * NON EMPTY reads the cells: a ValidMeasure over a dimension its measure does not reach has a value in every tuple,
+   * so every warehouse stays, also those without shipments -- as Analysis Services answers it.
+   * Mondrian's 13 came from the native NON EMPTY reading, which joined only the stored measure's facts.
+   */
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   void testNonEmptyOnNonJoiningValidMeasure(Context<?> context)  {
@@ -3681,11 +3685,10 @@ class NonEmptyTest extends BatchTestCase {
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   void testCrossjoinWithTwoDimensionsJoiningToOppositeBaseCubes(Context<?> context)  {
-    // This test formerly expected an empty result set,
-    // which is actually inconsistent with SSAS.  Since ValidMeasure forces
-    // Warehouse to the [All] level when evaluating the [vm] measure,
-    // the results should include each [warehouse name] member intersected
-    // with the non-empty Gender members.
+    // Since ValidMeasure forces Warehouse to the [All] level when evaluating the [vm] measure, the results include
+    // each [warehouse name] member intersected with the non-empty Gender members -- every warehouse, also those
+    // without shipments, as Analysis Services answers the crossjoin form. Mondrian
+    // kept the 13 warehouses with shipments: its native reading joined the facts of the stored measure.
     assertThatQuery(context.getConnectionWithDefaultRole(),
       "with member [Measures].[vm] as 'ValidMeasure([Measures].[Unit Sales])'\n"
         + "select non empty Crossjoin([Warehouse].[Warehouse].[Warehouse Name].members, [Gender].[Gender].[Gender].members) on 0,\n"
@@ -3694,6 +3697,28 @@ class NonEmptyTest extends BatchTestCase {
       "Axis #0:\n"
         + "{}\n"
         + "Axis #1:\n"
+        + "{[Warehouse].[Warehouse].[Canada].[BC].[Vancouver].[Bellmont Distributing], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Canada].[BC].[Vancouver].[Bellmont Distributing], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Canada].[BC].[Victoria].[Rose Food Warehousing], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Canada].[BC].[Victoria].[Rose Food Warehousing], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[DF].[Mexico City].[Freeman And Co], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[DF].[Mexico City].[Freeman And Co], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[DF].[San Andres].[Derby and Hunt], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[DF].[San Andres].[Derby and Hunt], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Guerrero].[Acapulco].[Salka Warehousing], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Guerrero].[Acapulco].[Salka Warehousing], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Jalisco].[Guadalajara].[Focus, Inc.], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Jalisco].[Guadalajara].[Focus, Inc.], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Veracruz].[Orizaba].[Jamison, Inc.], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Veracruz].[Orizaba].[Jamison, Inc.], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Yucatan].[Marida].[Bastani and Sons], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Yucatan].[Marida].[Bastani and Sons], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Zacatecas].[Camacho].[Anderson Warehousing], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Zacatecas].[Camacho].[Anderson Warehousing], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Zacatecas].[Hidalgo].[Arnold and Sons], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Zacatecas].[Hidalgo].[Arnold and Sons], [Gender].[Gender].[M]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Zacatecas].[Hidalgo].[Worthington Food Products], [Gender].[Gender].[F]}\n"
+        + "{[Warehouse].[Warehouse].[Mexico].[Zacatecas].[Hidalgo].[Worthington Food Products], [Gender].[Gender].[M]}\n"
         + "{[Warehouse].[Warehouse].[USA].[CA].[Beverly Hills].[Big  Quality Warehouse], [Gender].[Gender].[F]}\n"
         + "{[Warehouse].[Warehouse].[USA].[CA].[Beverly Hills].[Big  Quality Warehouse], [Gender].[Gender].[M]}\n"
         + "{[Warehouse].[Warehouse].[USA].[CA].[Los Angeles].[Artesia Warehousing, Inc.], [Gender].[Gender].[F]}\n"
@@ -3749,6 +3774,50 @@ class NonEmptyTest extends BatchTestCase {
         + "Row #0: \n"
         + "Row #0: \n"
         + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #0: \n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
+        + "Row #1: 131,558\n"
+        + "Row #1: 135,215\n"
         + "Row #1: 131,558\n"
         + "Row #1: 135,215\n"
         + "Row #1: 131,558\n"
@@ -5654,11 +5723,12 @@ class NonEmptyTest extends BatchTestCase {
           + "[*SORTED_ROW_AXIS] ON ROWS\n"
           + "FROM [Sales]\n"
           + "WHERE ([*CJ_SLICER_AXIS])").returnsGrid(
+        // the days in the order [*BASE_MEMBERS__Time_] names them: NonEmptyCrossJoin keeps it (Analysis Services)
         "Axis #0:\n"
-          + "{[Time].[Time].[1997].[Q1].[1]}\n"
-          + "{[Time].[Time].[1997].[Q1].[3]}\n"
           + "{[Time].[Time].[1997].[Q2].[4]}\n"
           + "{[Time].[Time].[1997].[Q1].[2]}\n"
+          + "{[Time].[Time].[1997].[Q1].[1]}\n"
+          + "{[Time].[Time].[1997].[Q1].[3]}\n"
           + "Axis #1:\n"
           + "{[Measures].[*FORMATTED_MEASURE_0]}\n"
           + "Axis #2:\n"
@@ -5735,11 +5805,12 @@ class NonEmptyTest extends BatchTestCase {
           + "[*SORTED_ROW_AXIS] ON ROWS\n"
           + "FROM [Sales]\n"
           + "WHERE ([*CJ_SLICER_AXIS])").returnsGrid(
+        // the days in the order [*BASE_MEMBERS__Time_] names them: NonEmptyCrossJoin keeps it (Analysis Services)
         "Axis #0:\n"
-          + "{[Time].[Time].[1997].[Q1].[1]}\n"
-          + "{[Time].[Time].[1997].[Q1].[3]}\n"
           + "{[Time].[Time].[1997].[Q2].[4]}\n"
           + "{[Time].[Time].[1997].[Q1].[2]}\n"
+          + "{[Time].[Time].[1997].[Q1].[1]}\n"
+          + "{[Time].[Time].[1997].[Q1].[3]}\n"
           + "Axis #1:\n"
           + "{[Measures].[*SUMMARY_MEASURE_0]}\n"
           + "Axis #2:\n"
@@ -5820,11 +5891,12 @@ class NonEmptyTest extends BatchTestCase {
           + ",[*SORTED_ROW_AXIS] ON ROWS\n"
           + "FROM [Sales]\n"
           + "WHERE ([*CJ_SLICER_AXIS])").returnsGrid(
+        // the days in the order [*BASE_MEMBERS__Time_] names them: NonEmptyCrossJoin keeps it (Analysis Services)
         "Axis #0:\n"
-          + "{[Time].[Time].[1997].[Q1].[1]}\n"
-          + "{[Time].[Time].[1997].[Q1].[3]}\n"
           + "{[Time].[Time].[1997].[Q2].[4]}\n"
           + "{[Time].[Time].[1997].[Q1].[2]}\n"
+          + "{[Time].[Time].[1997].[Q1].[1]}\n"
+          + "{[Time].[Time].[1997].[Q1].[3]}\n"
           + "Axis #1:\n"
           + "{[Measures].[*FORMATTED_MEASURE_1]}\n"
           + "{[Measures].[*SUMMARY_MEASURE_0]}\n"

@@ -27,6 +27,13 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
@@ -75,6 +82,7 @@ import org.eclipse.daanse.rolap.common.sql.CrossJoinArgFactory;
 import org.eclipse.daanse.rolap.common.sql.DescendantsCrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
+import org.eclipse.daanse.rolap.common.sql.NativeReadDeclinedException;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
 import org.eclipse.daanse.rolap.common.star.BitKeyExplain;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
@@ -256,6 +264,16 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
         // empty predicates); a plan-less one cannot feed the agg-join channel.
         throw dead( "set-agg-base-no-plan" );
       }
+      return withArgConstraints( c, factGroup, aggStar );
+    }
+
+    /**
+     * {@code c} with each applicable cross-join arg's member constraint added. The args are the set being read, not
+     * context: a filter that applies no context still keeps to them (RolapNativeFilter).
+     * Under an agg routing {@code c} carries its plan.
+     */
+    protected ContributionResult withArgConstraints(
+        ConstraintContribution c, StarMeasureGroupBinding factGroup, AggStar aggStar ) {
       // The agg-join channel: the base context's provenance extended per arg, in the same order
       // the base predicates/args are appended. Null when not agg-routed.
       List<AggPlan.AggColumnPredicate> aggPredicates =
@@ -550,6 +568,8 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
     private boolean completeWithNullValues;
     /** Ranking evaluators disable this: their order IS the ranking. */
     private boolean hierarchizeResult = true;
+    /** Whether the tuples are exactly the ones asked for; false for a read over a hierarchy left open. */
+    private boolean complete = true;
 
     public SetEvaluator(
       CrossJoinArg[] args,
@@ -558,6 +578,16 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
       this.args = args;
       this.schemaReader = schemaReader;
       this.constraint = constraint;
+    }
+
+    /** The read is a superset of the tuples asked for; the caller checks them against the cells. */
+    public void answersMoreThanAsked() {
+      this.complete = false;
+    }
+
+    @Override
+    public boolean complete() {
+      return complete;
     }
 
     public void setHierarchizeResult( boolean hierarchizeResult ) {
@@ -697,7 +727,14 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
         }
         return read;
       };
-      result = reading.get();
+      try {
+        result = inTheOrderTheListsGive( reading.get() );
+      } catch ( NativeReadDeclinedException declined ) {
+        // a shape the SQL builder cannot express, found while building it: nothing was read or cached, and the
+        // calc that asked evaluates the set itself
+        LOGGER.debug( "native read declined: {}", declined.getMessage() );
+        return null;
+      }
       if ( cacheUsable ) {
         TupleCacheKey key = new TupleCacheKey( parts );
         if ( hasEnumTargets ) {
@@ -721,6 +758,99 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
         }
       }
       return filterInaccessibleTuples( result );
+    }
+
+    /**
+     * The tuples in the order the calc gives them: a set named member by member keeps its order (CrossJoin and
+     * NonEmptyCrossJoin of Analysis Services both: {Garden, Boats} stays Garden first), the native read answers in
+     * the order of the hierarchy. Each tuple is placed by the position of its member in every such list and, for every
+     * other argument, by where the read first answered its member -- the order of the level as SQL sorts it, numbers
+     * as numbers -- the first argument outermost. A ranking read keeps the order of its measure.
+     */
+    private TupleList inTheOrderTheListsGive( TupleList read ) {
+      if ( !hierarchizeResult || read.size() < 2 ) {
+        return read;
+      }
+      List<Map<Member, Integer>> positions = new ArrayList<>( args.length );
+      boolean reorder = false;
+      for ( CrossJoinArg arg : args ) {
+        Map<Member, Integer> position = null;
+        if ( arg instanceof MemberListCrossJoinArg list && !list.isExclude()
+            && !list.inHierarchyOrder() ) {
+          position = new HashMap<>();
+          for ( Member member : list.getMembers() ) {
+            position.putIfAbsent( member, position.size() );
+          }
+          reorder = true;
+        }
+        positions.add( position );
+      }
+      if ( !reorder || read.getArity() != args.length ) {
+        return read;
+      }
+      for ( int i = 0; i < args.length; i++ ) {
+        if ( positions.get( i ) == null ) {
+          positions.set( i, asRead( read, i ) );
+        }
+      }
+      TupleList ordered = read.copyList( read.size() );
+      List<List<Member>> tuples = new ArrayList<>( read );
+      tuples.sort( ( a, b ) -> {
+        for ( int i = 0; i < args.length; i++ ) {
+          Map<Member, Integer> position = positions.get( i );
+          int c = Integer.compare( position.getOrDefault( a.get( i ), Integer.MAX_VALUE ),
+              position.getOrDefault( b.get( i ), Integer.MAX_VALUE ) );
+          if ( c != 0 ) {
+            return c;
+          }
+        }
+        return 0;
+      } );
+      tuples.forEach( ordered::add );
+      return ordered;
+    }
+
+    /**
+     * The order the read gives the members of one argument. The read sorts by the arguments in turn, so within a run of
+     * tuples that agree on the arguments before this one its members follow the level's order; every run is a part of
+     * that order, and joining the runs (each member after the ones it followed) gives it whole -- also for a member that
+     * first appears in a later run.
+     */
+    private static Map<Member, Integer> asRead( TupleList read, int argument ) {
+      Map<Member, Set<Member>> after = new LinkedHashMap<>();
+      Map<Member, Integer> before = new HashMap<>();
+      List<Member> previous = null;
+      for ( List<Member> tuple : read ) {
+        Member member = tuple.get( argument );
+        after.computeIfAbsent( member, m -> new LinkedHashSet<>() );
+        before.putIfAbsent( member, 0 );
+        if ( previous != null && previous.subList( 0, argument ).equals( tuple.subList( 0, argument ) )
+            && !previous.get( argument ).equals( member ) && after.get( previous.get( argument ) ).add( member ) ) {
+          before.merge( member, 1, Integer::sum );
+        }
+        previous = tuple;
+      }
+      Map<Member, Integer> position = new HashMap<>();
+      Deque<Member> ready = new ArrayDeque<>();
+      for ( Member member : after.keySet() ) {
+        if ( before.get( member ) == 0 ) {
+          ready.add( member );
+        }
+      }
+      while ( !ready.isEmpty() ) {
+        Member member = ready.poll();
+        position.put( member, position.size() );
+        for ( Member next : after.get( member ) ) {
+          if ( before.merge( next, -1, Integer::sum ) == 0 ) {
+            ready.add( next );
+          }
+        }
+      }
+      // a cycle cannot arise from one sorted read; should one, its members keep the order they were first read in
+      for ( Member member : after.keySet() ) {
+        position.putIfAbsent( member, position.size() );
+      }
+      return position;
     }
 
     /**

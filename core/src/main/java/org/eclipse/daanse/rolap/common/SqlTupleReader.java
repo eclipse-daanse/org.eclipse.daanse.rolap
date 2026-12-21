@@ -47,6 +47,8 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.TreeMap;
 
+import org.eclipse.daanse.rolap.common.nativize.RolapNativeTopCount;
+import org.eclipse.daanse.rolap.common.sql.NativeReadDeclinedException;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.Expressions;
@@ -435,9 +437,11 @@ public TupleList readMembers(
 
     assert targets.size() == 1;
 
+    // a ranking (native TopCount) is ordered by its value: the null member stands where its value puts it
     return new UnaryTupleList(
-      bumpNullMember(
-        targets.get( 0 ).close() ) );
+      constraint instanceof RolapNativeTopCount.TopCountConstraint
+        ? targets.get( 0 ).close()
+        : bumpNullMember( targets.get( 0 ).close() ) );
   }
 
   protected List<Member> bumpNullMember( List<Member> members ) {
@@ -550,7 +554,13 @@ public TupleList readTuples(
   private int[] getLevelIndices(
     TupleList tupleList, List<TargetBase> targets ) {
     assert !tupleList.isEmpty();
-    assert targets.size() == tupleList.get( 0 ).size();
+    if ( targets.size() != tupleList.get( 0 ).size() ) {
+      // the reads of a cube over several measure groups dropped a target -- an (All) target of a dimension one group
+      // does not reach: the calc reads the crossing
+      throw new NativeReadDeclinedException(
+        "the read through the measure groups gave " + tupleList.get( 0 ).size() + " members for " + targets.size()
+          + " targets" );
+    }
 
     int[] indices = new int[ targets.size() ];
     List<Member> tuple = tupleList.get( 0 );
@@ -570,8 +580,17 @@ public TupleList readTuples(
         return i;
       }
     }
-    throw new IllegalArgumentException(
-      new StringBuilder("Internal error: Couldn't find level ").append(level.getName()).append(" in tuple.").toString() );
+    // the reads of a cube over several measure groups give their members back group by group; a member of a level
+    // that stands in the tuple under another object of the same name is still that level
+    for ( int i = 0; i < tuple.size(); i++ ) {
+      if ( tuple.get( i ).getLevel().getUniqueName().equals( level.getUniqueName() ) ) {
+        return i;
+      }
+    }
+    // an (All) target of a dimension one group does not reach has no member in the joined tuple: the shape is the
+    // calc's (NonEmptyCrossJoin(states, [Promotion Media].[(All)].Members) in Warehouse and Sales)
+    throw new NativeReadDeclinedException(
+      "the read through the measure groups gave no member of level " + level.getUniqueName() );
   }
 
 
@@ -794,9 +813,8 @@ public TupleList readTuples(
       Query query = constraint.getEvaluator().getQuery();
 
       // Make fact table appear in fixed sequence
-
       final Collection<StarMeasureGroupBinding> baseCubes =
-        factGroupsOf( query );
+        queryGroupsOf( query );
       Collection<StarMeasureGroupBinding> fullyJoiningBaseCubes =
         getFullyJoiningBaseCubes( baseCubes, targetGroup );
       if ( fullyJoiningBaseCubes.isEmpty() ) {
@@ -984,6 +1002,24 @@ public TupleList readTuples(
     return byFacts.values();
   }
 
+  /**
+   * The groups the sub-selects of a union join to: those of the measures the query names, in the fixed order
+   * of their facts. A measure of one base cube reads that cube's facts: a union over the facts of every base
+   * cube, whatever the measure, keeps tuples empty for it. All groups only when no measure of the query reads
+   * facts.
+   */
+  Collection<StarMeasureGroupBinding> queryGroupsOf( final Query query ) {
+    List<StarMeasureGroupBinding> named = SqlContextConstraint.measureGroupsOf( query );
+    if ( named.isEmpty() ) {
+      return factGroupsOf( query );
+    }
+    Map<String, StarMeasureGroupBinding> byFacts = new TreeMap<>();
+    for ( StarMeasureGroupBinding group : named ) {
+      byFacts.putIfAbsent( group.factsKey(), group );
+    }
+    return byFacts.values();
+  }
+
   private List<Member> getMeasures( Query query ) {
     return ( query.getCube() ).getMeasures();
   }
@@ -1140,7 +1176,7 @@ public TupleList readTuples(
       .filter( t -> t.getSrcMembers() == null )
       .map( t -> t.getLevel().getUniqueName() )
       .toList();
-    throw new IllegalStateException(
+    throw new NativeReadDeclinedException(
       "tuple/member read shape not modellable by the builder: targets=" + deadTargetLevels
         + " constraint=" + constraint.getClass().getSimpleName() );
   }

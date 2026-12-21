@@ -71,7 +71,8 @@ public class TestMember implements Member {
 
     @Override
     public Level getLevel() {
-        throw new UnsupportedOperationException();
+        // a flat stand-in: all of them stand on one, unnamed level
+        return null;
     }
 
     @Override
@@ -121,7 +122,8 @@ public class TestMember implements Member {
 
     @Override
     public boolean isChildOrEqualTo(Member member) {
-        throw new UnsupportedOperationException();
+        // a flat stand-in: no member above it, so only itself
+        return equals(member);
     }
 
     @Override

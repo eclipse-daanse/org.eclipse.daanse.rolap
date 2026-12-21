@@ -309,6 +309,23 @@ class NativeFilterMatchingTest extends BatchTestCase {
             "Filter w/ regex.");
     }
 
+    /**
+     * A filter without NON EMPTY over a crossjoin keeps to the members its arguments name: they are the set it runs over,
+     * not context. The native filter left out every constraint when the query was not NON EMPTY and the condition read no
+     * measure -- the context's and the arguments' alike (Mondrian's FilterConstraint does the same) -- and returned the
+     * states of Mexico for {[Store2].[USA].Children} wherever their names matched. A case-sensitive "A" matched none of
+     * them, except on MySQL, whose REGEXP ignores case.
+     */
+    @Test
+    @RolapContextTest(catalog = { CatalogSupplier.class, TestMatchesWithAccessControlModifierEmf.class },
+            database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
+    void aNativeFilterKeepsToTheMembersItsArgumentsName(Context<?> context) {
+        NativeVerify.assertSameNativeAndNot(context,
+            "select Filter(CrossJoin({[Store2].[USA].Children}, [Product].[Product Category].Members),"
+            + " [Store2].CurrentMember.Name matches \"(?i).*A.*\") on 0 from tinysales",
+            "Filter over the children of one member, any case.");
+    }
+
     @Test
     @RolapContextTest(catalog = { CatalogSupplier.class, TestMatchesWithAccessControlModifierEmf.class },
             database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)

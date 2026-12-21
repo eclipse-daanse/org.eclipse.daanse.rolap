@@ -435,9 +435,10 @@ class NativizeSetFunDefTest extends BatchTestCase {
     @Test
     @RolapConfig(key = ConfigConstants.NATIVIZE_MIN_THRESHOLD, value = "0", type = Integer.class)
     void testTwoLiteralMeasuresAndUnitAndStoreSales(Context<?> context) {
-        checkNative(context,
-            // Should be natively evaluated because the unit sales
-            // measure will bring in a base cube.
+        checkNotNative(context,
+            // A literal measure has a value in every tuple, so the facts do not decide which tuples the NON EMPTY of
+            // NativizeSet keeps: the set stays with the interpreter (K1, SSAS keeps such tuples). Mondrian read it natively,
+            // the unit sales measure bringing in the base cube.
             "with "
             + "member [measures].[cog_oqp_int_t1] as '1', solve_order = 65535 "
             + "member [measures].[cog_oqp_int_t2] as '2', solve_order = 65535 "
@@ -460,11 +461,11 @@ class NativizeSetFunDefTest extends BatchTestCase {
     @Test
     @RolapConfig(key = ConfigConstants.NATIVIZE_MIN_THRESHOLD, value = "0", type = Integer.class)
     void testLiteralMeasuresWithinParentheses(Context<?> context) {
-        checkNative(context,
-            // Should be natively evaluated because the unit sales
-            // measure will bring in a base cube.  The extra parens
-            // around the reference to the calculated member should no
-            // longer cause native evaluation to be abandoned.
+        checkNotNative(context,
+            // A literal measure has a value in every tuple, so the facts do not decide which tuples the NON EMPTY of
+            // NativizeSet keeps: the set stays with the interpreter (K1, SSAS keeps such tuples). Mondrian read it natively,
+            // the unit sales measure bringing in the base cube. The extra parens around the reference to
+            // the calculated member change nothing.
             "with "
             + "member [measures].[cog_oqp_int_t1] as '1', solve_order = 65535 "
             + "member [measures].[cog_oqp_int_t2] as '2', solve_order = 65535 "
@@ -487,11 +488,10 @@ class NativizeSetFunDefTest extends BatchTestCase {
     @Test
     @RolapConfig(key = ConfigConstants.NATIVIZE_MIN_THRESHOLD, value = "0", type = Integer.class)
     void testIsEmptyOnMeasures(Context<?> context) {
-        checkNative(context,
+        checkNotNative(context,
             "with "
-            ////////////////////////////////////////////////////////
-            // isEmpty doesn't pose a problem for native evaluation.
-            ////////////////////////////////////////////////////////
+            // iif(isEmpty(..), 1010, 2020) has a value in every tuple, with facts or without: the facts do not decide
+            // which tuples the NON EMPTY of NativizeSet keeps, so the set stays with the interpreter
             + "member [measures].[cog_oqp_int_t1] "
             + "   as 'iif( isEmpty( measures.[unit sales]), 1010,2020)', solve_order = 65535 "
             + "select "
@@ -610,9 +610,11 @@ class NativizeSetFunDefTest extends BatchTestCase {
     @Test
     @RolapConfig(key = ConfigConstants.NATIVIZE_MIN_THRESHOLD, value = "0", type = Integer.class)
     void testLiteralMeasureAndUnitSalesUsingSet(Context<?> context) {
-        checkNative(context,
-            // Should be natively evaluated because the unit sales
-            "with "   // measure will bring in a base cube.
+        checkNotNative(context,
+            // A literal measure has a value in every tuple, so the facts do not decide which tuples the NON EMPTY of
+            // NativizeSet keeps: the set stays with the interpreter (K1, SSAS keeps such tuples). Mondrian read it natively,
+            // the unit sales measure bringing in the base cube.
+            "with "
             + "member [measures].[cog_oqp_int_t1] as '1', solve_order = 65535 "
             + "member [measures].[cog_oqp_int_t2] as '2', solve_order = 65535 "
             + "set [cog_oqp_int_s1] as "

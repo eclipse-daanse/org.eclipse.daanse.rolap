@@ -892,13 +892,15 @@ class NativeSetEvaluationTest extends BatchTestCase {
         + "where TSET";
 
     String result =
+      // NonEmptyCrossJoin keeps the order the second set gives, Supermarket first (Analysis Services; Mondrian's native
+      // read answered in the order of the hierarchy)
       "Axis #0:\n"
+        + "{[Time].[Time].[1997].[Q1], [Store Type].[Store Type].[Supermarket]}\n"
         + "{[Time].[Time].[1997].[Q1], [Store Type].[Store Type].[Deluxe Supermarket]}\n"
         + "{[Time].[Time].[1997].[Q1], [Store Type].[Store Type].[Gourmet Supermarket]}\n"
-        + "{[Time].[Time].[1997].[Q1], [Store Type].[Store Type].[Supermarket]}\n"
+        + "{[Time].[Time].[1997].[Q2], [Store Type].[Store Type].[Supermarket]}\n"
         + "{[Time].[Time].[1997].[Q2], [Store Type].[Store Type].[Deluxe Supermarket]}\n"
         + "{[Time].[Time].[1997].[Q2], [Store Type].[Store Type].[Gourmet Supermarket]}\n"
-        + "{[Time].[Time].[1997].[Q2], [Store Type].[Store Type].[Supermarket]}\n"
         + "Axis #1:\n"
         + "{[Measures].[Store Sales]}\n"
         + "Axis #2:\n"

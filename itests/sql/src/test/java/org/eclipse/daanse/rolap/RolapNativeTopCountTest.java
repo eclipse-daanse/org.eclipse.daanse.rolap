@@ -54,7 +54,11 @@ import static org.eclipse.daanse.rolap.RolapNativeTopCountTestCases.TOPCOUNT_MIM
 import static org.eclipse.daanse.rolap.RolapNativeTopCountTestCases.TOPCOUNT_MIMICS_HEAD_WHEN_TWO_PARAMS_STATES_QUERY;
 import static org.eclipse.daanse.rolap.RolapNativeTopCountTestCases.TOPCOUNT_MIMICS_HEAD_WHEN_TWO_PARAMS_STATES_RESULT;
 
+import java.util.List;
+
+import org.assertj.core.api.Assertions;
 import org.eclipse.daanse.olap.api.connection.Connection;
+import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -69,6 +73,27 @@ import org.eclipse.daanse.test.FoodmartData;
  */
 @RolapContextTest(FoodmartTestInstance.class)
 class RolapNativeTopCountTest extends BatchTestCase {
+
+    /**
+     * A slicer member that aggregates a set holding a member twice counts it twice, as Analysis Services does 
+     * (Aggregate({Boats, Garden, Boats}) is their Sum):
+     * the native TopCount, which reads the set as a predicate and so counts it once, declines, and the cities follow
+     * the doubled Store Sqft -- Spokane and Los Angeles, not Tacoma and Merida.
+     */
+    @Test
+    void aSlicerAggregatingAMemberTwiceCountsItTwice(Connection connection) {
+        Result result = connection.execute(connection.parseQuery("WITH MEMBER"
+                + " [Store Type].[Store Type].[C2] AS Aggregate({[Store Type].[Store Type].[Supermarket],"
+                + " [Store Type].[Store Type].[Deluxe Supermarket], [Store Type].[Store Type].[Supermarket]})"
+                + " SELECT TopCount([Store].[Store].[Store City].Members, 4, [Measures].[Store Sqft]) ON COLUMNS"
+                + " FROM [Store] WHERE ([Store Type].[Store Type].[C2])"));
+        List<String> cities = result.getAxes()[0].getPositions().stream()
+                .map(position -> position.get(0).getName()).toList();
+        Assertions.assertThat(cities).containsExactly("Bremerton", "Orizaba", "Spokane",
+                "Los Angeles");
+        Assertions.assertThat(((Number) result.getCell(new int[] { 2 }).getValue()).doubleValue())
+                .as("Spokane, a supermarket counted twice").isEqualTo(60536.0);
+    }
 
     @Test
     void testTopCount_ImplicitCountMeasure(Connection connection) throws Exception {

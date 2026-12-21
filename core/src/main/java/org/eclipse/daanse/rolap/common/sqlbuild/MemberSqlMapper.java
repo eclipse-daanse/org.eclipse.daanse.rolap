@@ -340,8 +340,12 @@ public final class MemberSqlMapper {
             if (!dimAliases.contains(t.getAlias()) && addedAliases.add(t.getAlias())) {
                 // Schema-qualified like DescribedRelations.fromTable — the star table's relation may
                 // live outside the connection's default search path.
-                String schema = DescribedRelations.schemaOf(t.getDescribedRelation());
-                items.add(From.table(From.tableRef(schema, t.getTableName()), TableAlias.of(t.getAlias())));
+                if (t.readsDistinct()) {
+                    items.add(JoinPlanner.distinctTableFrom(t));
+                } else {
+                    String schema = DescribedRelations.schemaOf(t.getDescribedRelation());
+                    items.add(From.table(From.tableRef(schema, t.getTableName()), TableAlias.of(t.getAlias())));
+                }
             }
         }
         q.from(new FromClause.FromProduct(items));
@@ -405,6 +409,11 @@ public final class MemberSqlMapper {
                 : orderedPredicates) {
             addChainSelfFirst(pendingJoins, cp.table(), fact);
             wheres.add(cp.predicate());
+        }
+        // a predicate over several tables hangs on its first one: a slicer set of a product name and a
+        // product family reads product and product_class, and product_class came in through no predicate
+        for (RolapStar.Table t : joinTables) {
+            addChainSelfFirst(pendingJoins, t, fact);
         }
         memberKeyGroup.ifPresent(wheres::add);
         RolapStar.Column orderedStarKey = Star.of(level).starKeyColumn();
@@ -909,7 +918,7 @@ public final class MemberSqlMapper {
             ProjectionRef captionRef = q.project(JoinPlanner.expressionFor(Star.of(level).captionExp().orElse(null)), null,
                     null, "level caption " + level.getUniqueName());
             if (needsGroupBy) {
-                q.groupOn(captionRef);
+                JoinPlanner.groupOn(q, captionRef, Star.of(level).captionExp().orElse(null));
             }
         }
 
@@ -920,7 +929,7 @@ public final class MemberSqlMapper {
                     ProjectionRef ref = q.project(JoinPlanner.expressionFor(ordinalExp), null,
                             null, "level ordinal " + level.getUniqueName());
                     if (needsGroupBy) {
-                        q.groupOn(ref);
+                        JoinPlanner.groupOn(q, ref, ordinalExp);
                     }
                     // Order on the projection ref so the renderer spells it as the SELECT alias when
                     // the dialect requiresOrderByAlias, and as the expression otherwise.
@@ -940,7 +949,7 @@ public final class MemberSqlMapper {
             // dependent on the level value (a domain fact). A dialect that cannot select non-grouped
             // columns has the renderer complete the group by (completeNonAggregatesGroupBy below).
             if (!property.dependsOnLevelValue()) {
-                q.groupOn(ref);
+                JoinPlanner.groupOn(q, ref, property.getExp());
             }
         }
         // A genuinely grouping read (keys/ordinals placed as group keys) needs every non-aggregate
