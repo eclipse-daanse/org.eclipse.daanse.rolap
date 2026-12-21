@@ -79,7 +79,7 @@ class UCaseFunDefTest {
                     + "on 0 from sales" );
         } catch ( Exception e ) {
             assertEquals( "No method with the signature UCase(NULL) matches known functions.",
-                e.getCause().getMessage() );
+                e.getMessage() );
             return;
         }
         fail( "DaanseException is expected here" );

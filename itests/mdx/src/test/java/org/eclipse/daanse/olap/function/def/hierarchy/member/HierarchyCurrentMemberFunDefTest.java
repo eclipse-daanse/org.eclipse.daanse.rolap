@@ -166,9 +166,9 @@ class HierarchyCurrentMemberFunDefTest {
     }
 
     /**
-     * When evaluating a calculated member, MSOLAP regards that calculated member as the current member of that dimension,
-     * so it cycles in this case. But I disagree; it is the previous current member, before the calculated member was
-     * expanded.
+     * When evaluating a calculated measure, MSOLAP regards that measure as the current member of the measures, and so
+     * does Daanse now: its name is its own. Mondrian answered the previous
+     * current member, the default measure.
      */
     @Test
     void testCurrentMemberInCalcMember(Context<?> context) {
@@ -177,7 +177,7 @@ class HierarchyCurrentMemberFunDefTest {
                 + "select {[Measures].[Foo]} on columns\n"
                 + "from Sales" );
         assertEquals(
-            "Unit Sales", result.getCell( new int[] { 0 } ).getValue() );
+            "Foo", result.getCell( new int[] { 0 } ).getValue() );
     }
 
 }

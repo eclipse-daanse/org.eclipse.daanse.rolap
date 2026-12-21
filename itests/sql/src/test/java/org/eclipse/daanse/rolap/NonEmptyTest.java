@@ -2702,9 +2702,11 @@ class NonEmptyTest extends BatchTestCase {
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   void testNotNativeVirtualCubeCrossJoinCalculatedMember(Context<?> context)  {
     // native cross join cannot be used due to CurrentMember in the
-    // calculated member
+    // calculated member. [Measures].CurrentMember in its own formula is the measure itself, so every cell is an
+    // "Infinite loop" error; an error cell is not empty, and NON EMPTY keeps all nine rows. Mondrian's 3 came from the
+    // check before the cells, which kept only the pairs with facts although the measure reads no fact.
     checkNotNative(context,
-      3,
+      9,
       "WITH MEMBER [Measures].[CurrMember] as "
         + "'[Measures].CurrentMember' "
         + "select "
