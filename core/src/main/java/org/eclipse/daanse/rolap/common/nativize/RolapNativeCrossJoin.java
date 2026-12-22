@@ -392,6 +392,10 @@ public class RolapNativeCrossJoin extends RolapNativeSet {
         // the dimensions referenced by the inputs to the NECJ
         // (otherwise, that outer context would be incorrectly intersected
         // with the constraints from the inputs).
+        String rows = rowContextKeepsFromNative(evaluator, cjArgs);
+        if (rows != null) {
+            return null;
+        }
         final int savepoint = evaluator.savepoint();
 
         try {

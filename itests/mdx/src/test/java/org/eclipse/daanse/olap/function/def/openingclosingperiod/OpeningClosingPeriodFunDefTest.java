@@ -30,9 +30,10 @@ class OpeningClosingPeriodFunDefTest {
 
     @Test
     void testClosingPeriodNoArgs(Context<?> context) {
+        // CurrentMember of [Time].[Time] follows a member set on [Time].[Weekly] (auto-exists), so it depends on it
         Connection connection = context.getConnectionWithDefaultRole();
         assertThatMemberExpr(connection, "Sales",
-            "ClosingPeriod()").dependsOn( "[Time].[Time]" );
+            "ClosingPeriod()").dependsOn( "[Time].[Time]", "[Time].[Weekly]" );
         // MSOLAP returns [1997].[Q4], because [Time].CurrentMember =
         // [1997].
         assertThatAxis(connection, "Sales", "ClosingPeriod()").returns( "[Time].[Time].[1997].[Q4]" );
@@ -40,12 +41,13 @@ class OpeningClosingPeriodFunDefTest {
 
     @Test
     void testClosingPeriodLevel(Context<?> context) {
+        // CurrentMember of [Time].[Time] follows a member set on [Time].[Weekly] (auto-exists), so it depends on it
         Connection connection = context.getConnectionWithDefaultRole();
         assertThatMemberExpr(connection, "Sales",
-            "ClosingPeriod([Time].[Year])").dependsOn( "[Time].[Time]" );
+            "ClosingPeriod([Time].[Year])").dependsOn( "[Time].[Time]", "[Time].[Weekly]" );
         assertThatMemberExpr(connection, "Sales",
             "([Measures].[Unit Sales], ClosingPeriod([Time].[Month]))")
-            .dependsOn( "[Time].[Time]" );
+            .dependsOn( "[Time].[Time]", "[Time].[Weekly]" );
 
         assertThatAxis(connection, "Sales", "ClosingPeriod([Year])").returns( "[Time].[Time].[1997]" );
 
@@ -183,10 +185,11 @@ class OpeningClosingPeriodFunDefTest {
 
     @Test
     void testClosingPeriod(Context<?> context) {
+        // CurrentMember of [Time].[Time] follows a member set on [Time].[Weekly] (auto-exists), so it depends on it
         Connection connection = context.getConnectionWithDefaultRole();
         assertThatMemberExpr(connection, "Sales",
             "ClosingPeriod([Time].[Month], [Time].[Time].CurrentMember)")
-            .dependsOn( "[Time].[Time]" );
+            .dependsOn( "[Time].[Time]", "[Time].[Weekly]" );
 
         assertThatExpr(connection, "Sales",
             "(([Measures].[Store Sales],"

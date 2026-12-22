@@ -69,8 +69,9 @@ class MultipleHierarchyTest {
 
     @Test
     void testWeekly2(Context<?> context) {
-        // When the context is one hierarchy,
-        // the current member of other hierarchy must be its default member.
+        // When the context is one hierarchy, the current member of the other follows it as far as the rows of
+        // time_by_day determine it: a quarter lies in one year, not in one week, so Weekly stands at 1997
+        // (auto-exists as SSAS, 7a, q78b, Mondrian kept the default member)
         MdxAssert.assertThatQuery(context.getConnectionWithDefaultRole(),
 "with\n"
             + "  member [Measures].[Foo] as ' "
@@ -93,16 +94,16 @@ class MultipleHierarchyTest {
             + "{[Time].[Time].[1997].[Q3]}\n"
             + "{[Time].[Time].[1997].[Q4]}\n"
             + "Row #0: 66,291\n"
-            + "Row #0: [Time].[Weekly].[All Weeklys]\n"
+            + "Row #0: [Time].[Weekly].[1997]\n"
             + "Row #0: [Time].[Time].[1997].[Q1]\n"
             + "Row #1: 62,610\n"
-            + "Row #1: [Time].[Weekly].[All Weeklys]\n"
+            + "Row #1: [Time].[Weekly].[1997]\n"
             + "Row #1: [Time].[Time].[1997].[Q2]\n"
             + "Row #2: 65,848\n"
-            + "Row #2: [Time].[Weekly].[All Weeklys]\n"
+            + "Row #2: [Time].[Weekly].[1997]\n"
             + "Row #2: [Time].[Time].[1997].[Q3]\n"
             + "Row #3: 72,024\n"
-            + "Row #3: [Time].[Weekly].[All Weeklys]\n"
+            + "Row #3: [Time].[Weekly].[1997]\n"
             + "Row #3: [Time].[Time].[1997].[Q4]\n");
     }
 

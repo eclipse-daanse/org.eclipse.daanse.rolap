@@ -112,6 +112,24 @@ public final class StarMemberSource implements MemberSource {
         }
     }
     private final Map<ChildKey, List<PlacedMember>> childRows = new ConcurrentHashMap<>();
+    /** A level by identity: two levels of different hierarchies can be equal by unique name (see levelRows). */
+    private record Same(Level level) {
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Same s && s.level == level;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(level);
+        }
+    }
+    /** The rows of a dimension read for some levels under a narrowing: by the shared levels and the key paths. */
+    private record RowsKey(List<Same> levels, List<Set<List<Object>>> among) {
+    }
+    private final Map<RowsKey, Set<List<List<Object>>>> dimensionRows =
+            new ConcurrentHashMap<>();
+    private static final int MAX_DIMENSION_ROWS_ENTRIES = 10_000;
     private final AtomicInteger reads = new AtomicInteger();
 
     /** How many level reads went to the database (one per level of a shared hierarchy). */
@@ -127,6 +145,30 @@ public final class StarMemberSource implements MemberSource {
     public StarMemberSource(Context<?> context, Supplier<Catalog> catalog) {
         this.context = context;
         this.catalog = catalog;
+    }
+
+    /**
+     * The rows of a dimension projected to the key paths of the levels under a narrowing (SqlCatalogReader.rowsOf),
+     * read once per catalog for the shared levels and the narrowing and kept until the members of a hierarchy of
+     * the levels are forgotten: the same (levels, context) is one statement, cold, and none, warm. {@code among}
+     * has one entry per level, {@code null} for a level left open. Bounded by entries; the answers are small sets
+     * of key paths.
+     */
+    public Set<List<List<Object>>> dimensionRows(List<? extends Level> levels,
+            List<Set<List<Object>>> among, Supplier<Set<List<List<Object>>>> read) {
+        List<Same> shared = new ArrayList<>(levels.size());
+        for (Level level : levels) {
+            shared.add(new Same(Star.of(level).sharedLevel()));
+        }
+        List<Set<List<Object>>> narrowing = new ArrayList<>(among.size());
+        for (Set<List<Object>> set : among) {
+            narrowing.add(set == null ? null : Set.copyOf(set));
+        }
+        RowsKey key = new RowsKey(List.copyOf(shared), Collections.unmodifiableList(narrowing));
+        if (dimensionRows.size() >= MAX_DIMENSION_ROWS_ENTRIES) {
+            dimensionRows.clear();
+        }
+        return dimensionRows.computeIfAbsent(key, k -> read.get());
     }
 
     @Override

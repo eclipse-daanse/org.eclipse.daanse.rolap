@@ -208,6 +208,7 @@ public final class SmallWorld {
 
     private final DatabaseSchemaDef schema;
     private final Map<String, List<List<Object>>> rows = new LinkedHashMap<>();
+    private final Map<String, Object> config = new LinkedHashMap<>();
 
     private SmallWorld(DatabaseSchemaDef schema) {
         this.schema = schema;
@@ -293,6 +294,12 @@ public final class SmallWorld {
      * line names the columns in the table's order, a field is quoted as in a CSV file, the word {@code NULL} or an
      * empty field is no value. A number is read as the column's kind says, a date as ISO text.
      */
+    /** A configuration value both arts' contexts take (a key of {@code ConfigConstants}). */
+    public SmallWorld config(String key, Object value) {
+        config.put(key, value);
+        return this;
+    }
+
     public SmallWorld csv(String table, String text) {
         TableDef def = table(table);
         List<String> lines = text.strip().lines().filter(line -> !line.isBlank()).toList();
@@ -345,6 +352,7 @@ public final class SmallWorld {
             fill(database.dataSource(), database.dialect());
             TestContext context = new TestContext(database.connectionPool(), database.dialect(),
                     CatalogDescriptionSupplier.of(catalog));
+            config.forEach(context::putConfigValue);
             return opened(Art.ROLAP, context, () -> {
                 try {
                     context.deactivate(Map.of());
@@ -373,8 +381,10 @@ public final class SmallWorld {
             held.put(table.name(), texts);
         }
         MemoryStore store = new DescriptionLoader(Map.of(), held).store(catalog);
-        var context = OlapProvider.context(catalog).members(store).cells(store)
-                .functions(FunctionServices.standard()).parser(new CCCMdxParserProvider()).start();
+        var starter = OlapProvider.context(catalog).members(store).cells(store)
+                .functions(FunctionServices.standard()).parser(new CCCMdxParserProvider());
+        config.forEach(starter::config);
+        var context = starter.start();
         return opened(Art.PROVIDER, context, context::close);
     }
 

@@ -467,6 +467,10 @@ protected NativeEvaluator createEvaluator( EvaluatorImpl evaluator, FunctionDefi
       return null;
     }
 
+    String rows = rowContextKeepsFromNative( evaluator, cjArgs );
+    if ( rows != null ) {
+      return null;
+    }
     final int savepoint = evaluator.savepoint();
     try {
       overrideContext( evaluator, cjArgs, sql.getStoredMeasure() );

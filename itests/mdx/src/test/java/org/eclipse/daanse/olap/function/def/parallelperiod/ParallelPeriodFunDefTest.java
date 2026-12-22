@@ -258,13 +258,14 @@ class ParallelPeriodFunDefTest {
 
     @Test
     void testParallelPeriodDepends(Context<?> context) {
+        // CurrentMember of [Time].[Time] follows a member set on [Time].[Weekly] (auto-exists), so it depends on it
         assertThatMemberExpr(context.getConnectionWithDefaultRole(), "Sales",
-            "ParallelPeriod([Time].[Quarter], 2.0)").dependsOn( "[Time].[Time]" );
+            "ParallelPeriod([Time].[Quarter], 2.0)").dependsOn( "[Time].[Time]", "[Time].[Weekly]" );
         assertThatMemberExpr(context.getConnectionWithDefaultRole(), "Sales",
             "ParallelPeriod([Time].[Quarter], 2.0, [Time].[Time].[1997].[Q3])").dependsOn();
         assertThatMemberExpr(context.getConnectionWithDefaultRole(), "Sales",
             "ParallelPeriod()")
-            .dependsOn( "[Time].[Time]" );
+            .dependsOn( "[Time].[Time]", "[Time].[Weekly]" );
         assertThatMemberExpr(context.getConnectionWithDefaultRole(), "Sales",
             "ParallelPeriod([Product].[Food])").dependsOn( "[Product].[Product]" );
         // [Gender].[M] is used here as a numeric expression!
@@ -279,7 +280,7 @@ class ParallelPeriodFunDefTest {
             .dependsOn( hiersExcept( "[Gender].[Gender]" ) );
         assertThatSetExpr(context.getConnectionWithDefaultRole(), "Sales",
             "parallelperiod([Time].[Time].CurrentMember)")
-            .dependsOn( "[Time].[Time]" );
+            .dependsOn( "[Time].[Time]", "[Time].[Weekly]" );
     }
 
     @Test

@@ -27,6 +27,10 @@
 
 package org.eclipse.daanse.rolap.common.nativize;
 
+import java.util.Map;
+import java.util.Set;
+import org.eclipse.daanse.olap.api.element.Dimension;
+import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.fun.VanishesWithFacts;
 import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
@@ -39,6 +43,7 @@ import java.util.function.BooleanSupplier;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.evaluator.Evaluator;
 import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
@@ -523,6 +528,13 @@ public class RolapNativeTopCount extends RolapNativeSet {
             }
         }
 
+        String rows = rowContextKeepsFromNative(evaluator, cjArgs);
+        if (rows == null) {
+            rows = completionKeepsFromNative(evaluator, cjArgs);
+        }
+        if (rows != null) {
+            return null;
+        }
         final int savepoint = evaluator.savepoint();
         try {
             overrideContext(evaluator, cjArgs, sql.getStoredMeasure());
@@ -560,6 +572,44 @@ public class RolapNativeTopCount extends RolapNativeSet {
         } finally {
             evaluator.restore(savepoint);
         }
+    }
+
+    /**
+     * Why the members TopCount completes its count with keep it from going native, or null. The ranked members are read
+     * with the context written onto the argument's table, so a sister hierarchy over the same rows narrows them; the
+     * members that complete the count (empty ones, {@code setCompleteWithNullValues}) are read without it, so under a
+     * sister in the row context (auto-exists) they are years the axis does not hold: Tail picked one, the axis dropped it
+     * ([Time].[Weekly] beside [Time].[Time]). The interpreter narrows the level first.
+     */
+    static String completionKeepsFromNative(Evaluator evaluator,
+            CrossJoinArg[] cargs) {
+        if (!evaluator.narrowsByRows()) {
+            return null;
+        }
+        Map<Dimension, Set<List<Member>>> context =
+                evaluator.rowContext();
+        if (context.isEmpty()) {
+            return null;
+        }
+        for (CrossJoinArg carg : cargs) {
+            Level level = carg.getLevel();
+            if (level == null) {
+                continue;
+            }
+            Set<List<Member>> alternatives = context.get(level.getHierarchy().getDimension());
+            if (alternatives == null) {
+                continue;
+            }
+            for (List<Member> alternative : alternatives) {
+                for (Member member : alternative) {
+                    if (!member.getHierarchy().equals(level.getHierarchy())) {
+                        return member.getHierarchy().getUniqueName() + " narrows the members that complete the count of "
+                                + level.getUniqueName();
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private void alertNonNativeTopCount(String msg, String alertNativeEvaluationUnsupported) {
