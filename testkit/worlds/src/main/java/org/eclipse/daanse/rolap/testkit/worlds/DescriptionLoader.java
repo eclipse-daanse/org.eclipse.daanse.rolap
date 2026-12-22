@@ -37,7 +37,7 @@ import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.olap.metadata.relational.SqlExpressionColumnDef;
 import org.eclipse.daanse.olap.provider.api.spi.MemberKeys;
 import org.eclipse.daanse.olap.provider.api.spi.MemberSpec;
-import org.eclipse.daanse.olap.provider.memory.MemoryStore;
+import org.eclipse.daanse.olap.provider.store.MemoryStore;
 
 /**
  * Fills a memory store from the relational half of a description and the CSV data of its tables, reading the bindings

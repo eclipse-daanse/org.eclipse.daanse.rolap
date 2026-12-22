@@ -55,7 +55,7 @@ import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
 import org.eclipse.daanse.olap.metadata.relational.PhysicalColumnDef;
 import org.eclipse.daanse.olap.metadata.relational.TableDef;
 import org.eclipse.daanse.olap.provider.core.OlapProvider;
-import org.eclipse.daanse.olap.provider.memory.MemoryStore;
+import org.eclipse.daanse.olap.provider.store.MemoryStore;
 import org.eclipse.daanse.olap.testkit.result.QueryOutcome;
 import org.eclipse.daanse.olap.testkit.world.Ask;
 import org.eclipse.daanse.olap.testkit.world.Quizzes;
