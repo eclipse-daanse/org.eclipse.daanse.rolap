@@ -26,6 +26,7 @@
 
 package org.eclipse.daanse.rolap.common.sql;
 
+import org.eclipse.daanse.olap.fun.MemberNavigation;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Level;
 import java.util.ArrayList;
@@ -64,7 +65,6 @@ import org.eclipse.daanse.olap.api.type.DimensionType;
 import org.eclipse.daanse.olap.api.type.HierarchyType;
 import org.eclipse.daanse.olap.api.type.Type;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.olap.fun.FunUtil;
 import org.eclipse.daanse.olap.fun.sort.Sorter;
 import org.eclipse.daanse.olap.function.def.parentheses.ParenthesesFunDef;
 import org.eclipse.daanse.olap.function.def.set.SetFunDef;
@@ -244,7 +244,7 @@ public class CrossJoinArgFactory {
     /**
      * Checks for a member range m1 : m2 over plain same-level
      * members. The member set comes from the same call the calc engine makes
-     * ( FunUtil#memberRange  - endpoint-swap retry included), so set and
+     * ( MemberNavigation#memberRange  - endpoint-swap retry included), so set and
      * order are identical by construction (ranges are hierarchically ordered);
      * oversized ranges fall back to the calc engine via the maxConstraints
      * gate in  MemberListCrossJoinArg#create.
@@ -266,7 +266,7 @@ public class CrossJoinArgFactory {
         {
             return null;
         }
-        List<Member> range = FunUtil.memberRange(evaluator, first, second);
+        List<Member> range = MemberNavigation.memberRange(evaluator, first, second);
         List<Member> memberList = new ArrayList<>(range.size());
         for (Member member : range) {
             memberList.add(member);
