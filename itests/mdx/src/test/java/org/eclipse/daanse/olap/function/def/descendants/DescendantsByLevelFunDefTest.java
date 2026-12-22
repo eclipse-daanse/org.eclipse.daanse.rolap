@@ -46,9 +46,10 @@ class DescendantsByLevelFunDefTest {
 
     @Test
     void testDescendantsDepends(Context<?> context) {
+        // CurrentMember of [Time].[Time] follows a member set on [Time].[Weekly] (auto-exists), so it depends on it
         assertThatSetExpr(context.getConnectionWithDefaultRole(), "Sales",
             "Descendants([Time].[Time].CurrentMember)")
-            .dependsOn( "[Time].[Time]" );
+            .dependsOn( "[Time].[Time]", "[Time].[Weekly]" );
     }
 
     @Test

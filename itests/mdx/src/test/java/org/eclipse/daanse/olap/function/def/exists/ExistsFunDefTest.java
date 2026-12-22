@@ -135,7 +135,9 @@ class ExistsFunDefTest {
 
     @Test
     void testExistsWithDefaultNonAllMember(Context<?> context) {
-        // default mem for Time is 1997
+        // default mem for Time is 1997. A hierarchy only one side names restricts nothing, also when its default is
+        // no all member (Analysis Services on both public servers; Mondrian
+        // compared it with the default member of the other side and answered nothing here)
 
         // non-all default on right side.
         assertThatQuery(context.getConnectionWithDefaultRole(),
@@ -143,7 +145,9 @@ class ExistsFunDefTest {
             .returnsGrid(
             "Axis #0:\n"
                 + "{}\n"
-                + "Axis #1:\n" );
+                + "Axis #1:\n"
+                + "{[Time].[Time].[1998].[Q1]}\n"
+                + "Row #0: \n" );
 
         // switching to an explicit member on the hierarchy chain should return
         // 1998.Q1
@@ -165,7 +169,9 @@ class ExistsFunDefTest {
             .returnsGrid(
             "Axis #0:\n"
                 + "{}\n"
-                + "Axis #1:\n" );
+                + "Axis #1:\n"
+                + "{[Gender].[Gender].[All Gender]}\n"
+                + "Row #0: 266,773\n" );
 
         assertThatQuery(context.getConnectionWithDefaultRole(),
             "select exists( "

@@ -51,12 +51,13 @@ class AShapeTheBuilderCannotExpressIsReadByTheInterpreterTest {
         assertThat(result.getAxes()[1].getPositions()).hasSize(1);
     }
 
+    /** The months under a year of the other Time hierarchy are that year's twelve (auto-exists, SSAS q34b). */
     @Test
     void aFilterInsideARankOfACalculatedMeasure(Context<?> context) {
         Result result = run(context, "WITH MEMBER [Measures].[F1] AS Rank([Store].[Store].CurrentMember,"
                 + " Filter([Store].[Store].[Store State].Members, 1 > [Measures].[Units Ordered])) SELECT {[Measures].[F1]}"
                 + " ON COLUMNS, [Time].[Time].[Month].Members ON ROWS FROM [Warehouse] WHERE ([Time].[Weekly].[1997])");
-        assertThat(result.getAxes()[1].getPositions()).hasSize(24);
+        assertThat(result.getAxes()[1].getPositions()).hasSize(12);
         assertThat(result.getCell(new int[] { 0, 0 }).isError()).isFalse();
         assertThat(result.getCell(new int[] { 0, 0 }).getValue()).isEqualTo(0);
     }

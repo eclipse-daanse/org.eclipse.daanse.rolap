@@ -35,6 +35,8 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.eclipse.daanse.olap.api.element.Dimension;
+import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Cube;
@@ -84,6 +86,7 @@ import org.eclipse.daanse.rolap.common.sql.MemberChildrenConstraint;
 import org.eclipse.daanse.rolap.common.sql.MemberListCrossJoinArg;
 import org.eclipse.daanse.rolap.common.sql.NativeReadDeclinedException;
 import org.eclipse.daanse.rolap.common.sql.TupleConstraint;
+import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.star.BitKeyExplain;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.sql.statement.api.Predicates;
@@ -1058,6 +1061,55 @@ public abstract class RolapNativeSet extends NativeEvaluatorFactory {
    * @param storedMeasure Stored measure
    * @see org.eclipse.daanse.rolap.common.RolapAggregationManager#makeRequest(org.eclipse.daanse.olap.api.element.Member[])
    */
+  /**
+   * Why the row context (auto-exists) keeps a read from going native, or null. While an axis or a named set is
+   * evaluated, a member of the slicer or the subcube on the hierarchy of an argument narrows that argument to the
+   * member's chain -- a named set over the slicer's own hierarchy is the slicer member -- where the native read would
+   * set that hierarchy's context aside and read the level whole; and a member of a sister hierarchy that reads other
+   * rows than the argument's hierarchy cannot be written as a predicate on the argument's table. The interpreter
+   * narrows both by the rows. A sister over the same rows needs nothing: the context constraint writes every member
+   * of the context onto its table, and under NON EMPTY the facts agree with the rows.
+   */
+  static String rowContextKeepsFromNative( Evaluator evaluator, CrossJoinArg[] cargs ) {
+    if ( !evaluator.narrowsByRows() ) {
+      return null;
+    }
+    Map<Dimension, Set<List<Member>>> context =
+        evaluator.rowContext();
+    if ( context.isEmpty() ) {
+      return null;
+    }
+    for ( CrossJoinArg carg : cargs ) {
+      Level level = carg.getLevel();
+      if ( level == null ) {
+        continue;
+      }
+      Hierarchy hierarchy = level.getHierarchy();
+      Set<List<Member>> alternatives = context.get( hierarchy.getDimension() );
+      if ( alternatives == null ) {
+        continue;
+      }
+      for ( List<Member> alternative : alternatives ) {
+        for ( Member member : alternative ) {
+          if ( member.getHierarchy().equals( hierarchy ) ) {
+            return "the row context holds a member of " + hierarchy.getUniqueName() + " itself";
+          }
+          if ( !Star.isCubeHierarchy( hierarchy ) || !Star.isCubeHierarchy( member.getHierarchy() ) ) {
+            return "the rows of " + hierarchy.getUniqueName() + " and " + member.getHierarchy().getUniqueName()
+                + " cannot be told apart";
+          }
+          RelationalSource own = Star.of( hierarchy ).relation();
+          RelationalSource other = Star.of( member.getHierarchy() ).relation();
+          if ( own == null || other == null
+              || !DescribedRelations.sameRows( own, other ) ) {
+            return member.getHierarchy().getUniqueName() + " narrows " + hierarchy.getUniqueName() + " over other rows";
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   public void overrideContext(
     EvaluatorImpl evaluator,
     CrossJoinArg[] cargs,

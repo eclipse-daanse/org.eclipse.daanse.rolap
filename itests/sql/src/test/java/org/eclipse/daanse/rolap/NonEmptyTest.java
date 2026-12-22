@@ -3220,28 +3220,39 @@ class NonEmptyTest extends BatchTestCase {
         + "From [Sales] Where ([Education Level].FILTER1, [Gender].FILTER2)" );
   }
 
-  // next two verify that when NECJ references dimension from slicer,
-  // slicer is correctly ignored for purposes of evaluating NECJ emptiness,
-  // regardless of whether evaluation is native or non-native
+  // next two: a NECJ that references the dimension of the slicer, evaluated natively and by the interpreter
 
+  /**
+   * The interpreter narrows the named set over the slicer's own hierarchy to the slicer member (auto-exists, as
+   * Analysis Services: Count of the categories under WHERE Boats is 1), and Mexico has no
+   * sales in 1997, the year the context defaults to: the NonEmptyCrossJoin is empty. Mondrian read the set whole
+   * and found the products through the USA, ignoring the slicer for the emptiness.
+   */
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   @RolapConfig(key = ConfigConstants.ENABLE_NATIVE_CROSS_JOIN, value = "false", type = Boolean.class)
   void testIndependentSlicerMemberNonNative(Context<?> context)  {
-    checkIndependentSlicerMemberNative(context);
+    checkIndependentSlicerMember(context, "Axis #0:\n"
+          + "{[Store].[Store].[Mexico]}\n"
+          + "Axis #1:\n");
   }
 
+  /**
+   * The native read answers as the interpreter does: a named set over the slicer's own hierarchy is the slicer
+   * member (Analysis Services, 0), so the native crossjoin declines where it
+   * would set that hierarchy's context aside and read the level whole, and the interpreter narrows the set to Mexico,
+   * which has no sales in 1997.
+   */
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   @RolapConfig(key = ConfigConstants.ENABLE_NATIVE_CROSS_JOIN, value = "true", type = Boolean.class)
   void testIndependentSlicerMemberNative(Context<?> context)  {
-    checkIndependentSlicerMemberNative(context);
+    checkIndependentSlicerMember(context, "Axis #0:\n"
+          + "{[Store].[Store].[Mexico]}\n"
+          + "Axis #1:\n");
   }
 
-  private void checkIndependentSlicerMemberNative(Context<?> context) {
-    // Get a fresh connection; Otherwise the mondrian property setting
-    // is not refreshed for this parameter.
-    //final TestContext<?> context = getTestContext().withFreshConnection();
+  private void checkIndependentSlicerMember(Context<?> context, String grid) {
     Connection connection = context.getConnectionWithDefaultRole();
     try {
       assertThatQuery(connection,
@@ -3250,16 +3261,7 @@ class NonEmptyTest extends BatchTestCase {
           + "set [ne] as 'nonemptycrossjoin([p],[s])' "
           + "set [nep] as 'Generate([ne],{[Product].CurrentMember})' "
           + "select [nep] on columns from sales "
-          + "where ([Store].[Store Country].[Mexico])").returnsGrid(
-        "Axis #0:\n"
-          + "{[Store].[Store].[Mexico]}\n"
-          + "Axis #1:\n"
-          + "{[Product].[Product].[Drink]}\n"
-          + "{[Product].[Product].[Food]}\n"
-          + "{[Product].[Product].[Non-Consumable]}\n"
-          + "Row #0: \n"
-          + "Row #0: \n"
-          + "Row #0: \n" );
+          + "where ([Store].[Store Country].[Mexico])").returnsGrid( grid );
     } finally {
       connection.close();
     }

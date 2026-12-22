@@ -143,6 +143,34 @@ final class StarBinder {
                 }
             }
         }
+        warnOfHierarchiesOverDifferentRows();
+    }
+
+    /**
+     * Two hierarchies of one dimension over different sources share no rows: auto-exists narrows nothing between
+     * them, and EXISTING keeps everything (SqlCatalogReader.rowsOf). Analysis Services has one row set per dimension
+     * and knows no such dimension; Mondrian allowed a table per hierarchy. The catalog binds, and the binding says
+     * so once.
+     */
+    private void warnOfHierarchiesOverDifferentRows() {
+        for (Cube cube : catalog.getCubes()) {
+            for (Dimension dimension : cube.getDimensions()) {
+                List<Hierarchy> bound = new ArrayList<>();
+                for (Hierarchy hierarchy : dimension.getHierarchies()) {
+                    if (Star.isCubeHierarchy(hierarchy) && Star.of(hierarchy).relation() != null) {
+                        bound.add(hierarchy);
+                    }
+                }
+                for (int i = 1; i < bound.size(); i++) {
+                    if (!DescribedRelations.sameRows(Star.of(bound.get(0)).relation(), Star.of(bound.get(i)).relation())) {
+                        LOGGER.warn("In cube '{}' the hierarchies {} and {} of one dimension read different sources:"
+                                + " they share no rows, so neither narrows the other (auto-exists) and EXISTING keeps"
+                                + " every member", cube.getName(), bound.get(0).getUniqueName(),
+                                bound.get(i).getUniqueName());
+                    }
+                }
+            }
+        }
     }
 
     // ---- a cube with facts of its own ---------------------------------------------------------------------

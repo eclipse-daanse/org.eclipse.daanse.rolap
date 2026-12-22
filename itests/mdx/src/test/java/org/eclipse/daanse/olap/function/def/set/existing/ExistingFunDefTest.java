@@ -258,8 +258,10 @@ class ExistingFunDefTest {
 
     @Test
     void testExistingVirtualCube(Context<?> context) {
-        // this should ideally return 14 for both,
-        // but being coherent with exists is good enough
+        // EXISTING keeps the weeks that share rows of time_by_day with [Time].[1997].[Q2]: 14, as Analysis Services
+        // answers; Exists against [Time].[Weekly].CurrentMember compares the Weekly hierarchy only, whose current
+        // member follows Q2 to 1997 -- a quarter lies in one year, not in one week (auto-exists) --
+        // and keeps the 52 weeks of 1997
         assertThatQuery(context.getConnectionWithDefaultRole(),
             "WITH MEMBER [Measures].[Count Exists] AS Count(exists( [Time].[Weekly].[Week].Members, [Time].[Weekly]"
                 + ".CurrentMember ) )\n"
@@ -275,8 +277,8 @@ class ExistingFunDefTest {
                 + "Axis #1:\n"
                 + "{[Measures].[Count Exists]}\n"
                 + "{[Measures].[Count Existing]}\n"
-                + "Row #0: 104\n"
-                + "Row #0: 104\n" );
+                + "Row #0: 52\n"
+                + "Row #0: 14\n" );
     }
 
 }

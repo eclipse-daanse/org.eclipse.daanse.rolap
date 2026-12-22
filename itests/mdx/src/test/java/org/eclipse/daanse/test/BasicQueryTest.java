@@ -657,13 +657,12 @@ public class BasicQueryTest {
         "Hierarchy '[Gender].[Gender]' appears in more than one independent axis." );
 
     // members of different hierarchies of the same dimension in rows and
-    // filter
+    // filter: the quarters under a week are those sharing a day with it (auto-exists, SSAS q08/q14)
     assertThatQuery(connection, "SELECT {[Measures].[Unit Sales]} ON COLUMNS,\n" + " {[Time].[Time].[1997].Children} ON ROWS\n"
         + "FROM [Sales]" + "WHERE ([Marital Status].[Marital Status].[S], " + timeWeekly + ".[1997].[20])")
             .returnsGrid( "Axis #0:\n"
             + "{[Marital Status].[Marital Status].[S], [Time].[Weekly].[1997].[20]}\n" + "Axis #1:\n" + "{[Measures].[Unit Sales]}\n"
-            + "Axis #2:\n" + "{[Time].[Time].[1997].[Q1]}\n" + "{[Time].[Time].[1997].[Q2]}\n" + "{[Time].[Time].[1997].[Q3]}\n"
-            + "{[Time].[Time].[1997].[Q4]}\n" + "Row #0: \n" + "Row #1: 3,523\n" + "Row #2: \n" + "Row #3: \n" );
+            + "Axis #2:\n" + "{[Time].[Time].[1997].[Q2]}\n" + "Row #0: 3,523\n" );
 
     // two members of same dimension in slicer tuple
     assertThatQuery(connection, "SELECT {[Measures].[Unit Sales]} ON COLUMNS,\n" + " {[Gender].[Gender].MEMBERS} ON ROWS\n"

@@ -29,6 +29,10 @@
 
 package org.eclipse.daanse.rolap.common;
 
+import org.eclipse.daanse.olap.api.connection.Connection;
+import org.eclipse.daanse.olap.api.element.Catalog;
+import org.eclipse.daanse.olap.common.ExecuteDurationUtil;
+import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.api.element.Level;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
@@ -179,6 +183,22 @@ public class RolapUtil {
      */
     public static String mdxNullLiteral() {
         return ExecutionConfig.current().nullMemberRepresentation();
+    }
+
+    /**
+     * The execution a read runs under: the query's, else one of the catalog's internal statement, as a ROLAP reader
+     * takes its locus (Util.executionCatalogReader) -- a level is read or counted, and two members are checked for
+     * shared rows, also by a reader asked outside a query (a catalog's reader, an action, a client's metadata request).
+     */
+    public static ExecutionContext currentOrInternal(Catalog catalog) {
+        ExecutionContext current = ExecutionContext.currentOrNull();
+        if (current != null) {
+            return current;
+        }
+        Connection internal = catalog.getInternalConnection();
+        return new ExecutionImpl(internal.getInternalStatement(),
+                ExecuteDurationUtil.executeDurationValue(internal.getContext()))
+                .asContext();
     }
 
     /**

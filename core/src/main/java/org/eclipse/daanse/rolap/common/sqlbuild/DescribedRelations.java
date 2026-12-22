@@ -341,6 +341,24 @@ public final class DescribedRelations {
      * Whether two relations name the same query (Utils.equalsQuery): tables by name, alias and schema name, views by
      * alias and their statements in order, inline tables by alias; a join is never the same as anything.
      */
+    /**
+     * Whether two hierarchy sources read the same rows, so that two hierarchies of one dimension over them share
+     * rows (auto-exists): the same table under its own where clause, or the same join of such tables. Aliases do
+     * not count; a dimension's hierarchies may be aliased apart and still read one table.
+     */
+    public static boolean sameRows(RelationalSource a, RelationalSource b) {
+        if (a instanceof RelationalSource.Table x && b instanceof RelationalSource.Table y) {
+            return x.table() != null && Objects.equals(x.table(), y.table())
+                    && Objects.equals(x.where(), y.where());
+        }
+        if (a instanceof RelationalSource.Join x && b instanceof RelationalSource.Join y) {
+            return sameRows(x.left().source(), y.left().source()) && sameRows(x.right().source(), y.right().source())
+                    && Objects.equals(x.left().key(), y.left().key())
+                    && Objects.equals(x.right().key(), y.right().key());
+        }
+        return a != null && a.equals(b);
+    }
+
     public static boolean equalsQuery(RelationalSource a, RelationalSource b) {
         if (a instanceof RelationalSource.Table t1 && b instanceof RelationalSource.Table t2) {
             return t1.table() != null && t2.table() != null && t1.table().name().equals(t2.table().name())
