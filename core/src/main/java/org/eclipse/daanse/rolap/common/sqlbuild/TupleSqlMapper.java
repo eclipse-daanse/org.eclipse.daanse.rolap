@@ -459,7 +459,9 @@ public final class TupleSqlMapper {
                     }
                 }
             }
-            if (factJoinRequired || crossDimension) {
+            // A hierarchy whose rows already join the fact table (places joined to their readings) holds the
+            // fact under its alias in the root: joining it again would name that alias twice.
+            if ((factJoinRequired || crossDimension) && !dimAliases.contains(fact.getAlias())) {
                 // Join the fact INTO the dimension root using the dimension's own join condition
                 // (fact.fk = dim.key) — the fact is the joined table, the dimension stays the FROM root.
                 for (Predicate fp
