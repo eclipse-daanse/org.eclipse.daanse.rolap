@@ -26,6 +26,8 @@ import org.eclipse.daanse.olap.metadata.relational.DatabaseSchemaDef;
 import org.eclipse.daanse.olap.util.ByteString;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggTableManager;
 import org.eclipse.daanse.rolap.common.binding.StarCatalogBinding;
+import org.eclipse.daanse.olap.api.query.component.Query;
+import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
 
 /**
  * A catalog in the SQL family, as the stars, the pool and the connections see it:
@@ -75,6 +77,18 @@ public interface SqlCatalog extends StarCatalogBinding {
     List<DatabaseSchemaDef> describedSchemas();
 
     void finalCleanUp();
+
+    /**
+     * Forgets the members of a hierarchy and of every hierarchy over the same shared one, with the rows read for
+     * them: a member flush, so the next question reads the database again.
+     */
+    void forgetMembers(RuntimeHierarchy hierarchy);
+
+    /**
+     * When a query has ended: the loaders of the hierarchies its cube keeps no members of forget, and so do the rows
+     * below them where no cube that uses the hierarchy keeps its members (CubeCachePolicies).
+     */
+    void forgetMembersNotKept(Query query);
 
     void finalCleanUpKeepingSegments();
 }

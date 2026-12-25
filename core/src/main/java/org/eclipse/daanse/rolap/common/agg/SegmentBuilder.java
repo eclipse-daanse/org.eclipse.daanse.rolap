@@ -249,6 +249,8 @@ public class SegmentBuilder {
         class AxisInfo {
             SegmentColumn column;
             SortedSet<Comparable> requestedValues;
+            /** Whether the headers ask for the null key ({@link #requestedValues} holds no null marker). */
+            boolean requestedNull;
             SortedSet<Comparable> valueSet;
             Comparable[] values;
             boolean hasNull;
@@ -289,12 +291,21 @@ public class SegmentBuilder {
                     header.getConstrainedColumn(axis.column.columnExpression);
                 final boolean hasNull =
                     entry.getValue().getNullAxisFlags()[axis.src];
-                final SortedSet<Comparable> requestedValues =
+                // a header over the member with a null key asks for the SQL
+                // null marker; the marker is no value a whole number or a
+                // text compares with (Integer.compareTo casts it), so it is
+                // kept apart as a flag (a ClassCastException otherwise, by
+                // which header came first)
+                final SortedSet<Comparable> headerValues =
                     headerColumn.getValues();
+                final SortedSet<Comparable> requestedValues =
+                    withoutNull(headerValues);
+                final boolean requestedNull = asksForNull(headerValues);
                 if (axis.valueSet == null) {
                     axis.valueSet = new TreeSet<>(values);
                     axis.hasNull = hasNull;
                     axis.requestedValues = requestedValues;
+                    axis.requestedNull = requestedNull;
                 } else {
                     final SortedSet<Comparable> filteredValues;
                     final boolean filteredHasNull;
@@ -309,8 +320,16 @@ public class SegmentBuilder {
                         filteredValues.addAll(values);
                         filteredHasNull = hasNull || axis.hasNull;
                     } else if (axis.requestedValues == null) {
-                        filteredValues = values;
-                        filteredHasNull = hasNull;
+                        // the segments read so far are wildcarded on this axis and this one asks for a list: the target
+                        // covers that list, as in the opposite order below. The values that came back from this segment
+                        // do not say what the target holds: one without rows in its list came back with none, dropping
+                        // the wildcarded segments' values with it would leave a header that still claims the list -- a
+                        // store's size over all coffee bars would read empty after a slicer on a city without a coffee
+                        // bar had loaded the empty segment. A list asks for the null key only where it names it.
+                        filteredValues = new TreeSet<>(requestedValues);
+                        filteredHasNull = requestedNull;
+                        axis.hasNull = false;
+                        axis.requestedNull = requestedNull;
                         axis.column = headerColumn;
                     } else if (requestedValues == null) {
                         // this axis is wildcarded
@@ -321,9 +340,14 @@ public class SegmentBuilder {
                             requestedValues,
                             axis.requestedValues);
 
-                        // SegmentColumn predicates cannot ask for the null
-                        // value (at present).
-                        filteredHasNull = false;
+                        // the null key where every segment covers it, by
+                        // holding null cells or by asking for the key: a null
+                        // cell only one of them holds is not the key's whole
+                        // total (the other list's facts under it are not read)
+                        filteredHasNull = (requestedNull || hasNull)
+                            && (axis.requestedNull || axis.hasNull);
+                        axis.requestedNull = requestedNull && axis.requestedNull;
+                        axis.hasNull = false;
                     }
                     axis.valueSet = filteredValues;
                     axis.hasNull = axis.hasNull || filteredHasNull;
@@ -693,42 +717,76 @@ public class SegmentBuilder {
                 targetBitkey,
                 List.copyOf(excludedRegions));
         if (LOGGER.isDebugEnabled()) {
-            StringBuilder builder = new StringBuilder();
-            builder.append("SegmentBuilder.rollup: done rolling up segments with parameters: \n");
-            builder.append("keepColumns=").append(keepColumns).append("\n");
-            builder.append("aggregator=").append(rollupAggregator).append("\n");
-            builder.append("datatype=").append(datatype).append("\n");
-            for (Map.Entry<SegmentHeader, SegmentBody > segment : segments) {
-                builder.append(segment.getKey()).append("\n");
-            }
+            List<String> axisLines = null;
             if (LOGGER.isTraceEnabled()) {
-              builder.append("AxisInfos constructed:");
-              for (AxisInfo axis : axes) {
-                  SortedSet<Comparable> colVals = axis.column.getValues();
-                  builder.append(
-                      LOG_FORMAT_STRING.formatted(
-                          axis.column.columnExpression,
-                          axis.column.getValueCount(),
-                          Arrays.toString(
-                              colVals == null ? null
-                              : colVals.toArray()),
-                          axis.requestedValues,
-                          axis.valueSet,
-                          Arrays.asList(axis.values),
-                          axis.hasNull,
-                          axis.src,
-                          axis.lostPredicate));
-              }
+                axisLines = new ArrayList<>();
+                for (AxisInfo axis : axes) {
+                    SortedSet<Comparable> colVals = axis.column.getValues();
+                    axisLines.add(LOG_FORMAT_STRING.formatted(axis.column.columnExpression,
+                        axis.column.getValueCount(), Arrays.toString(colVals == null ? null : colVals.toArray()),
+                        axis.requestedValues, axis.valueSet, Arrays.asList(axis.values), axis.hasNull, axis.src,
+                        axis.lostPredicate));
+                }
             }
-            builder.append("Resulted in Segment:  \n");
-            builder.append(header);
-            if (LOGGER.isTraceEnabled()) {
-              builder.append(body.toString());
-            }
-            builder.append(", ").append(System.currentTimeMillis() - startTime).append(" ms \n");
-            LOGGER.debug(builder.toString());
+            LOGGER.debug(describeRollup(keepColumns, rollupAggregator, datatype, segments, axisLines, header,
+                LOGGER.isTraceEnabled() ? body : null, System.currentTimeMillis() - startTime));
         }
         return Pair.of(header, body);
+    }
+
+    /**
+     * The DEBUG line of a finished rollup: its parameters, the source segments, the resulting header and the time; at
+     * TRACE also the axes (given as their lines) and the body. A function of its own so that it is tested without a
+     * logging backend.
+     */
+    static String describeRollup(Set<String> keepColumns, Aggregator rollupAggregator, Datatype datatype,
+            Iterable<? extends Map.Entry<SegmentHeader, SegmentBody>> segments, List<String> axisLines,
+            SegmentHeader header, SegmentBody body, long millis) {
+        StringBuilder builder = new StringBuilder();
+        builder.append("SegmentBuilder.rollup: done rolling up segments with parameters: \n");
+        builder.append("keepColumns=").append(keepColumns).append("\n");
+        builder.append("aggregator=").append(rollupAggregator).append("\n");
+        builder.append("datatype=").append(datatype).append("\n");
+        for (Map.Entry<SegmentHeader, SegmentBody> segment : segments) {
+            builder.append(segment.getKey()).append("\n");
+        }
+        if (axisLines != null) {
+            builder.append("AxisInfos constructed:");
+            axisLines.forEach(builder::append);
+        }
+        builder.append("Resulted in Segment:  \n");
+        builder.append(header);
+        if (body != null) {
+            builder.append(body);
+        }
+        return builder.append(", ").append(millis).append(" ms \n").toString();
+    }
+
+    /** Whether a header column asks for the null key: holds the SQL null marker among its values. */
+    private static boolean asksForNull(SortedSet<Comparable> values) {
+        if (values != null) {
+            // walked, not looked up: a lookup compares the marker with the values
+            for (Comparable value : values) {
+                if (value == Util.sqlNullValue) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** The values a header column asks for without the SQL null marker, in their order. */
+    private static SortedSet<Comparable> withoutNull(SortedSet<Comparable> values) {
+        if (!asksForNull(values)) {
+            return values;
+        }
+        final List<Comparable> rest = new ArrayList<>(values.size());
+        for (Comparable value : values) {
+            if (value != Util.sqlNullValue) {
+                rest.add(value);
+            }
+        }
+        return new ArraySortedSet(rest.toArray(Comparable[]::new));
     }
 
     /**

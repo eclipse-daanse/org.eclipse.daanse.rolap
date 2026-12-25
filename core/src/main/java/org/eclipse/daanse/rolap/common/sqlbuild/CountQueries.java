@@ -127,46 +127,6 @@ public final class CountQueries {
     }
 
     /**
-     * True when the leaf-level {@code count(*) FROM <table>} cardinality shape (the
-     * {@code levelDepth == levels.size()} branch of {@code SqlMemberSource.makeLevelMemberCountSql})
-     * can be rendered by the builder: renderable relation and a plain-column key (so the FROM table
-     * can be derived the same way the generic count does).
-     */
-    public static boolean leafCountSupports(Level level) {
-        Hierarchy hierarchy = level.getHierarchy();
-        return Star.of(hierarchy).relation() != null
-                && DescribedRelations.supports(Star.of(hierarchy).relation())
-                && TupleSqlMapper.isPlainColumn(Star.of(level).keyExp());
-    }
-
-    /**
-     * The leaf-level {@code SELECT count(*) FROM <table>} cardinality query — the full-depth branch of
-     * {@code SqlMemberSource.makeLevelMemberCountSql} (no DISTINCT, no sub-query). FROM is derived from
-     * the key's table exactly as the generic {@link #levelMemberCountSql} derives its inner FROM.
-     */
-    public static SelectStatement leafCountSql(Level level) {
-        Hierarchy hierarchy = level.getHierarchy();
-        Set<String> keyTables = new LinkedHashSet<>();
-        TupleSqlMapper.addAlias(keyTables, Star.of(level).keyExp());
-        Set<String> fromTables = DescribedRelations.memberFromTables(Star.of(hierarchy).relation(), keyTables);
-        FromClause from =
-                DescribedRelations.fromReferenced(Star.of(hierarchy).relation(), fromTables);
-        if (from == null) {
-            from = DescribedRelations.from(Star.of(hierarchy).relation());
-        }
-        SelectStatementBuilder b = SelectStatementBuilder.create();
-        // Diagnostic provenance (rendered only when comments are on; never part of the executed SQL).
-        b.header("level cardinality " + level.getUniqueName());
-        b.footerComment("cardinality probe (count rows)");
-        // Structured node that renders exactly as lower-case "count(*)" (see levelMemberCountSql).
-        b.project(Expressions.aggregate(
-                "count", Expressions.star()), null);
-        b.from(From.commentBase(from,
-                TupleSqlMapper.baseTableComment(level, From.baseAlias(from))));
-        return b.build();
-    }
-
-    /**
      * The aggregate-table row-count cardinality probe — {@code SELECT count(*) FROM <table> AS
      * <alias>} — {@code AggStar.Table.makeNumberOfRows} (
      * {@code addSelect("count(*)")} + {@code addFrom(relation, name)}). {@code alias} is the AggStar

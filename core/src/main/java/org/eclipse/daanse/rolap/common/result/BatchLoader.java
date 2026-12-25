@@ -83,6 +83,19 @@ public class BatchLoader {
     private final Map<BatchKey, Batch> batches =
         new HashMap<>();
 
+    /**
+     * The DEBUG line when a cell request opens a new batch: its bit key and its constrained columns, one per line. A
+     * function of its own so that it is tested without a logging backend.
+     */
+    static String describeRequest(BitKey bitKey, RolapStar.Column[] columns) {
+        StringBuilder buf = new StringBuilder(100);
+        buf.append("BatchingCellReader: bitkey=").append(bitKey).append(Util.NL);
+        for (RolapStar.Column column : columns) {
+            buf.append("  ").append(column).append(Util.NL);
+        }
+        return buf.toString();
+    }
+
     /** Headers we intend to serve from cache, grouped by segment identity. */
     private final Map<SegmentIdentity, List<SegmentHeader>> cacheHeaders =
         new LinkedHashMap<>();
@@ -369,19 +382,7 @@ public class BatchLoader {
                     request.getMeasure(), key.getCompoundPredicateList()));
 
             if (LOGGER.isDebugEnabled()) {
-                StringBuilder buf = new StringBuilder(100);
-                buf.append("BatchingCellReader: bitkey=");
-                buf.append(request.getConstrainedColumnsBitKey());
-                buf.append(Util.NL);
-
-                for (RolapStar.Column column
-                    : request.getConstrainedColumns())
-                {
-                    buf.append("  ");
-                    buf.append(column);
-                    buf.append(Util.NL);
-                }
-                LOGGER.debug(buf.toString());
+                LOGGER.debug(describeRequest(request.getConstrainedColumnsBitKey(), request.getConstrainedColumns()));
             }
         }
         batch.add(request);

@@ -182,19 +182,7 @@ public class SqlStatement implements SqlStatementI {
       this.jdbcConnection = RelationalContext.of(context).getDataSource().getConnection();
       // Trace start of execution.
       if ( RolapUtil.SQL_LOGGER.isDebugEnabled() ) {
-        StringBuilder sqllog = new StringBuilder();
-        sqllog.append( id )
-          .append( ": " )
-          .append( "SqlStatement" )
-          .append( ": executing sql [" );
-        if ( sql.indexOf( '\n' ) >= 0 ) {
-          // SQL appears to be formatted as multiple lines. Make it
-          // start on its own line.
-          sqllog.append( "\n" );
-        }
-        sqllog.append( sql );
-        sqllog.append( ']' );
-        RolapUtil.SQL_LOGGER.debug( sqllog.toString() );
+        RolapUtil.SQL_LOGGER.debug( describeExecution( id, sql ) );
       }
 
       // Execute hook.
@@ -666,5 +654,13 @@ public class SqlStatement implements SqlStatementI {
       }
     }
     return -1;
+  }
+
+  /**
+   * The DEBUG line before a statement runs: its id and the SQL, which starts on its own line when it is formatted over
+   * several. A function of its own so that it is tested without a logging backend.
+   */
+  static String describeExecution( long id, String sql ) {
+    return id + ": SqlStatement: executing sql [" + ( sql.indexOf( '\n' ) >= 0 ? "\n" : "" ) + sql + "]";
   }
 }

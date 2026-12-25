@@ -57,14 +57,15 @@ class CacheStatsReportTest {
         CacheStatsReport.Snapshot snapshot = CacheStatsReport.capture(context);
 
         assertThat(snapshot.catalogLive()).isNotNull();
-        assertThat(snapshot.memberCachesVisited()).isZero();
+        assertThat(snapshot.membersHeld()).isZero();
+        assertThat(snapshot.memberLoadersForgotten()).isZero();
         assertThat(snapshot.nativeTupleCaches()).isEmpty();
         // the shared manager carries at least the in-memory store worker
         assertThat(snapshot.segmentStores()).isNotEmpty();
         assertThat(snapshot.formatted())
             .contains("cache stats snapshot")
             .contains("catalogs:")
-            .contains("memberLists(0 caches)")
+            .contains("members: held=0 loadersForgotten=0")
             .contains("store ");
         // a second capture is independent and still consistent
         assertThat(CacheStatsReport.capture(context).segmentStores())
@@ -75,8 +76,8 @@ class CacheStatsReportTest {
     void snapshotFieldsAreValueLike() {
         CacheStatsReport.Snapshot snapshot = new CacheStatsReport.Snapshot(
             CacheStats.empty(),
-            3, 5_000_000, CacheStats.empty(),
-            0, Map.of(), List.of());
-        assertThat(snapshot.formatted()).contains("loads=3").contains("loadMillis=5");
+            3, 5_000_000, 40, 2, Map.of(), List.of());
+        assertThat(snapshot.formatted()).contains("loads=3").contains("loadMillis=5")
+            .contains("held=40").contains("loadersForgotten=2");
     }
 }

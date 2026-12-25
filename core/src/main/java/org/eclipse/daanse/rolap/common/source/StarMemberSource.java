@@ -171,6 +171,33 @@ public final class StarMemberSource implements MemberSource {
         return dimensionRows.computeIfAbsent(key, k -> read.get());
     }
 
+    /**
+     * The levels of the shared hierarchy below the hierarchy: the keys its rows are kept under, so the cubes that use
+     * one hierarchy read its rows once.
+     */
+    public Set<Level> sharedLevels(Hierarchy hierarchy) {
+        Set<Level> shared = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Level level : Star.modelLevels(hierarchy)) {
+            if (!level.isAll()) {
+                shared.add(Star.of(level).sharedLevel());
+            }
+        }
+        return shared;
+    }
+
+    /**
+     * Forgets the rows read for the levels of the hierarchy, so the next question reads the database again: after a
+     * member flush, and where no cube that uses the hierarchy keeps its members. The loaders above forget on their
+     * own ({@code MemberLoader.forget}); without this they placed the rows kept here again.
+     */
+    public void forget(Hierarchy hierarchy) {
+        Set<Level> shared = sharedLevels(hierarchy);
+        shared.forEach(levelRows::remove);
+        shared.forEach(pcRoots::remove);
+        childRows.keySet().removeIf(key -> shared.contains(key.level()));
+        dimensionRows.keySet().removeIf(key -> key.levels().stream().anyMatch(same -> shared.contains(same.level())));
+    }
+
     @Override
     public List<MemberSpec> roots(HierarchyRef hierarchy, ContextHint hint, QueryContext queryContext) {
         Hierarchy h = hierarchy(hierarchy);
@@ -332,13 +359,10 @@ public final class StarMemberSource implements MemberSource {
     @Override
     public OptionalLong levelCardinality(LevelRef ref) {
         Level level = level(ref);
-        // SqlMemberSource.getMemberCount's test word for word: depth == number of levels, which a level of the
-        // hierarchy never reaches -- the distinct count is the one that runs
-        boolean bottom = level.getDepth() == Star.modelLevels(level.getHierarchy()).size();
+        // a count(*) branch for "depth == number of levels" would never run, as no level reaches it (the levels include
+        // All): the distinct count is the one that runs, and the only one kept here
         SelectStatement select;
-        if (bottom && CountQueries.leafCountSupports(level)) {
-            select = CountQueries.leafCountSql(level);
-        } else if (!bottom && QueryBuildContext.of(context).capabilities().fromQuery()
+        if (QueryBuildContext.of(context).capabilities().fromQuery()
                 && CountQueries.countSupports(level)) {
             select = CountQueries.levelMemberCountSql(level);
         } else {

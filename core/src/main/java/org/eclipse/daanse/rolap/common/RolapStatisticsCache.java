@@ -39,7 +39,6 @@ import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.common.sqlbuild.DescribedRelations;
 import org.eclipse.daanse.rolap.common.sqlbuild.JoinPlanner;
-import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.rolap.element.RolapColumn;
 import org.eclipse.daanse.sql.statement.api.Expressions;
 import org.eclipse.daanse.sql.statement.api.From;
@@ -47,6 +46,9 @@ import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.model.FromClause;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.rolap.sql.SqlStatisticsProviderNew;
+
+import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
+import org.eclipse.daanse.olap.api.relational.RelationalContext;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,7 +63,12 @@ import org.slf4j.LoggerFactory;
 public class RolapStatisticsCache {
     private static final Logger LOGGER =
         LoggerFactory.getLogger(RolapStatisticsCache.class);
-    private final RolapStar star;
+    // the keys -- (schema, table, column), (schema, table), the probe's SQL -- name the database, not a star: one
+    // cache per catalog, so a second cube over another fact table finds a count the first one read
+    // (TestAggregationManager#testColumnCadinalityCache); Mondrian took this count from the shared
+    // hierarchy's level
+    private final SqlCatalog catalog;
+    private final RelationalContext<?> context;
     // probes run OUTSIDE the map: SQL inside computeIfAbsent held the CHM
     // bin lock for the probe's duration, coupling every same-bin reader -
     // the cache manager's actor included - to a foreign probe's latency
@@ -85,8 +92,10 @@ public class RolapStatisticsCache {
         List.of(new SqlStatisticsProviderNew());
     private final Map<String, Long> queryMap = new ConcurrentHashMap<>();
 
-    public RolapStatisticsCache(RolapStar star) {
-        this.star = star;
+    public RolapStatisticsCache(SqlCatalog catalog,
+            RelationalContext<?> context) {
+        this.catalog = catalog;
+        this.context = context;
     }
 
     public void clear() {
@@ -193,7 +202,7 @@ public class RolapStatisticsCache {
             q.footerComment("cardinality probe (count rows)");
             q.from(from);
             q.project(Expressions.star(), null);
-            return getQueryCardinality(SqlRender.render(q.build(), star.getDialect()).sql());
+            return getQueryCardinality(SqlRender.render(q.build(), context.getDialect()).sql());
         }
     }
 
@@ -205,7 +214,7 @@ public class RolapStatisticsCache {
             for (SqlStatisticsProviderNew statisticsProvider
                     : FALLBACK_PROVIDERS) {
                 rowCount = statisticsProvider.getTableCardinality(
-                    star.getContext(),
+                    context,
                     schema,
                     tableName,
                     newExecution());
@@ -219,9 +228,9 @@ public class RolapStatisticsCache {
 
     private ExecutionImpl newExecution() {
         return new ExecutionImpl(
-            star.getCatalog().getInternalConnection().getInternalStatement(),
+            catalog.getInternalConnection().getInternalStatement(),
             ExecuteDurationUtil.executeDurationValue(
-                star.getCatalog().getInternalConnection().getContext()));
+                catalog.getInternalConnection().getContext()));
     }
 
     private long getQueryCardinality(String sql) {
@@ -229,7 +238,7 @@ public class RolapStatisticsCache {
             long rowCount = -1;
             for (SqlStatisticsProviderNew statisticsProvider
                     : FALLBACK_PROVIDERS) {
-                rowCount = statisticsProvider.getQueryCardinality(star.getContext(), sql, newExecution());
+                rowCount = statisticsProvider.getQueryCardinality(context, sql, newExecution());
                 if (rowCount >= 0) {
                     break;
                 }
@@ -262,7 +271,7 @@ public class RolapStatisticsCache {
             q.distinct(true);
             q.from(from);
             q.project(JoinPlanner.expressionFor(expression), null);
-            return getQueryCardinality(SqlRender.render(q.build(), star.getDialect()).sql());
+            return getQueryCardinality(SqlRender.render(q.build(), context.getDialect()).sql());
         }
     }
 
@@ -276,7 +285,7 @@ public class RolapStatisticsCache {
             for (SqlStatisticsProviderNew statisticsProvider
                     : FALLBACK_PROVIDERS) {
                 rowCount = statisticsProvider.getColumnCardinality(
-                    star.getContext(),
+                    context,
                     schema,
                     tableName,
                     column,

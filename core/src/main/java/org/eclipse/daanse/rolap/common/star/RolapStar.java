@@ -137,7 +137,8 @@ public class RolapStar {
     protected RolapStar(
         final SqlCatalog catalog,
         final Context context,
-        final RelationalSource fact)
+        final RelationalSource fact,
+        final RolapStatisticsCache statisticsCache)
     {
         this.catalog = catalog;
         this.context = RelationalContext.of(context);
@@ -147,7 +148,8 @@ public class RolapStar {
         this.factNode =
             new StarNetworkNode(null, null, null, null);
 
-        this.statisticsCache = new RolapStatisticsCache(this);
+        // the catalog's: every star of the registry shares it
+        this.statisticsCache = statisticsCache;
     }
 
     /**

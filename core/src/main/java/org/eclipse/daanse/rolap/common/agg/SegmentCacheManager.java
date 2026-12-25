@@ -24,7 +24,6 @@
  */
 package org.eclipse.daanse.rolap.common.agg;
 
-import org.eclipse.daanse.olap.api.element.Catalog;
 import org.eclipse.daanse.olap.api.element.StoredMeasure;
 import org.eclipse.daanse.rolap.common.binding.StarCatalogBinding;
 import org.eclipse.daanse.rolap.common.binding.Star;
@@ -141,6 +140,23 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
   // keyed by (checksum, fact alias): an alias-only marker let catalog A
   // consume catalog B's pending prime (same alias, different checksum)
   private final Set<SegmentCache.StarKey> factTablesToPrime;
+
+  /**
+   * Every star built against this manager, weakly and by identity: the stars an attach primes. The attach listing looked
+   * through the stars of the POOLED catalogs and missed two kinds: a star registered while its catalog was still
+   * being built, before the catalog entered the pool - it had checked for a marker before the listing set one, the
+   * listing then did not see it (a delay of 5 ms in the listing left it cold for good) - and every star of a catalog
+   * built past the pool ({@code useCatalogCache=false}). Mondrian has no such window: it attaches its stores at start,
+   * before any schema, so the marker always comes first. Guarded by {@link #primingLock}.
+   */
+  private final Set<RolapStar> builtStars = Collections.newSetFromMap( new WeakHashMap<>() );
+
+  /**
+   * Orders a star's [joining {@link #builtStars}, checking its marker] against an attach's [setting the markers, reading
+   * {@link #builtStars}]: either the attach reads the star or the star reads the marker, never neither and never both - one
+   * of the two primes it, once. No store I/O under it.
+   */
+  private final Object primingLock = new Object();
 
   /**
    * Converters per (star, fact key), positive results only. Weak star
@@ -269,11 +285,15 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
           // the star inventory only: keys-side on the store, never the
           // full header listing over the wire
           final Set<SegmentCache.StarKey> knownStars = cache.knownStars();
-          factTablesToPrime.addAll( knownStars );
-          for ( Catalog catalog : context.getCatalogCache().getCachedCatalogs() ) {
-            for ( RolapStar star : Star.of( catalog ).starRegistry().getStars() ) {
-              primeStarFrom( cache, star, knownStars );
-            }
+          // the stars this manager has built, not those of the pooled catalogs: a catalog still being built, or one
+          // built past the pool, holds stars the pool does not show
+          final List<RolapStar> built;
+          synchronized ( primingLock ) {
+            factTablesToPrime.addAll( knownStars );
+            built = new ArrayList<>( builtStars );
+          }
+          for ( RolapStar star : built ) {
+            primeStarFrom( cache, star, knownStars );
           }
         } catch ( RuntimeException | Error e ) {
           LOGGER.warn( "priming from attached cache failed; queries load cold", e );
@@ -432,8 +452,13 @@ public class SegmentCacheManager implements OlapSegmentCacheManager {
     final String alias = star.getFactTable().getAlias();
     final SegmentCache.StarKey starKey = new SegmentCache.StarKey(
         star.getCatalog().getChecksum().toString(), alias );
-    if ( !factTablesToPrime.remove( starKey ) ) {
-      return false;
+    // known to the manager BEFORE the marker is looked at: an attach whose markers come after this look finds the star
+    // in builtStars instead
+    synchronized ( primingLock ) {
+      builtStars.add( star );
+      if ( !factTablesToPrime.remove( starKey ) ) {
+        return false;
+      }
     }
     // the store listing is network I/O and runs on the cache executor:
     // callers hold catalog-build locks the actor also takes, and the

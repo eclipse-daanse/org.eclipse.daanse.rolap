@@ -59,6 +59,10 @@ import org.eclipse.daanse.rolap.aggregator.SumAggregator;
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.eclipse.daanse.rolap.aggregator.extra.ListAggAggregator;
+import org.eclipse.daanse.olap.util.ArraySortedSet;
+import org.eclipse.daanse.olap.common.Util;
+import java.util.LinkedHashMap;
 
 /**
  * <p>Test for <code>SegmentBuilder</code>.</p>
@@ -383,6 +387,136 @@ class SegmentBuilderTest {
      * numPopulatedCells dummy values placed in the first N places of the
      * values array.
      */
+    /** A segment over col1 {a, b} x col2 {x, y} whose four cells hold the given values, in body order. */
+    private Map<SegmentHeader, SegmentBody> twoByTwo(Object... cells) {
+        List<SegmentColumn> columns = List.of(new SegmentColumn("col1", 2, null), new SegmentColumn("col2", 2, null));
+        List<Pair<SortedSet<Comparable>, Boolean>> axes = List.of(
+                Pair.of(toSortedSet("a", "b"), false), Pair.of(toSortedSet("x", "y"), false));
+        return singletonMap(makeDummySegmentHeader(columns), new DenseObjectSegmentBody(cells, axes));
+    }
+
+    /** An integer measure rolls up into integer cells (the INTEGER branch of rollup), adding up per kept value. */
+    @Test
+    void anIntegerMeasureRollsUpIntoIntegers() {
+        Pair<SegmentHeader, SegmentBody> rollup = SegmentBuilder.rollup(twoByTwo(1, 2, 3, 4), singleton("col2"),
+                null, SumAggregator.INSTANCE, Datatype.INTEGER, 1000, 0.5);
+        int[] values = (int[]) rollup.getValue().getValueArray();
+        assertThat(values).hasSize(2);
+        assertThat(values[0] + values[1]).isEqualTo(10);
+        assertThat(values).containsExactlyInAnyOrder(1 + 3, 2 + 4);
+    }
+
+    /**
+     * A text measure rolls up into objects (the default branch of rollup): only the list aggregation joins text in
+     * memory -- sum, min and max take numbers only -- so a LISTAGG segment joins its cells per kept value.
+     */
+    @Test
+    void aTextMeasureRollsUpIntoObjects() {
+        var listAgg = new ListAggAggregator(false, "|", List.of(), null, null);
+        Pair<SegmentHeader, SegmentBody> rollup = SegmentBuilder.rollup(twoByTwo("p", "q", "r", "s"), singleton("col2"),
+                null, listAgg, Datatype.VARCHAR, 1000, 0.5);
+        Object[] values = (Object[]) rollup.getValue().getValueArray();
+        assertThat(values).hasSize(2);
+        assertThat(values).allSatisfy(v -> assertThat((String) v).contains("|"));
+        assertThat(String.join("|", (String) values[0], (String) values[1]).split("\\|"))
+                .containsExactlyInAnyOrder("p", "q", "r", "s");
+    }
+
+    /**
+     * The DEBUG line of a finished rollup names its parameters, the source segments and the result with its time; the
+     * TRACE parts (axes, body) only when given.
+     */
+    @Test
+    void aRollupDescribesItselfWithAndWithoutTheTraceParts() {
+        Map<SegmentHeader, SegmentBody> source = twoByTwo(1, 2, 3, 4);
+        Pair<SegmentHeader, SegmentBody> rollup = SegmentBuilder.rollup(source, singleton("col2"), null,
+                SumAggregator.INSTANCE, Datatype.INTEGER, 1000, 0.5);
+
+        String debug = SegmentBuilder.describeRollup(singleton("col2"), SumAggregator.INSTANCE, Datatype.INTEGER,
+                source.entrySet(), null, rollup.getKey(), null, 7);
+        assertThat(debug).startsWith("SegmentBuilder.rollup: done rolling up segments")
+                .contains("keepColumns=[col2]").contains("datatype=INTEGER").contains("Resulted in Segment:")
+                .endsWith(", 7 ms \n").doesNotContain("AxisInfos constructed:");
+
+        String trace = SegmentBuilder.describeRollup(singleton("col2"), SumAggregator.INSTANCE, Datatype.INTEGER,
+                source.entrySet(), List.of("axis col2\n"), rollup.getKey(), rollup.getValue(), 7);
+        assertThat(trace).contains("AxisInfos constructed:axis col2").contains(rollup.getValue().toString());
+    }
+
+    /**
+     * Two segments over (state, city, coffee bar), one for coffee bar 0 asking for Yucatan/Merida only and holding no
+     * row there, one for coffee bar 1 over every state and city, roll up over the coffee bar into Merida's value --
+     * whichever of the two the rollup reads first. Read wildcard first, the target took its axes from the rows that
+     * came back from the narrow one, none, and claimed Merida empty; every later read of Merida over all coffee bars
+     * showed nothing (FoodMart Store, Grocery Sqft 20 141).
+     */
+    @Test
+    void aSegmentWithoutRowsBesideAWiderOneKeepsTheWiderOnesValues() {
+        for (boolean wideFirst : new boolean[] { true, false }) {
+            List<SegmentColumn> narrowColumns = List.of(new SegmentColumn("state", 2, toSortedSet("Yucatan")),
+                    new SegmentColumn("city", 2, toSortedSet("Merida")), new SegmentColumn("coffee", 2, toSortedSet(0)));
+            SegmentBody narrow = new DenseObjectSegmentBody(new Object[0], List.of(Pair.of(toSortedSet(), false),
+                    Pair.of(toSortedSet(), false), Pair.of(toSortedSet(), false)));
+            List<SegmentColumn> wideColumns = List.of(new SegmentColumn("state", 2, null),
+                    new SegmentColumn("city", 2, null), new SegmentColumn("coffee", 2, toSortedSet(1)));
+            SegmentBody wide = new DenseObjectSegmentBody(new Object[] { NullValue.INSTANCE, 26354d, 20141d,
+                    NullValue.INSTANCE },
+                    List.of(Pair.of(toSortedSet("Veracruz", "Yucatan"), false), Pair.of(toSortedSet("Merida", "Orizaba"),
+                            false), Pair.of(toSortedSet(1), false)));
+            Map<SegmentHeader, SegmentBody> map = new LinkedHashMap<>();
+            if (wideFirst) {
+                map.put(makeDummySegmentHeader(wideColumns), wide);
+                map.put(makeDummySegmentHeader(narrowColumns), narrow);
+            } else {
+                map.put(makeDummySegmentHeader(narrowColumns), narrow);
+                map.put(makeDummySegmentHeader(wideColumns), wide);
+            }
+            Pair<SegmentHeader, SegmentBody> rollup = SegmentBuilder.rollup(map, new HashSet<>(List.of("state", "city")),
+                    null, SumAggregator.INSTANCE, Datatype.NUMERIC, 1000, 0.5);
+
+            assertThat(rollup.getKey().getConstrainedColumn("city").getValues()).containsExactly("Merida");
+            assertThat(rollup.getValue().getValueMap().values()).as("wide first: " + wideFirst)
+                    .singleElement().satisfies(v -> assertThat(((Number) v).doubleValue()).isEqualTo(20141d));
+        }
+    }
+
+    /**
+     * A segment over the member with a null key asks for the SQL null marker in its header (FoodMart's store size
+     * #null, sorted first by the null-safe comparator): intersecting it with a header over whole numbers compared an
+     * Integer with the marker and failed with a ClassCastException, by which header the rollup met first.
+     * The target covers the keys both ask for, here 20319.
+     */
+    @Test
+    void aHeaderAskingForTheNullKeyRollsUpBesideOneOverWholeNumbers() {
+        for (boolean nullFirst : new boolean[] { true, false }) {
+            SegmentBody female = new DenseObjectSegmentBody(new Object[] { 1d, 2d },
+                    List.of(Pair.of(toSortedSet(20319, 21215), false), Pair.of(toSortedSet("F"), false)));
+            List<SegmentColumn> femaleColumns = List.of(new SegmentColumn("sqft", 3,
+                    new ArraySortedSet(new Comparable[] { 20319, 21215 })),
+                    new SegmentColumn("gender", 2, toSortedSet("F")));
+            SegmentBody male = new DenseObjectSegmentBody(new Object[] { 3d, 4d },
+                    List.of(Pair.of(toSortedSet(20319), true), Pair.of(toSortedSet("M"), false)));
+            List<SegmentColumn> maleColumns = List.of(new SegmentColumn("sqft", 3,
+                    new ArraySortedSet(new Comparable[] {
+                            Util.sqlNullValue, 20319 })),
+                    new SegmentColumn("gender", 2, toSortedSet("M")));
+            Map<SegmentHeader, SegmentBody> map = new LinkedHashMap<>();
+            if (nullFirst) {
+                map.put(makeDummySegmentHeader(maleColumns), male);
+                map.put(makeDummySegmentHeader(femaleColumns), female);
+            } else {
+                map.put(makeDummySegmentHeader(femaleColumns), female);
+                map.put(makeDummySegmentHeader(maleColumns), male);
+            }
+            Pair<SegmentHeader, SegmentBody> rollup = SegmentBuilder.rollup(map, new HashSet<>(List.of("sqft")), null,
+                    SumAggregator.INSTANCE, Datatype.NUMERIC, 1000, 0.5);
+
+            assertThat(rollup.getValue().getAxisValueSets()[0]).as("null first: " + nullFirst).containsExactly(20319);
+            assertThat(rollup.getValue().getValueMap().values()).as("null first: " + nullFirst).singleElement()
+                    .satisfies(v -> assertThat(((Number) v).doubleValue()).isEqualTo(4d));
+        }
+    }
+
     private Map<SegmentHeader, SegmentBody> makeSegmentMap(
             String[] colNames, String[][] colVals,
             int numValsPerCol, int numPopulatedCells,

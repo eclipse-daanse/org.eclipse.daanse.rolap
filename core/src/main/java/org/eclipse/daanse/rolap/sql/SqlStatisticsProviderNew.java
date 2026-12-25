@@ -44,6 +44,7 @@ import org.eclipse.daanse.sql.statement.api.From;
 import org.eclipse.daanse.sql.statement.api.SelectStatementBuilder;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
+import org.eclipse.daanse.sql.statement.api.expression.SqlExpression;
 
 /**
  * Generates and executes the statistics probes (row counts and distinct-value counts) on the
@@ -91,9 +92,25 @@ public class SqlStatisticsProviderNew  {
         if (!RelationalContext.of(context).getDialect().allowsCountDistinct() && !RelationalContext.of(context).getDialect().allowsFromQuery()) {
             return -1;
         }
-        return executeCountQuery(context, columnCardinalityStatement(schema, table, column), execution,
-            "SqlStatisticsProviderNew.getColumnCardinality",
-            "Reading cardinality for column " + table + "." + column);
+        // NULL is a value of the column where a row holds it: the segments carry it as one (a store without a sqft
+        // has sales), and a rollup over segments that list values takes them for all the column's values once their
+        // number reaches the cardinality -- counted without NULL, the lists of the 20 sqft values covered the column
+        // and the stores without sqft fell out of the USA total
+        String component = "SqlStatisticsProviderNew.getColumnCardinality";
+        String message = "Reading cardinality for column " + table + "." + column;
+        if (!RelationalContext.of(context).getDialect().allowsCountDistinct()) {
+            // the renderer degrades a lone count(distinct) to the derived-table form, not one beside another count
+            long distinct = executeCountQuery(context, columnCardinalityStatement(schema, table, column), execution,
+                component, message);
+            if (distinct < 0) {
+                return distinct;
+            }
+            long nulls = executeCountQuery(context, nullRowsStatement(schema, table, column), execution, component,
+                message);
+            return distinct + (nulls > 0 ? 1 : 0);
+        }
+        return executeProbe(context, columnCardinalityWithNullStatement(schema, table, column), execution, component,
+            message, resultSet -> resultSet.getLong(1) + (resultSet.getLong(2) > 0 ? 1 : 0));
     }
 
     static SelectStatement tableCardinalityStatement(String schema, String table) {
@@ -110,13 +127,44 @@ public class SqlStatisticsProviderNew  {
         return q.build();
     }
 
-    static SelectStatement columnCardinalityStatement(String schema, String table, String column) {
+    /**
+     * The distinct values of a column other than NULL. The flat count(distinct col) is degraded by the renderer to
+     * the nested derived-table form for a dialect that cannot execute it inline.
+     */
+    public static SelectStatement columnCardinalityStatement(String schema, String table, String column) {
         SelectStatementBuilder q = SelectStatementBuilder.create();
-        // Canonical flat count(distinct col); the renderer degrades it to the nested
-        // derived-table form for a dialect that cannot execute it inline.
         q.project(Expressions.countDistinct(Expressions.column(column)), BestFitColumnType.LONG);
         q.from(From.table(schema, table, TableAlias.of(table)));
         return q.build();
+    }
+
+    /**
+     * The distinct values of a column other than NULL beside the number of rows that hold NULL, in one row: the
+     * cardinality is the first plus one when the second is above zero.
+     */
+    public static SelectStatement columnCardinalityWithNullStatement(String schema, String table, String column) {
+        SelectStatementBuilder q = SelectStatementBuilder.create();
+        q.project(Expressions.countDistinct(Expressions.column(column)), BestFitColumnType.LONG);
+        q.project(nullRows(column), BestFitColumnType.LONG);
+        q.from(From.table(schema, table, TableAlias.of(table)));
+        return q.build();
+    }
+
+    /** The number of rows that hold NULL in the column. */
+    public static SelectStatement nullRowsStatement(String schema, String table, String column) {
+        SelectStatementBuilder q = SelectStatementBuilder.create();
+        q.project(nullRows(column), BestFitColumnType.LONG);
+        q.from(From.table(schema, table, TableAlias.of(table)));
+        return q.build();
+    }
+
+    private static SqlExpression nullRows(String column) {
+        return Expressions.subtract(Expressions.countStar(), Expressions.aggregate("count", Expressions.column(column)));
+    }
+
+    /** Reads one number from the probe's single row. */
+    private interface ProbeReader {
+        long read(ResultSet resultSet) throws SQLException;
     }
 
     private static long executeCountQuery(
@@ -126,6 +174,17 @@ public class SqlStatisticsProviderNew  {
         String component,
         String message)
     {
+        return executeProbe(context, statement, execution, component, message, resultSet -> resultSet.getLong(1));
+    }
+
+    private static long executeProbe(
+        Context context,
+        SelectStatement statement,
+        Execution execution,
+        String component,
+        String message,
+        ProbeReader reader)
+    {
         final String sql = SqlRender.render(statement, RelationalContext.of(context).getDialect()).sql();
         ExecutionMetadata metadata = ExecutionMetadata.of(component, message, Purpose.OTHER, 0);
         ExecutionContext execContext = execution.asContext().createChild(metadata, Optional.empty());
@@ -134,7 +193,7 @@ public class SqlStatisticsProviderNew  {
             ResultSet resultSet = stmt.getResultSet();
             if (resultSet.next()) {
                 ++stmt.rowCount;
-                return resultSet.getInt(1);
+                return reader.read(resultSet);
             }
             return -1; // huh?
         } catch (SQLException e) {

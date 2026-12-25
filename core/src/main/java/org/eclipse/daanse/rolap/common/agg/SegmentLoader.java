@@ -539,17 +539,16 @@ public class SegmentLoader {
                 continue;
               }
               final SegmentCacheIndex index = ((SegmentCacheIndexRegistry)cacheMgr.getIndexRegistry()).getIndex( seg.star );
-              // Make sure to check if the segment still
-              // exists in the index. It could have been
-              // removed by a cancellation request since
-              // then.
-              // hasInterestedParties, not contains: a flush that flags a
-              // still-loading header for removal usually leaves nobody
-              // behind, and then the SQL should stop rather than burn on to
-              // feed the late-put ghost. But peers may already be parked on
-              // the slot - they are handed the body before the flag is acted
-              // on, so abandoning the load here failed THEIR queries for a
-              // flush they had no part in.
+              // Make sure to check if the segment still exists in the index. It
+              // could have been removed by a cancellation request since then.
+              // hasInterestedParties, not contains: a flush flags a
+              // still-loading header for removal after the load (remove and
+              // update alike), and the clients stay - the query that asked for
+              // the load (load() registered it) and the peers parked on the
+              // slot. They are handed the body before the flag is acted on,
+              // only it is not cached, so a live query is not failed for a
+              // flush it had no part in. The SQL stops when nobody is left: the
+              // asking query was cancelled, no peer waits.
               if ( index.hasInterestedParties( seg.getHeader() ) ) {
                 index.linkSqlStatement( seg.getHeader(), stmt );
                 atLeastOneActive = true;

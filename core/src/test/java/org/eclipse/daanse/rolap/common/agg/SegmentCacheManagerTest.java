@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -37,6 +38,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.daanse.olap.api.cache.CacheCommand;
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
@@ -76,85 +78,119 @@ class SegmentCacheManagerTest {
   void shutdownEndOfQueue() throws Exception {
     BlockingQueue<Object> execResults = new ArrayBlockingQueue<>( 10 );
     SegmentCacheManager man = new SegmentCacheManager( context );
-    // Wait until every worker thread has entered man.execute() before kicking off
-    // shutdown; otherwise the executor's threads can race and schedule shutdown
-    // before some workers reach the actor queue, causing spurious
-    // "Actor queue already shut down" failures.
-    CountDownLatch entered = new CountDownLatch( 10 );
-    for ( int i = 0; i < 10; i++ ) {
-      executor.submit( () -> {
-        entered.countDown();
-        try {
-          putInQueue( execResults, man.execute( new MockCommand( this::sleep ) ) );
-        } catch ( RuntimeException re ) {
-          putInQueue( execResults, re );
-        }
-      } );
+    // The order is held at points of the run, not by a grace of 100 ms: the first command holds the actor, the nine
+    // others are taken onto its queue (their callers wait on the answer), and only then the shutdown comes. Every
+    // command taken before the shutdown runs to its end.
+    CountDownLatch firstRunning = new CountDownLatch( 1 );
+    CountDownLatch releaseFirst = new CountDownLatch( 1 );
+    List<Thread> callers = new ArrayList<>();
+    callers.add( caller( execResults, man, () -> {
+      firstRunning.countDown();
+      await( releaseFirst );
+    } ) );
+    assertThat( firstRunning.await( 5, TimeUnit.SECONDS ) ).isTrue();
+    for ( int i = 1; i < 10; i++ ) {
+      Thread caller = caller( execResults, man, this::sleep );
+      awaitIn( caller, TAKEN );
+      callers.add( caller );
     }
-    assertThat( entered.await( 5, TimeUnit.SECONDS ) ).isTrue();
-    // tiny grace to let each worker put its command on the actor queue before
-    // shutdown is enqueued.
-    Thread.sleep( 100 );
-    executor.submit( man::shutdown );
-    List<Object> results = new ArrayList<>();
-    // collect the results. All should have completed successfully with "done".
-    // Commands take ~100ms each; allow generous slack per poll for sequential actor draining.
-    for ( int i = 0; i < 10; i++ ) {
-      Object val = execResults.poll( 5000, TimeUnit.MILLISECONDS );
-        assertThat(val).isEqualTo("done");
-      results.add( val );
-    }
-      assertThat(results.size()).isEqualTo(10);
+    Thread shutdown = Thread.ofPlatform().start( man::shutdown );
+    awaitIn( shutdown, ACTOR_CLOSED );
+    releaseFirst.countDown();
 
+    List<Object> results = new ArrayList<>();
+    for ( int i = 0; i < 10; i++ ) {
+      results.add( execResults.poll( 5000, TimeUnit.MILLISECONDS ) );
+    }
+    assertThat( results ).hasSize( 10 ).containsOnly( "done" );
+    for ( Thread caller : callers ) {
+      caller.join( 5000 );
+    }
+    shutdown.join( 5000 );
   }
 
   @Test
   void shutdownMiddleOfQueue() throws Exception {
-    BlockingQueue<Object> execResults = new ArrayBlockingQueue( 20 );
-
+    BlockingQueue<Object> execResults = new ArrayBlockingQueue<>( 20 );
     SegmentCacheManager man = new SegmentCacheManager( context );
-    // submit 2 commands and wait until at least one runs on the actor —
-    // otherwise shutdown can win the pool race and reject all 20
+    // Held at points of the run, not by time: under the load of a chain the shutdown, handed to the pool before the
+    // eighteen late commands, ran after them, every command was taken and the last answer was "done". The
+    // first command holds the actor, the second waits on its queue, the shutdown has closed the actor, then the eighteen.
+    AtomicInteger ran = new AtomicInteger();
     CountDownLatch firstRunning = new CountDownLatch( 1 );
-    for ( int i = 0; i < 2; i++ ) {
+    CountDownLatch releaseFirst = new CountDownLatch( 1 );
+    Thread first = caller( execResults, man, () -> {
+      firstRunning.countDown();
+      await( releaseFirst );
+      ran.incrementAndGet();
+    } );
+    assertThat( firstRunning.await( 5, TimeUnit.SECONDS ) ).isTrue();
+    Thread second = caller( execResults, man, ran::incrementAndGet );
+    awaitIn( second, TAKEN );
+    Thread shutdown = Thread.ofPlatform().start( man::shutdown );
+    awaitIn( shutdown, ACTOR_CLOSED );
+    for ( int i = 0; i < 18; i++ ) {
       executor.submit( () -> {
         try {
-          putInQueue( execResults, man.execute( new MockCommand( () -> {
-            firstRunning.countDown();
-            sleep();
-          } ) ) );
-        } catch ( RuntimeException re ) {
-          putInQueue( execResults, re );
+          putInQueue( execResults, man.execute( new MockCommand( ran::incrementAndGet ) ) );
+        } catch ( RuntimeException refused ) {
+          // what the actor had run when the refusal came
+          putInQueue( execResults, List.of( refused, ran.get() ) );
         }
       } );
     }
-    assertThat( firstRunning.await( 5, TimeUnit.SECONDS ) ).isTrue();
-    // submit shutdown
-    executor.submit( man::shutdown );
-    // submit 18 commands post-shutdown
-    executeNtimes( execResults, man, 18 );
+    releaseFirst.countDown();
 
-    // gather results.  There should be 20 full results, with those following shutdown containing an exception.
     List<Object> results = new ArrayList<>();
     for ( int i = 0; i < 20; i++ ) {
-      results.add( execResults.poll( 2000, TimeUnit.MILLISECONDS ) );
+      results.add( execResults.poll( 5000, TimeUnit.MILLISECONDS ) );
     }
-      assertThat(results.size()).isEqualTo(20);
-      assertThat(results.getFirst()).isEqualTo("done");
-      assertThat(results.get(19)).isInstanceOf(OlapRuntimeException.class);
+    assertThat( results ).hasSize( 20 ).filteredOn( "done"::equals ).hasSize( 2 );
+    // a command after the shutdown is refused, and the refusal answers after the work taken before it
+    assertThat( results ).filteredOn( List.class::isInstance ).hasSize( 18 ).allSatisfy( refusal -> {
+      assertThat( ( (List<?>) refusal ).get( 0 ) ).isInstanceOf( OlapRuntimeException.class );
+      assertThat( ( (List<?>) refusal ).get( 1 ) ).isEqualTo( 2 );
+    } );
+    assertThat( ran.get() ).as( "none of the eighteen ran" ).isEqualTo( 2 );
+    first.join( 5000 );
+    second.join( 5000 );
+    shutdown.join( 5000 );
   }
 
-  private void executeNtimes( BlockingQueue<Object> queue, SegmentCacheManager man, int n ) {
-    for ( int i = 0; i < n; i++ ) {
-      executor.submit( () ->
-      {
-        try {
-          putInQueue( queue, man.execute( new MockCommand( this::sleep ) ) );
-        } catch ( RuntimeException re ) {
-          putInQueue( queue, re );
-        }
+  /** A caller on its own thread waits on the answer of a command the actor has taken onto its queue. */
+  private static final String TAKEN = "java.util.concurrent.FutureTask.get";
 
-      } );
+  /** The shutdown has closed the actor to new commands and waits for its queue to drain. */
+  private static final String ACTOR_CLOSED = "java.util.concurrent.ThreadPoolExecutor.awaitTermination";
+
+  /** Runs {@code body} as a command on the actor from a thread of its own; the answer goes to {@code queue}. */
+  private Thread caller( BlockingQueue<Object> queue, SegmentCacheManager man, Runnable body ) {
+    return Thread.ofPlatform().start( () -> {
+      try {
+        putInQueue( queue, man.execute( new MockCommand( body ) ) );
+      } catch ( RuntimeException re ) {
+        putInQueue( queue, re );
+      }
+    } );
+  }
+
+  /** Waits until {@code thread} stands in {@code frame}: a point of its run, not a time. */
+  private static void awaitIn( Thread thread, String frame ) throws InterruptedException {
+    long until = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
+    while ( Arrays.stream( thread.getStackTrace() )
+        .noneMatch( element -> frame.equals( element.getClassName() + "." + element.getMethodName() ) ) ) {
+      if ( System.nanoTime() > until ) {
+        throw new AssertionError( thread.getName() + " never stood in " + frame );
+      }
+      Thread.sleep( 1 );
+    }
+  }
+
+  private static void await( CountDownLatch latch ) {
+    try {
+      latch.await( 10, TimeUnit.SECONDS );
+    } catch ( InterruptedException e ) {
+      Thread.currentThread().interrupt();
     }
   }
 

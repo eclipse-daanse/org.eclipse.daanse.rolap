@@ -83,6 +83,7 @@ import org.eclipse.daanse.olap.util.MemoryMonitor;
 import org.eclipse.daanse.olap.util.NotificationMemoryMonitor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.eclipse.daanse.olap.runtime.MemberBudget;
 
 public abstract class AbstractRolapConnection extends ConnectionBase {
   private static final Logger LOGGER =
@@ -330,6 +331,10 @@ public Result execute( Query query ) {
         new StringBuilder("Error while executing query [").append(queryString).append("]").toString() );
     } finally {
       mm.removeListener( listener );
+      // a cube that keeps no members reads them again in the next query (CubeCachePolicies)
+      sqlCatalog().forgetMembersNotKept( query );
+      // the members the catalog's loaders may hold are bounded when a query has ended
+      MemberBudget.enforceAfter( query );
       if ( RolapUtil.MDX_LOGGER.isDebugEnabled() ) {
         final Duration elapsed = execution.getElapsedMillis();
         RolapUtil.MDX_LOGGER.debug(
