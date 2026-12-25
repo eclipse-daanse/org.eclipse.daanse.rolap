@@ -263,13 +263,15 @@ public class SegmentCacheIndexImpl implements SegmentCacheIndex {
             oldHeader, newHeader);
         final HeaderInfo headerInfo = headerMap.get(oldHeader);
         if (headerInfo != null && headerInfo.slot != null && !headerInfo.slot.isDone()) {
-            // the segment is STILL LOADING: moving the HeaderInfo would
-            // strand its open slot under the new key - loadSucceeded(old)
-            // runs into 'data arrived late' and the waiters hang until
-            // their query timeout. Fail the slot (waiters reload) and drop
-            // the header; the late load result is discarded.
-            headerInfo.slot.fail(new IllegalStateException(
-                "segment constrained by a flush while loading"));
+            // the segment is STILL LOADING: moving the HeaderInfo would strand
+            // its open slot under the new key - loadSucceeded(old) runs into
+            // 'data arrived late' and the waiters hang until their query
+            // timeout. Removed after the load instead, as remove() does: the
+            // load runs on for the query that asked for it and the queries
+            // waiting on its slot, is handed to them, and leaves the index
+            // without reaching the stores; a query asking after the flush skips
+            // the flagged header (locate) and loads anew. Failing the slot here
+            // failed the waiting queries for a flush they had no part in.
             remove(oldHeader);
             return;
         }
@@ -971,7 +973,11 @@ public class SegmentCacheIndexImpl implements SegmentCacheIndex {
             }
 
             // Is the number of values discovered equal to the known cardinality
-            // of the column? If not, we can't cover the space.
+            // of the column? If not, we can't cover the space. The cardinality
+            // counts NULL as a value where a row holds it (the statistics
+            // probe): the lists of all non-null values do not cover the
+            // column then, and the rows with NULL stay in the rollup's way
+            // (three USA stores without sqft fell out of the USA total).
             if (valueMap.size() < column.valueCount) {
                 return;
             }

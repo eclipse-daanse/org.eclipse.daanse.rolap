@@ -383,35 +383,6 @@ public class RolapCatalogCache implements CatalogCache {
     }
 
     /**
-     * Removes a specific catalog from the cache.
-     *
-     * <p>
-     * The catalog's cleanup is handled by the RemovalListener.
-     * </p>
-     *
-     * @param catalog the catalog to remove, null values are ignored
-     */
-    public void remove(SqlCatalog catalog) {
-        if (catalog == null) {
-            LOGGER.debug("Attempted to remove null catalog - ignoring");
-            return;
-        }
-        // identity-guarded: several catalog instances can share one key
-        // (UseSchemaPool=false constructions) - removing a foreign, pooled,
-        // in-use instance because it happens to share the key would tear a
-        // live catalog down
-        RolapCatalogKey key = catalog.getKey();
-        CatalogCacheValue live = cache.policy().getIfPresentQuietly(key);
-        if (live != null && live.catalog == catalog) {
-            LOGGER.debug("Removing catalog '{}' from cache", catalog.getName());
-            cache.invalidate(key);
-        } else {
-            LOGGER.debug("Catalog '{}' is not the pooled instance under its key - ignoring",
-                    catalog.getName());
-        }
-    }
-
-    /**
      * Removes all catalogs from the cache.
      *
      * <p>

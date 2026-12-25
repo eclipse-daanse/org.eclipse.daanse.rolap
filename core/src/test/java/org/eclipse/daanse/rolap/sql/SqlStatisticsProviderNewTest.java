@@ -77,4 +77,23 @@ class SqlStatisticsProviderNewTest {
             render(SqlStatisticsProviderNew.columnCardinalityStatement("the_schema", "the_table", "the_column"),
                 noCountDistinct));
     }
+
+    /** The cardinality counts NULL as a value where a row holds it: the distinct values beside the NULL rows. */
+    @Test
+    void columnCardinalityWithNullCountsTheNullRowsBeside() {
+        assertEquals(
+            "select COUNT(distinct \"the_column\") as \"c0\", (COUNT(*) - count(\"the_column\")) as \"c1\""
+                + " from \"the_schema\".\"the_table\" as \"the_table\"",
+            render(SqlStatisticsProviderNew.columnCardinalityWithNullStatement("the_schema", "the_table", "the_column"),
+                new AnsiDialect()));
+    }
+
+    /** Without count(distinct) the NULL rows are a probe of their own, as the degraded form holds one count only. */
+    @Test
+    void nullRowsAreAProbeOfTheirOwn() {
+        assertEquals(
+            "select (COUNT(*) - count(\"the_column\")) as \"c0\" from \"the_schema\".\"the_table\" as \"the_table\"",
+            render(SqlStatisticsProviderNew.nullRowsStatement("the_schema", "the_table", "the_column"),
+                new AnsiDialect()));
+    }
 }

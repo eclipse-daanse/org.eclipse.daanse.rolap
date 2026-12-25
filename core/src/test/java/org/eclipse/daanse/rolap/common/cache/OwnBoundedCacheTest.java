@@ -100,6 +100,18 @@ class OwnBoundedCacheTest {
         assertThat(cache.weightUsed()).isZero();
     }
 
+    /** Bounded by count: right after each writing call at most n entries, without cleanUp by hand. */
+    @Test
+    void aCountBoundHoldsAfterEveryWriteWithoutCleanUp() {
+        OwnBoundedCache<Integer, String> cache = OwnBoundedCache.ofEntries(3);
+        for (int i = 0; i < 50; i++) {
+            cache.put(i, "v" + i);
+            assertThat(cache.size()).as("after put %d", i).isLessThanOrEqualTo(3);
+            cache.putIfAbsent(1000 + i, "w" + i);
+            assertThat(cache.size()).as("after putIfAbsent %d", i).isLessThanOrEqualTo(3);
+        }
+    }
+
     @Test
     void recencySurvivesEviction() {
         OwnBoundedCache<Integer, String> cache = OwnBoundedCache.ofEntries(8);

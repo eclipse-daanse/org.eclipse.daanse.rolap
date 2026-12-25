@@ -147,9 +147,8 @@ public class AggregationManager extends RolapAggregationManager implements OlapA
 
     /**
      * Awaits the flush store operations under a bounded overall budget and
-     * returns the failure count. Member-edit flushes run while holding
-     * MEMBER_CACHE_LOCK, and a hung store must not hold that lock forever -
-     * the ops still complete asynchronously, the balance just stops
+     * returns the failure count. A hung store must not hold the flush
+     * forever - the ops still complete asynchronously, the balance just stops
      * accounting. A FALSE result means "this store held nothing under that
      * id" (workers degrade and log their own store failures) - only an
      * exceptional completion is an unreported failure. The index is already

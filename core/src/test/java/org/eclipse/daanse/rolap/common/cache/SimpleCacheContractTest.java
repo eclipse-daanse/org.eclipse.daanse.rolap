@@ -26,16 +26,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * One contract, both implementations: the member-cache family switches
- * between SoftValueCache and BoundedCache per map, and the shared
- * semantics (merge-to-null removes, replace loses races cleanly,
- * remove answers the old value) were never pinned across both.
+ * The contract of {@link SimpleCache} pinned on its implementation, {@link BoundedCache}: merge-to-null removes,
+ * replace loses races cleanly, remove answers the old value. The soft-valued member cache it once shared the
+ * contract with is gone (the member budget bounds the loaders instead).
  */
 class SimpleCacheContractTest {
 
     static Stream<SimpleCache<String, String>> caches() {
         return Stream.of(
-            new SoftValueCache<>(),
             BoundedCache.ofEntries(100));
     }
 

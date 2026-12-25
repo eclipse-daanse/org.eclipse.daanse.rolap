@@ -41,6 +41,8 @@ import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
+import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.common.RolapStatisticsCache;
 
 /**
  * A registry for {@link RolapStar}s of this Schema.
@@ -49,10 +51,19 @@ public class RolapStarRegistry {
 	private final Map<List<String>, RolapStar> stars = new HashMap<>();
 	private SqlCatalog schema;
 	private Context<?> context;
+	/** The column, table and query counts of the catalog's database, shared by its stars. */
+	private final RolapStatisticsCache statistics;
 
 	public RolapStarRegistry(SqlCatalog schema, Context context) {
 		this.schema = schema;
 		this.context = context;
+		this.statistics = new RolapStatisticsCache(schema,
+				RelationalContext.of(context));
+	}
+
+	/** The counts the catalog's stars share. */
+	public RolapStatisticsCache statistics() {
+		return statistics;
 	}
 
 	public RolapStar getStar(final String factTableName) {
@@ -64,7 +75,7 @@ public class RolapStarRegistry {
 	 * has the fact's alias and so the fact's key (RolapCube.getStar builds its view star the same way).
 	 */
 	public RolapStar makeRolapStar(final org.eclipse.daanse.olap.metadata.relational.RelationalSource fact) {
-		return new RolapStar(schema, context, fact);
+		return new RolapStar(schema, context, fact, statistics);
 	}
 
 	/**
@@ -78,7 +89,7 @@ public class RolapStarRegistry {
 		synchronized (this) {
 			star = stars.get(rolapStarKey);
 			if (star == null) {
-				star = new RolapStar(schema, context, fact);
+				star = new RolapStar(schema, context, fact, statistics);
 				stars.put(rolapStarKey, star);
 				created = true;
 			}

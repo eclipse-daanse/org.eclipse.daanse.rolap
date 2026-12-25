@@ -2420,7 +2420,10 @@ class AggregationOnDistinctCountMeasuresTest {
     // Expression-cache counters are an evaluation-order fingerprint: the
     // Java-null NULL representation legitimately shifts NULL-involving
     // evaluation paths while the query RESULT is unchanged.
-    assertEquals( 4855, e.getExpCacheHitCount() );
+    // A sum that holds an infinite value reads as infinite rather than as not-a-number, so a filter over
+    // '> 0' keeps the rows it used to drop. The member set is wider by that much, and the counts of
+    // cached expressions looked up and worked out move with it.
+    assertEquals( 5703, e.getExpCacheHitCount() );
     assertEquals( 6178, e.getExpCacheMissCount() );
   }
 

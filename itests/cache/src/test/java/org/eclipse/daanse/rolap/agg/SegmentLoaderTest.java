@@ -54,7 +54,6 @@ import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.execution.ExecutionContext;
 import org.eclipse.daanse.olap.api.execution.Statement;
 import org.eclipse.daanse.olap.common.ConfigConstants;
-import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.key.BitKey;
@@ -207,7 +206,7 @@ class SegmentLoaderTest extends BatchTestCase {
             new ArrayList<>();
         loader.load(0, groupingSets, null, segmentFutures);
         for (Future<?> future : segmentFutures) {
-            Util.safeGet(future, "");
+            future.get();
         }
         SegmentAxis[] axes = groupingSetsInfo.getAxes();
         verifyYearAxis(axes[0]);
@@ -317,7 +316,7 @@ class SegmentLoaderTest extends BatchTestCase {
             new ArrayList<>();
         loader.load(0, groupingSets, null, segmentFutures);
         for (Future<?> future : segmentFutures) {
-            Util.safeGet(future, "");
+            future.get();
         }
         SegmentAxis[] axes = groupingSetsInfo.getAxes();
         verifyYearAxis(axes[0]);
@@ -394,7 +393,7 @@ class SegmentLoaderTest extends BatchTestCase {
             new ArrayList<>();
         loader.load(0, groupingSets, null, segmentFutures);
         for (Future<?> future : segmentFutures) {
-            Util.safeGet(future, "");
+            future.get();
         }
         SegmentAxis[] axes = groupingSetsInfo.getAxes();
         verifyYearAxis(axes[0]);

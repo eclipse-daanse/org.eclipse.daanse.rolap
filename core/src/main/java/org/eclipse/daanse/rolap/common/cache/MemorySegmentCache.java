@@ -94,20 +94,6 @@ public class MemorySegmentCache implements SegmentCache {
         return body;
     }
 
-    public boolean contains(SegmentHeader header) {
-        drainClearedBodies();
-        final SoftReference<SegmentBody> ref = map.get(header);
-        if (ref == null) {
-            return false;
-        }
-        final SegmentBody body = ref.get();
-        if (body == null) {
-            map.remove(header, ref);
-            return false;
-        }
-        return true;
-    }
-
     @Override
 	public List<SegmentHeader> getSegmentHeaders() {
         drainClearedBodies();

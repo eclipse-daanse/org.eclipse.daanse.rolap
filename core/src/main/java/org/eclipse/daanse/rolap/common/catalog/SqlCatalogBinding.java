@@ -65,6 +65,12 @@ import org.eclipse.daanse.sql.dialect.api.Dialect;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.eclipse.daanse.olap.api.query.component.Query;
+import org.eclipse.daanse.olap.runtime.CubeCachePolicies;
+import org.eclipse.daanse.olap.runtime.RuntimeHierarchy;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
+import org.eclipse.daanse.olap.api.element.Level;
+import java.util.Collections;
 
 /**
  * The SQL family's catalog over the tree the common binder builds: the element tree is a {@link RuntimeCatalog}
@@ -183,6 +189,8 @@ public final class SqlCatalogBinding implements SqlCatalog {
                 own.loaded();
             }
         }
+        // what each cube keeps, from the tags and the description, as the provider resolves it
+        CubeCachePolicies.resolve(catalog, context.getConfig());
         aggTableManager.initialize(connectionProps, context.getConfig().useAggregates());
         this.loadDate = Instant.now();
         LOGGER.debug("bound catalog {} over the binder's tree: {} cubes, {} stars", catalog.getName(),
@@ -320,6 +328,63 @@ public final class SqlCatalogBinding implements SqlCatalog {
     }
 
     @Override
+    public void forgetMembers(RuntimeHierarchy hierarchy) {
+        Set<Level> shared = memberSource.sharedLevels(hierarchy);
+        for (RuntimeHierarchy other : hierarchiesOver(shared)) {
+            other.loader().forget();
+        }
+        if (hierarchy.loader() != null) {
+            hierarchy.loader().forget();
+        }
+        memberSource.forget(hierarchy);
+    }
+
+    @Override
+    public void forgetMembersNotKept(Query query) {
+        for (RuntimeHierarchy forgotten
+                : CubeCachePolicies.forgetMembersNotKept(query)) {
+            // the rows stay where another cube that uses the hierarchy keeps its members, as the shared member
+            // reader stayed cached while one using cube cached (September, b06a9518)
+            if (!keptByAnyCube(memberSource.sharedLevels(forgotten))) {
+                memberSource.forget(forgotten);
+            }
+        }
+    }
+
+    /** The hierarchies of every cube, with a loader, over one of these shared levels. */
+    private List<RuntimeHierarchy> hierarchiesOver(
+            Set<Level> shared) {
+        List<RuntimeHierarchy> over = new ArrayList<>();
+        for (Cube cube : catalog.getCubes()) {
+            for (Hierarchy hierarchy : cube.getHierarchies()) {
+                if (hierarchy instanceof RuntimeHierarchy own && own.loader() != null
+                        && !own.getDimension().isMeasures()
+                        && !Collections.disjoint(memberSource.sharedLevels(own), shared)) {
+                    over.add(own);
+                }
+            }
+        }
+        return over;
+    }
+
+    private boolean keptByAnyCube(Set<Level> shared) {
+        for (Cube cube : catalog.getCubes()) {
+            if (!(cube instanceof RuntimeCube own)) {
+                continue;
+            }
+            for (Hierarchy hierarchy : cube.getHierarchies()) {
+                if (hierarchy instanceof RuntimeHierarchy h && h.loader() != null
+                        && !h.getDimension().isMeasures()
+                        && !Collections.disjoint(memberSource.sharedLevels(h), shared)
+                        && CubeCachePolicies.keepsMembers(own, h)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
     public boolean isCellCachingEnabled(String cubeName) {
         return catalog.lookupCube(cubeName).map(cube -> Star.of(cube).cachePolicy().cells()).orElse(true);
     }
@@ -396,9 +461,7 @@ public final class SqlCatalogBinding implements SqlCatalog {
 
     private void releaseInstanceResources() {
         nativeRegistry.flushNativeSetCaches();
-        for (RolapStar star : starRegistry.getStars()) {
-            star.getStatisticsCache().clear();
-        }
+        starRegistry.statistics().clear();
         internalConnection.close();
     }
 

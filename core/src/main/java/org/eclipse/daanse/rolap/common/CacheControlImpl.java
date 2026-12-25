@@ -45,7 +45,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.eclipse.daanse.olap.api.cache.CacheControl;
@@ -69,6 +68,7 @@ import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.spi.SegmentColumn;
 import org.eclipse.daanse.olap.util.ArraySortedSet;
 import org.eclipse.daanse.rolap.common.connection.AbstractRolapConnection;
+import org.eclipse.daanse.olap.runtime.RuntimeCacheControl;
 import org.eclipse.daanse.rolap.common.star.RolapStar;
 
 /**
@@ -78,11 +78,14 @@ import org.eclipse.daanse.rolap.common.star.RolapStar;
  * cell regions ({@code flush(CellRegion)}) invalidate the segment
  * indexes AND wait (bounded by one {@link FlushDeadline} per operation)
  * on the external stores' removals; member sets
- * ({@code flush(MemberSet)}) only invalidate in-JVM member and native
- * tuple caches - no store I/O; {@code flushSchemaCache()} discards the
- * catalog pool wholesale.
+ * ({@code flush(MemberSet)}, shared with the provider in
+ * {@link RuntimeCacheControl}) make the
+ * hierarchies' loaders forget what they read - no store I/O;
+ * {@code flushSchemaCache()} discards the catalog pool wholesale.
+ * Members are not edited in the cache: the edit commands are
+ * refused by the shared base.
  */
-public class CacheControlImpl implements CacheControl {
+public class CacheControlImpl extends RuntimeCacheControl {
     private final Connection connection;
 
     private final static String cacheFlushRegionMustContainMembers =
@@ -218,10 +221,10 @@ public class CacheControlImpl implements CacheControl {
     }
 
     /**
-     * One store-wait budget for a WHOLE flush operation. Previously every
-     * store wait (the per-manager flush in AggregationManager) started a
-     * fresh 30s deadline, so one flush waited
-     * regions x cubes x union-parts x 2 managers against a hung store.
+     * One store-wait budget for a WHOLE flush operation: every store wait of
+     * it (the per-manager flush in AggregationManager, per region, cube and
+     * union part) draws on the same deadline, so a hung store cannot stretch
+     * one flush to a multiple of the budget.
      */
     public static final class FlushDeadline {
         private final long deadlineNanos;
@@ -253,16 +256,6 @@ public class CacheControlImpl implements CacheControl {
         });
     }
 
-    /** As {@link #flush(CellRegion)}, under a caller-owned budget. */
-    private void flushWithDeadline(final CellRegion region, FlushDeadline deadline) {
-        final Statement statement = connection.getInternalStatement();
-        final ExecutionImpl execution = new ExecutionImpl(statement,
-            ExecuteDurationUtil.executeDurationValue(connection.getContext()));
-        ExecutionContext.where(execution.asContext(), () -> {
-            flushInternal(region, deadline);
-        });
-    }
-
     private void flushInternal(CellRegion region, FlushDeadline deadline) {
         if (region instanceof EmptyRegion) {
             return;
@@ -276,7 +269,9 @@ public class CacheControlImpl implements CacheControl {
             }
         }
         if (!found) {
-            throw new OlapRuntimeException(cacheFlushRegionMustContainMembers);
+            // a wrong argument, as the other refusals of a region say it and as the provider's cache control does
+            //
+            throw new IllegalArgumentException(cacheFlushRegionMustContainMembers);
         }
         final UnionRegion union = normalize((CellRegionShape) region);
         for (CellRegionShape cellRegion : union.getRegions()) {
@@ -294,54 +289,6 @@ public class CacheControlImpl implements CacheControl {
         if (connection instanceof AbstractRolapConnection rolapConnection) {
             rolapConnection.sqlCatalog().nativeRegistry().flushNativeSetCaches();
         }
-    }
-
-    /**
-     * Flushes a list of cell regions.
-     *
-     * @param cellRegionList List of cell regions
-     */
-    protected void flushRegionList(List<CellRegion> cellRegionList) {
-        // ONE budget for the whole list: fresh per-call deadlines
-        // multiplied the wait by the region and cube count
-        flushRegionList(cellRegionList, FlushDeadline.standard());
-    }
-
-    private void flushRegionList(List<CellRegion> cellRegionList, FlushDeadline deadline) {
-        final CellRegion cellRegion;
-        switch (cellRegionList.size()) {
-        case 0:
-            return;
-        case 1:
-            cellRegion = cellRegionList.getFirst();
-            break;
-        default:
-            final CellRegion[] cellRegions =
-                cellRegionList.toArray(CellRegion[]::new);
-            cellRegion = createUnionRegion(cellRegions);
-            break;
-        }
-        if (!containsMeasures(cellRegion)) {
-            for (Cube cube : ((AbstractRolapConnection)connection).getCatalog().getCubes()) {
-                flushWithDeadline(
-                    createCrossjoinRegion(
-                        createMeasuresRegion(cube),
-                        cellRegion),
-                    deadline);
-            }
-        } else {
-            flushWithDeadline(cellRegion, deadline);
-        }
-    }
-
-    private boolean containsMeasures(CellRegion cellRegion) {
-        final List<Dimension> dimensionList = cellRegion.getDimensionality();
-        for (Dimension dimension : dimensionList) {
-            if (dimension.isMeasures()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @Override
@@ -663,110 +610,16 @@ public class CacheControlImpl implements CacheControl {
     }
 
     /**
-     * A set of members as a flush names them: the hierarchies whose loaders forget what they read. Members
-     * are loaded per hierarchy (MemberLoader), so a set names hierarchies, as ProviderCacheControl's does.
+     * The loaders over the hierarchy forget what they read, and the SQL family the rows it kept for them; the next
+     * question reads the database again. The loader alone placed the kept rows again, and a flush read nothing new.
      */
-    private record Members(Set<RuntimeHierarchy> hierarchies)
-            implements MemberSet {
-    }
-
-    private static Members members(MemberSet set) {
-        if (set instanceof Members ours) {
-            return ours;
+    @Override
+    protected void forgetMembersOf(RuntimeHierarchy hierarchy) {
+        if (connection instanceof AbstractRolapConnection rolapConnection) {
+            rolapConnection.sqlCatalog().forgetMembers(hierarchy);
+        } else {
+            hierarchy.loader().forget();
         }
-        throw new IllegalArgumentException("A set of members of this catalog is built by its cache control, not "
-                + set);
-    }
-
-    @Override
-	public MemberSet createMemberSet(Member member, boolean descendants) {
-        return new Members(member.getHierarchy() instanceof RuntimeHierarchy h
-                ? Set.of(h) : Set.of());
-    }
-
-    @Override
-	public MemberSet createMemberSet(boolean lowerInclusive, Member lowerMember, boolean upperInclusive,
-            Member upperMember, boolean descendants) {
-        return createMemberSet(lowerMember != null ? lowerMember : upperMember, descendants);
-    }
-
-    @Override
-	public MemberSet createUnionSet(MemberSet... args) {
-        Set<RuntimeHierarchy> hierarchies = new LinkedHashSet<>();
-        for (MemberSet set : args) {
-            hierarchies.addAll(members(set).hierarchies());
-        }
-        return new Members(hierarchies);
-    }
-
-    /** A set names hierarchies; there is nothing a level could narrow. */
-    @Override
-	public MemberSet filter(Level level, MemberSet baseSet) {
-        return members(baseSet);
-    }
-
-    /** The loaders of the set's hierarchies forget what they read; the next question reads the source again. */
-    @Override
-	public void flush(MemberSet memberSet) {
-        for (RuntimeHierarchy hierarchy : members(memberSet).hierarchies()) {
-            if (hierarchy.loader() != null) {
-                hierarchy.loader().forget();
-            }
-        }
-    }
-
-    /**
-     * Members change in their source, which a flush makes the catalog read again; they are not edited in the cache
-     * (as ProviderCacheControl).
-     */
-    private static UnsupportedOperationException editing() {
-        return new UnsupportedOperationException("Members change in their source, which a member flush reads again;"
-                + " they are not edited in the cache");
-    }
-
-    @Override
-	public MemberEditCommand createCompoundCommand(List<MemberEditCommand> commandList) {
-        throw editing();
-    }
-
-    @Override
-	public MemberEditCommand createCompoundCommand(MemberEditCommand... commands) {
-        throw editing();
-    }
-
-    @Override
-	public MemberEditCommand createDeleteCommand(Member member) {
-        throw editing();
-    }
-
-    @Override
-	public MemberEditCommand createDeleteCommand(MemberSet s) {
-        throw editing();
-    }
-
-    @Override
-	public MemberEditCommand createAddCommand(Member member) {
-        throw editing();
-    }
-
-    @Override
-	public MemberEditCommand createMoveCommand(Member member, Member loc) {
-        throw editing();
-    }
-
-    @Override
-	public MemberEditCommand createSetPropertyCommand(Member member, String name, Object value) {
-        throw editing();
-    }
-
-    @Override
-	public MemberEditCommand createSetPropertyCommand(MemberSet members, Map<String, Object> propertyValues) {
-        throw editing();
-    }
-
-    @Override
-	public void execute(MemberEditCommand cmd) {
-        throw editing();
     }
 
     // cell cache control implementation

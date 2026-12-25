@@ -506,12 +506,15 @@ class SegmentCacheIndexImplTest {
     }
 
     /**
-     * A flush that constrains a segment which is STILL LOADING fails the
-     * load slot: the waiters are told, rather than parked on a slot whose
-     * header the flush has moved out from under them.
+     * A flush that constrains a segment which is STILL LOADING flags it for
+     * removal after the load, as remove() does: the waiters are handed the body
+     * when the load ends, a query asking after the flush does not find the
+     * header, and the body leaves the index instead of being adopted under
+     * either id (failing the slot failed the waiters for a flush they had no
+     * part in).
      */
     @Test
-    void updateOfLoadingHeaderFailsItsWaiters() {
+    void updateOfLoadingHeaderHandsTheLoadToItsWaitersAndDropsIt() throws Exception {
         final SegmentCacheIndexImpl index =
             new SegmentCacheIndexImpl(Thread.currentThread());
         final SegmentHeader loading = header("x");
@@ -523,11 +526,15 @@ class SegmentCacheIndexImplTest {
 
         index.update(loading, constrained);
 
-        assertThrows(ExecutionException.class,
-            () -> waiter.get(5, TimeUnit.SECONDS));
-        // the late load result is discarded, never adopted
-        index.loadSucceeded(loading, mock(SegmentBody.class));
+        assertFalse(waiter.isDone());
+        assertTrue(index.hasInterestedParties(loading));
+        assertFalse(index.isRegistered(loading));
+        assertFalse(index.contains(constrained));
+        final SegmentBody body = mock(SegmentBody.class);
+        index.loadSucceeded(loading, body);
+        assertSame(body, waiter.get(5, TimeUnit.SECONDS));
         assertFalse(index.contains(loading));
+        assertFalse(index.contains(constrained));
     }
 
     /**

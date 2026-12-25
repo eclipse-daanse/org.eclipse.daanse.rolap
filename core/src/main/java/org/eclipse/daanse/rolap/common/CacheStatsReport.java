@@ -27,6 +27,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.github.benmanes.caffeine.cache.stats.CacheStats;
+import org.eclipse.daanse.olap.runtime.MemberBudget;
 
 /**
  * One read-only snapshot over every cache family's existing recordStats
@@ -54,8 +55,8 @@ public final class CacheStatsReport {
             CacheStats catalogLive,
             long catalogLoads,
             long catalogLoadNanos,
-            CacheStats memberLists,
-            int memberCachesVisited,
+            long membersHeld,
+            long memberLoadersForgotten,
             Map<String, CacheStats> nativeTupleCaches,
             List<SegmentCacheStats> segmentStores) {
 
@@ -66,8 +67,8 @@ public final class CacheStatsReport {
             sb.append("  catalogs: live=").append(brief(catalogLive))
               .append(" loads=").append(catalogLoads)
               .append(" loadMillis=").append(catalogLoadNanos / 1_000_000).append('\n');
-            sb.append("  memberLists(").append(memberCachesVisited).append(" caches): ")
-              .append(brief(memberLists)).append('\n');
+            sb.append("  members: held=").append(membersHeld)
+              .append(" loadersForgotten=").append(memberLoadersForgotten).append('\n');
             nativeTupleCaches.forEach((name, stats) ->
                 sb.append("  native ").append(name).append(": ").append(brief(stats)).append('\n'));
             for (SegmentCacheStats store : segmentStores) {
@@ -88,8 +89,8 @@ public final class CacheStatsReport {
         // for them); the catalog walk goes through the SPI listing
         RolapCatalogCache catalogCache = (RolapCatalogCache) context.getCatalogCache();
 
-        CacheStats memberLists = CacheStats.empty();
-        int visited = 0;
+        long membersHeld = 0;
+        long loadersForgotten = 0;
         Map<String, CacheStats> nativeStats = new LinkedHashMap<>();
         for (Object pooled : context.getCatalogCache().getCachedCatalogs()) {
             SqlCatalog catalog =
@@ -99,8 +100,14 @@ public final class CacheStatsReport {
             // silently sum into one bucket
             catalog.nativeRegistry().nativeCacheStats().forEach((name, stats) ->
                 nativeStats.merge(catalog.getKey() + "/" + name, stats, CacheStats::plus));
-            // members live in the hierarchies' loaders, which keep no weight-bounded list caches, so there are no
-            // member list figures to report
+            // members live in the loaders of the bound tree; the catalog's member budget bounds them and
+            // counts the hierarchies it made forget, by the limit and under memory pressure together
+            MemberBudget budget =
+                    ((RuntimeCatalog) pooled).memberBudget();
+            if (budget != null) {
+                membersHeld += budget.loaded();
+                loadersForgotten += budget.forgottenByBudget() + budget.forgottenUnderPressure();
+            }
         }
 
         List<SegmentCacheStats> stores = List.of();
@@ -115,8 +122,8 @@ public final class CacheStatsReport {
             catalogCache.getCacheStats(),
             catalogCache.catalogLoadCount(),
             catalogCache.catalogLoadNanos(),
-            memberLists,
-            visited,
+            membersHeld,
+            loadersForgotten,
             nativeStats,
             stores);
         if (LOGGER.isDebugEnabled()) {

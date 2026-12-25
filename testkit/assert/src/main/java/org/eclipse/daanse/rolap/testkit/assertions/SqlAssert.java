@@ -29,12 +29,10 @@ import org.eclipse.daanse.olap.api.cache.CacheControl;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.eclipse.daanse.olap.api.element.Hierarchy;
-import org.eclipse.daanse.olap.api.query.Quoting;
 import org.eclipse.daanse.olap.api.query.component.Query;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.Util;
-import org.eclipse.daanse.olap.query.component.IdImpl;
 import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
@@ -506,9 +504,8 @@ public final class SqlAssert {
         final Cube salesCube =
             connection.getCatalog().lookupCube(cube.getName()).orElseThrow();
         Hierarchy hierarchy =
-            salesCube.lookupHierarchy(
-                new IdImpl.NameSegmentImpl("Store", Quoting.UNQUOTED),
-                false);
+            salesCube.getHierarchies().stream().filter(candidate -> candidate.getName().equals("Store"))
+                .findFirst().orElse(null); // a cube without a Store hierarchy has no members to forget here
         CacheControl cacheControl = connection.getCacheControl(null);
         if (hierarchy != null) {
             cacheControl.flush(cacheControl.createMemberSet(hierarchy.getAllMember(), true));

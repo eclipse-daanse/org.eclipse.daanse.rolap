@@ -99,6 +99,7 @@ import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Cal
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.Level;
 import org.eclipse.daanse.rolap.mapping.model.olap.dimension.hierarchy.level.MemberProperty;
 import org.eclipse.daanse.rolap.mapping.model.provider.util.CwmHelper;
+import org.eclipse.daanse.olap.metadata.model.CachePolicyDef;
 
 /**
  * Translates a rolap mapping catalog into the OLAP catalog description: the OLAP half (cubes, dimensions,
@@ -473,6 +474,11 @@ public final class MappingConnector {
             builder.hidden();
         }
         describe(builder, cube);
+        // cache=false is the alias for daanse:cache.cells=off: the cube keeps no cells, its members stay kept -- the
+        // flag has meant aggregated values since Mondrian 3
+        if (!cube.isCache()) {
+            builder.cache(new CachePolicyDef(true, false));
+        }
         if (cube.getSource() != null) {
             builder.facts(relational.facts(cube, MappingConnector::usageName));
         }
