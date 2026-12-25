@@ -52,7 +52,6 @@ import org.eclipse.daanse.olap.api.query.Quoting;
 import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.query.component.IdImpl;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -2814,6 +2813,10 @@ class ParentChildHierarchyTest {
      */
     @Test
     void testParentChildDescendantsLeavesTop(Context<?> context) {
+        // A distance past the deepest level stands for that level (as Analysis Services answers in its parent-child
+        // hierarchy of employees): a parent whose employees stand on the deepest level has them at distance 2, so the
+        // filter keeps only parents whose part of the tree ends above it. Mondrian found nobody at distance 2 and
+        // listed ten parents of 23 and 19 employees.
         MdxAssert.assertThatQuery(context.getConnectionWithDefaultRole(),
 "with set [Leaves] as 'Descendants([Employees].[All Employees], 15, LEAVES)'\n"
             + " set [Parents] as 'Generate([Leaves], {[Employees].CurrentMember.Parent})'\n"
@@ -2827,26 +2830,26 @@ class ParentChildHierarchyTest {
             + "Axis #1:\n"
             + "{[Measures].[Number of Employees]}\n"
             + "Axis #2:\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck]}\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Joy Sincich]}\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Bertha Jameson]}\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Florence Vonholt]}\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Eddie Holmes]}\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Mary Solimena].[Matthew Hunter].[Gerald Drury]}\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Libby Allen]}\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Bonnie Bruno]}\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Jose Bernard].[Mary Hunt].[Angela Bowers]}\n"
-            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Pedro Castillo].[Charles Macaluso].[Barbara Wallin].[Michael Bruha]}\n"
-            + "Row #0: 23\n"
-            + "Row #1: 23\n"
-            + "Row #2: 23\n"
-            + "Row #3: 23\n"
-            + "Row #4: 23\n"
-            + "Row #5: 23\n"
-            + "Row #6: 19\n"
-            + "Row #7: 19\n"
-            + "Row #8: 19\n"
-            + "Row #9: 19\n");
+            + "{[Employees].[Employee].[Sheri Nowmer].[Darren Stanz]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Shauna Wyro].[Bunny McCown]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Kevin Armstrong].[Danielle Johnson]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Laurie Borges].[Nathan Muenich].[Dick Brummer]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Roberta Damstra]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Rebecca Kanagaki]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Donna Arnold]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Michael Spence].[Daniel Wolter].[Michael John Troyer].[Mary Sandidge]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Michael Spence].[Daniel Wolter].[Michael John Troyer].[Monk Skonnard]}\n"
+            + "{[Employees].[Employee].[Sheri Nowmer].[Michael Spence].[Daniel Wolter].[Michael John Troyer].[Christopher Beck]}\n"
+            + "Row #0: 5\n"
+            + "Row #1: 3\n"
+            + "Row #2: 3\n"
+            + "Row #3: 3\n"
+            + "Row #4: 3\n"
+            + "Row #5: 2\n"
+            + "Row #6: 2\n"
+            + "Row #7: \n"
+            + "Row #8: \n"
+            + "Row #9: \n");
     }
 
     @Test
@@ -2872,7 +2875,7 @@ class ParentChildHierarchyTest {
             + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[Michelle Adams]}\n"
             + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[Donahue Steen]}\n"
             + "{[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply].[Beverly Baker].[Jacqueline Wyllie].[Ralph Mccoy].[Anne Tuck].[John Baker]}\n"
-            + "Row #0: #null\n"
+            + "Row #0: \n"
             + "Row #1: All Employees\n"
             + "Row #2: Sheri Nowmer\n"
             + "Row #3: Derrick Whelply\n"
@@ -3500,13 +3503,11 @@ expected);
      * <a href="http://jira.pentaho.org/browse/MONDRIAN-441">MONDRIAN-441,
      * "Parent-child hierarchies: &lt;Join&gt; used in dimension"</a>.
      */
+    @Disabled("MONDRIAN-441: a parent-child hierarchy over a join (bridge table)")
     @Test
     @RolapContextTest(catalog = { CatalogSupplier.class, SchemaModifiersEmf.ParentChildHierarchyTestModifier11.class },
             database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
     void testBridgeTable(Context<?> context) {
-        if (!Bug.Bug441Fixed) {
-            return;
-        }
         // The test case in the bug has a new table "bri_store_employee". For
         // convenience of configuration, we replace that with an InlineTable
         // here.

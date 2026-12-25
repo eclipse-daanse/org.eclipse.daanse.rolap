@@ -30,6 +30,7 @@ package org.eclipse.daanse.rolap.common.nativize;
 import org.eclipse.daanse.rolap.common.binding.StarMeasureGroupBinding;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -38,15 +39,17 @@ import java.util.function.BooleanSupplier;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.catalog.CatalogReader;
+import org.eclipse.daanse.olap.api.element.Hierarchy;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
 import org.eclipse.daanse.olap.api.query.component.FunctionCall;
-import org.eclipse.daanse.olap.api.query.component.Literal;
+import org.eclipse.daanse.olap.api.query.component.NumericLiteral;
 import org.eclipse.daanse.olap.api.query.component.MemberExpression;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.olap.fun.VanishesWithFacts;
 import org.eclipse.daanse.olap.query.component.MdxVisitorImpl;
 import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
 import org.eclipse.daanse.rolap.common.constraint.CalculatedMemberExpander;
@@ -329,13 +332,6 @@ protected boolean restrictMemberTypes() {
     }
   }
 
-  /**
-   * What the condition evaluates to for a member whose measure cells are all
-   * empty. Comparisons over a non-literal operand are FALSE there (the calc
-   * comparisons collapse MDX NULL to false), IsEmpty is TRUE, NOT/AND/OR
-   * follow Kleene logic; anything unrecognized is UNKNOWN and treated as
-   * potentially true by the caller.
-   */
   /** Whether the filter condition names a measure: only then does the native SQL join the fact table. */
   static boolean readsAMeasure( Expression filterExpr ) {
     final AtomicBoolean measure = new AtomicBoolean( false );
@@ -352,7 +348,16 @@ protected boolean restrictMemberTypes() {
     return measure.get();
   }
 
-  private static EmptyVerdict conditionMayAcceptEmpty( Expression exp ) {
+  /**
+   * What the condition evaluates to for a member whose measure cells are all
+   * empty. An empty cell compares as nought (SSAS; the comparison calcs do the
+   * same), so a comparison is decided by the values its operands have on an
+   * empty cell: {@code [m] > 0} is false there, {@code [m] < 50000} and
+   * {@code [m] >= 0} are true. IsEmpty is TRUE, NOT/AND/OR follow Kleene logic;
+   * anything unrecognized is UNKNOWN and treated as potentially true by the
+   * caller.
+   */
+  private static EmptyVerdict conditionMayAcceptEmpty( Expression exp, Set<Hierarchy> filtered ) {
     if ( !( exp instanceof FunctionCall call ) ) {
       return EmptyVerdict.UNKNOWN;
     }
@@ -360,37 +365,143 @@ protected boolean restrictMemberTypes() {
     Expression[] callArgs = call.getArgs();
     switch ( name ) {
     case "()":
-      return callArgs.length == 1 ? conditionMayAcceptEmpty( callArgs[0] ) : EmptyVerdict.UNKNOWN;
+      return callArgs.length == 1 ? conditionMayAcceptEmpty( callArgs[0], filtered ) : EmptyVerdict.UNKNOWN;
     case "NOT":
-      return conditionMayAcceptEmpty( callArgs[0] ).not();
+      return conditionMayAcceptEmpty( callArgs[0], filtered ).not();
     case "AND": {
-      EmptyVerdict l = conditionMayAcceptEmpty( callArgs[0] );
-      EmptyVerdict r = conditionMayAcceptEmpty( callArgs[1] );
+      EmptyVerdict l = conditionMayAcceptEmpty( callArgs[0], filtered );
+      EmptyVerdict r = conditionMayAcceptEmpty( callArgs[1], filtered );
       if ( l == EmptyVerdict.FALSE || r == EmptyVerdict.FALSE ) {
         return EmptyVerdict.FALSE;
       }
       return l == EmptyVerdict.TRUE && r == EmptyVerdict.TRUE ? EmptyVerdict.TRUE : EmptyVerdict.UNKNOWN;
     }
     case "OR": {
-      EmptyVerdict l = conditionMayAcceptEmpty( callArgs[0] );
-      EmptyVerdict r = conditionMayAcceptEmpty( callArgs[1] );
+      EmptyVerdict l = conditionMayAcceptEmpty( callArgs[0], filtered );
+      EmptyVerdict r = conditionMayAcceptEmpty( callArgs[1], filtered );
       if ( l == EmptyVerdict.TRUE || r == EmptyVerdict.TRUE ) {
         return EmptyVerdict.TRUE;
       }
       return l == EmptyVerdict.FALSE && r == EmptyVerdict.FALSE ? EmptyVerdict.FALSE : EmptyVerdict.UNKNOWN;
     }
-    case "IsEmpty":
-      return EmptyVerdict.TRUE;
+    case "IsEmpty": {
+      // IsEmpty(1) is false everywhere; IsEmpty([m]) holds where m vanishes with the facts
+      OnEmpty argument = callArgs.length == 1 ? onEmpty( callArgs[0], filtered ) : null;
+      if ( argument == null ) {
+        return EmptyVerdict.UNKNOWN;
+      }
+      return argument.empty() ? EmptyVerdict.TRUE : EmptyVerdict.FALSE;
+    }
     case ">", "<", ">=", "<=", "=", "<>": {
-      // false on empty as soon as one operand reads a cell; a pure
-      // literal-vs-literal comparison is constant and stays UNKNOWN
-      boolean cellDependent = !( callArgs[0] instanceof Literal )
-          || !( callArgs[1] instanceof Literal );
-      return cellDependent ? EmptyVerdict.FALSE : EmptyVerdict.UNKNOWN;
+      if ( callArgs.length != 2 ) {
+        return EmptyVerdict.UNKNOWN;
+      }
+      OnEmpty left = onEmpty( callArgs[0], filtered );
+      OnEmpty right = onEmpty( callArgs[1], filtered );
+      if ( left == null || right == null || !( left.empty() || right.empty() ) ) {
+        // an operand of unknown value, or no operand reading a cell: the comparison is no question of empty cells
+        return EmptyVerdict.UNKNOWN;
+      }
+      double a = left.compared();
+      double b = right.compared();
+      boolean holds = switch ( name ) {
+      case ">" -> a > b;
+      case "<" -> a < b;
+      case ">=" -> a >= b;
+      case "<=" -> a <= b;
+      case "=" -> a == b;
+      default -> a != b;
+      };
+      return holds ? EmptyVerdict.TRUE : EmptyVerdict.FALSE;
     }
     default:
       return EmptyVerdict.UNKNOWN;
     }
+  }
+
+  /** The hierarchies whose members the filter reads. */
+  private static Set<Hierarchy> filteredHierarchies( CrossJoinArg[] cjArgs ) {
+    Set<Hierarchy> hierarchies = new HashSet<>();
+    for ( CrossJoinArg arg : cjArgs ) {
+      if ( arg.getLevel() != null ) {
+        hierarchies.add( arg.getLevel().getHierarchy() );
+      }
+    }
+    return hierarchies;
+  }
+
+  /** The value of a numeric operand on a member without facts: empty, or a number. */
+  private record OnEmpty( boolean empty, double value ) {
+
+    /** What a comparison sees: an empty cell is nought. */
+    double compared() {
+      return empty ? 0.0 : value;
+    }
+  }
+
+  /**
+   * The value an operand has where the member's measure cells are empty, or null when it cannot be told from the
+   * formula: a number literal is itself; a measure is empty when it vanishes with the facts
+   * ({@link VanishesWithFacts}); {@code -x} and {@code (x)} follow x; {@code x * y} is
+   * empty when a factor is, {@code x / y} when the numerator is; {@code x + y}, {@code x - y} are empty when both are,
+   * an empty one beside a number counts as nought. A tuple of fixed members is empty with its measure when it fixes
+   * none of the filtered hierarchies (it reads the cell of the filtered member there).
+   */
+  private static OnEmpty onEmpty( Expression exp, Set<Hierarchy> filtered ) {
+    if ( exp instanceof NumericLiteral literal ) {
+      return literal.getValue() == null ? null : new OnEmpty( false, literal.getValue().doubleValue() );
+    }
+    if ( exp instanceof MemberExpression memberExpr ) {
+      Member member = memberExpr.getMember();
+      return member.isMeasure() && VanishesWithFacts.of( member )
+          ? new OnEmpty( true, 0.0 ) : null;
+    }
+    if ( !( exp instanceof FunctionCall call ) ) {
+      return null;
+    }
+    Expression[] callArgs = call.getArgs();
+    String name = call.getOperationAtom().name();
+    if ( callArgs.length == 1 && ( "()".equals( name ) || "-".equals( name ) ) ) {
+      OnEmpty inner = onEmpty( callArgs[0], filtered );
+      return inner == null || "()".equals( name ) || inner.empty() ? inner : new OnEmpty( false, -inner.value() );
+    }
+    if ( "()".equals( name ) && callArgs.length > 1 ) {
+      boolean vanishes = false;
+      for ( Expression element : callArgs ) {
+        if ( !( element instanceof MemberExpression memberExpr ) ) {
+          return null;
+        }
+        Member member = memberExpr.getMember();
+        if ( member.isMeasure() ) {
+          if ( !VanishesWithFacts.of( member ) ) {
+            return null;
+          }
+          vanishes = true;
+        } else if ( filtered.contains( member.getHierarchy() ) ) {
+          return null;
+        }
+      }
+      return vanishes ? new OnEmpty( true, 0.0 ) : null;
+    }
+    if ( callArgs.length != 2 ) {
+      return null;
+    }
+    OnEmpty a = onEmpty( callArgs[0], filtered );
+    OnEmpty b = onEmpty( callArgs[1], filtered );
+    if ( a == null || b == null ) {
+      return null;
+    }
+    return switch ( name ) {
+    case "*" -> a.empty() || b.empty() ? new OnEmpty( true, 0.0 ) : new OnEmpty( false, a.value() * b.value() );
+    // a number over an empty denominator is infinite, with the sign of the number (DivideCalc): 0 / empty is +INF
+    // there, where 0.0 / 0.0 is NaN and failed every comparison
+    case "/" -> a.empty() ? new OnEmpty( true, 0.0 )
+        : b.empty() ? new OnEmpty( false, Math.copySign( Double.POSITIVE_INFINITY, a.value() ) )
+        : new OnEmpty( false, a.value() / b.value() );
+    case "+" -> a.empty() && b.empty() ? new OnEmpty( true, 0.0 ) : new OnEmpty( false, a.compared() + b.compared() );
+    case "-" -> a.empty() && b.empty() ? new OnEmpty( true, 0.0 ) : new OnEmpty( false, a.compared() - b.compared() );
+    default -> null;
+    };
   }
 
   @Override
@@ -450,12 +561,13 @@ protected NativeEvaluator createEvaluator( EvaluatorImpl evaluator, FunctionDefi
       return null;
     }
     if ( !evaluator.isNonEmpty() && readsAMeasure( filterExpr )
-      && conditionMayAcceptEmpty( filterExpr ) != EmptyVerdict.FALSE ) {
+      && conditionMayAcceptEmpty( filterExpr, filteredHierarchies( cjArgs ) ) != EmptyVerdict.FALSE ) {
       // A condition that names a measure makes the native SQL inner-join the fact table, so members WITHOUT fact rows
-      // never appear -- correct only when the condition is false for an empty cell (comparisons collapse MDX NULL to
-      // false). A condition that can be true on empty (IsEmpty, negations over comparisons) stays on the calc engine
-      // unless NON EMPTY drops those members anyway. A condition over member properties alone (Caption MATCHES) joins
-      // no fact (isJoinRequired) and reads every member of the dimension table.
+      // never appear -- correct only when the condition is false for an empty cell (an empty cell compares as nought:
+      // [m] > 0 is false there, [m] < 50000 true). A condition that can be true on empty (IsEmpty, negations over
+      // comparisons) stays on the calc engine unless NON EMPTY drops those members anyway. A condition over member
+      // properties alone (Caption MATCHES) joins no fact (isJoinRequired) and reads every member of the dimension
+      // table.
       return null;
     }
 

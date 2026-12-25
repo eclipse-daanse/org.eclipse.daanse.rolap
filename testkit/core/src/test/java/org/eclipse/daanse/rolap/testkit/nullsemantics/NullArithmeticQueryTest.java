@@ -58,7 +58,9 @@ class NullArithmeticQueryTest {
     void nullPlusOneIsOne() {
         Cell cell = result.getCell(new int[] { 1 });
         assertFalse(cell.isNull());
-        assertEquals(Double.valueOf(1.0), cell.getValue(), "NULL + 1 = 1 (NULL treated as 0 in addition)");
+        // a whole number, as Analysis Services adds whole numbers
+        assertEquals(1, ((Number) cell.getValue()).intValue(), "NULL + 1 = 1 (NULL treated as 0 in addition)");
+        assertEquals(Short.valueOf((short) 1), cell.getValue(), "NULL + 1 keeps the literal's type");
     }
 
     @Test

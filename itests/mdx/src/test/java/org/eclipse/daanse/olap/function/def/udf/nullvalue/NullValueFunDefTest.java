@@ -45,7 +45,7 @@ class NullValueFunDefTest {
             + " select {[Measures].[Foo]} on columns from " + cubeName).getCell(new int[] { 0 });
         s=c.getFormattedValue();
 
-        assertEquals("false", s);
+        assertEquals("true", s);   // two empties compare as two noughts
 
         boolean hasException = false;
         try {

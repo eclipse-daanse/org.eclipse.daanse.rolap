@@ -248,8 +248,8 @@ class DrillThroughTest {
         Result result = executeQuery(connection,
             "with member [Product].[My Food]\n"
             + " AS [Product].[Food], FORMAT_STRING = '#,###'\n"
-            + "SELECT [Measures].[Unit Sales] * [Gender].[M] on 0,\n"
-            + " [Marital Status].[S] * [Product].[My Food] on 1\n"
+            + "SELECT {[Measures].[Unit Sales]} * [Gender].[M] on 0,\n"
+            + " {[Marital Status].[S]} * [Product].[My Food] on 1\n"
             + "from [Sales]");
         Cell cell = result.getCell(new int[] {0, 0});
         assertTrue(cell.canDrillThrough());
@@ -259,7 +259,7 @@ class DrillThroughTest {
         result = executeQuery(connection,
             "with member [Product].[My Food]\n"
             + " AS [Product].[Food], FORMAT_STRING = '#,###'\n"
-            + "SELECT [Measures].[Unit Sales] * [Gender].[M] on 0,\n"
+            + "SELECT {[Measures].[Unit Sales]} * [Gender].[M] on 0,\n"
             + " [Marital Status].[S] on 1\n"
             + "from [Sales]\n"
             + "where [Product].[My Food]");
@@ -271,8 +271,8 @@ class DrillThroughTest {
         result = executeQuery(connection,
             "with member [Product].[My Food]\n"
             + " AS Aggregate({[Product].[Food]}), FORMAT_STRING = '#,###'\n"
-            + "SELECT [Measures].[Unit Sales] * [Gender].[M] on 0,\n"
-            + " [Marital Status].[S] * [Product].[My Food] on 1\n"
+            + "SELECT {[Measures].[Unit Sales]} * [Gender].[M] on 0,\n"
+            + " {[Marital Status].[S]} * [Product].[My Food] on 1\n"
             + "from [Sales]");
         cell = result.getCell(new int[] {0, 0});
         assertTrue(cell.canDrillThrough());
@@ -283,8 +283,8 @@ class DrillThroughTest {
             "with member [Product].[My Food Drink]\n"
             + " AS Aggregate({[Product].[Food], [Product].[Drink]}),\n"
             + "       FORMAT_STRING = '#,###'\n"
-            + "SELECT [Measures].[Unit Sales] * [Gender].[M] on 0,\n"
-            + " [Marital Status].[S] * [Product].[My Food Drink] on 1\n"
+            + "SELECT {[Measures].[Unit Sales]} * [Gender].[M] on 0,\n"
+            + " {[Marital Status].[S]} * [Product].[My Food Drink] on 1\n"
             + "from [Sales]");
         cell = result.getCell(new int[] {0, 0});
         assertFalse(cell.canDrillThrough());
@@ -297,7 +297,7 @@ class DrillThroughTest {
             "with member [Product].[My Food Drink]\n"
             + " AS Aggregate({[Product].[Food], [Product].[Drink]}),\n"
             + "       FORMAT_STRING = '#,###'\n"
-            + "SELECT [Measures].[Unit Sales] * [Gender].[M] on 0,\n"
+            + "SELECT {[Measures].[Unit Sales]} * [Gender].[M] on 0,\n"
             + " [Marital Status].[S] on 1\n"
             + "from [Sales]\n"
             + "where [Product].[My Food Drink]");

@@ -18,9 +18,9 @@ import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatQu
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 @RolapContextTest(FoodmartTestInstance.class)
@@ -49,11 +49,13 @@ class IsEmptyFunDefTest {
         assertThatExpr(connection, "Sales",
             "[Gender].CurrentMember.Parent.NextMember IS NULL")
             .isTrue();
+    }
 
-        if ( !Bug.Bug207Fixed ) {
-            return;
-        }
-
+    /** MONDRIAN-207: a tuple with a NULL member and IS EMPTY / IS NULL; the empty set counts 0. */
+    @Test
+    @Disabled("MONDRIAN-207: IS EMPTY and IS NULL of tuples with a NULL member")
+    void testIsEmptyOfTuplesWithANullMember(Context<?> context) {
+        Connection connection = context.getConnectionWithDefaultRole();
         // When resolving a tuple's value in the cube, if there is
         // at least one NULL member in the tuple should return a
         // NULL cell value.

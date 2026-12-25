@@ -25,7 +25,6 @@ package org.eclipse.daanse.test.clearview;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.common.ConfigConstants;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.junit.jupiter.api.Test;
 
@@ -63,16 +62,14 @@ public class SummaryTest extends ClearViewBase {
             setName(name);
             diffRepos.setCurrentTestCaseName(name);
 
-            if (!Bug.Bug785Fixed
-                    && (getName().equals("testRankExpandNonNative")
+            if ((getName().equals("testRankExpandNonNative")
                     || getName().equals("testCountExpandNonNative")
                     || getName().equals("testCountOverTimeExpandNonNative"))
                     && context.getConfigValue(ConfigConstants.ENABLE_NATIVE_CROSS_JOIN, ConfigConstants.ENABLE_NATIVE_CROSS_JOIN_DEFAULT_VALUE, Boolean.class)) {
                 // Tests give wrong results if native crossjoin is disabled.
                 return;
             }
-            if (!Bug.Bug2452Fixed
-                    && (getName().equals("testRankExpandNonNative"))
+            if ((getName().equals("testRankExpandNonNative"))
                     && !context.getConfigValue(ConfigConstants.ENABLE_NATIVE_CROSS_JOIN, ConfigConstants.ENABLE_NATIVE_CROSS_JOIN_DEFAULT_VALUE, Boolean.class)) {
                 // Tests give wrong results if native crossjoin is disabled.
                 return;

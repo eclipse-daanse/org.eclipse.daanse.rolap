@@ -42,7 +42,6 @@ import org.eclipse.daanse.olap.api.result.Axis;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.rolap.common.NativeEvaluationUnsupportedException;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.olap.evaluator.EvaluatorImpl;
 import org.eclipse.daanse.olap.result.NonEmptyResult;
 import org.eclipse.daanse.rolap.common.result.RolapResult;
@@ -107,15 +106,7 @@ class NonEmptyTest extends BatchTestCase {
     // in the query. Native evaluation returns the females before males,
     // which is probably a reflection of the database ordering.
     //
-    if ( Bug.Bug584Fixed ) {
-      checkNative(context,
-        4,
-        4,
-        "SELECT non empty { CrossJoin( "
-          + "  {Gender.M, Gender.F}, "
-          + "  { [Marital Status].[Marital Status].members } "
-          + ") } on 0 from sales" );
-    }
+    // MONDRIAN-584: native evaluation returns the members in database order, not the order the query lists them
   }
 
   @Test
@@ -2848,11 +2839,11 @@ class NonEmptyTest extends BatchTestCase {
    * Tests the behavior if you have NON EMPTY on both axes, and the default member of a hierarchy is not 'all' or the
    * first child.
    */
+  @Disabled("MONDRIAN-229: NON EMPTY on both axes with a default member that is neither All nor the first child")
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   void testNonEmptyWithWeirdDefaultMember(Context<?> context)  {
-    // Bug.Bug229Fixed is a compile-time-constant false, so this test always
-    // returned here; the rest of the (schema-mutating) body was unreachable.
+    // MONDRIAN-229: the body was never reachable and is gone; the case stays named until it is written anew.
   }
 
   @Test
@@ -3320,12 +3311,10 @@ class NonEmptyTest extends BatchTestCase {
   /**
    * Tests bug 1791609, "CrossJoin non empty optimizer eliminates calculated member".
    */
+  @Disabled("MONDRIAN-328: the NON EMPTY crossjoin optimizer eliminates a calculated member")
   @Test
   @RolapConfig(key = ConfigConstants.LEVEL_PRE_CACHE_THRESHOLD, value = "0", type = Integer.class)
   void testBug1791609NonEmptyCrossJoinEliminatesCalcMember(Context<?> context)  {
-    if ( !Bug.Bug328Fixed ) {
-      return;
-    }
     // From the bug:
     //   With NON EMPTY (mondrian.rolap.nonempty) behavior set to true
     //   the following mdx return no result. The same mdx returns valid
@@ -3470,8 +3459,7 @@ class NonEmptyTest extends BatchTestCase {
           + "Row #1: 159,167.84\n"
           + "Row #1: 142,277.07\n"
           + "Row #1: 263,793.22\n" );
-    // Bug.Bug446Fixed is a compile-time-constant false, so the second half of
-    // this test (re-running with EnableNativeNonEmpty=true) was unreachable.
+    // MONDRIAN-446: the second half (again with EnableNativeNonEmpty=true) was never reachable and is gone.
   }
 
   @Test

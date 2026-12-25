@@ -95,7 +95,7 @@ class StrToMemberFunDefTest {
         // Null member is returned
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "StrToMember(\"[Marital Status].[Separated]\").Name")
-            .returns( "#null" );
+            .returns( "" );
 
         // Use longest valid prefix, so get [Time].[Weekly] rather than just
         // [Time].

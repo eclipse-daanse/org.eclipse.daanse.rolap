@@ -36,6 +36,14 @@ class AFilterAndASlicerSetReadAsTheCellsDoTest {
         return result.getAxes()[axis].getPositions().size();
     }
 
+    @Test
+    void notIsEmptyOfAConstantKeepsTheCitiesWithoutFacts(Context<?> context) {
+        assertThat(positions(context, "SELECT {} ON COLUMNS, Filter(Descendants([Store].[Store].[All Stores],"
+                + " [Store].[Store].[Store City]), (NOT ([Measures].[Grocery Sqft] >= 10000) AND NOT (IsEmpty(1))))"
+                + " ON ROWS FROM [Store]", 1)).isEqualTo(positions(context, "SELECT {} ON COLUMNS,"
+                        + " Filter(Descendants([Store].[Store].[All Stores], [Store].[Store].[Store City]),"
+                        + " NOT ([Measures].[Grocery Sqft] >= 10000)) ON ROWS FROM [Store]", 1));
+    }
 
     @Test
     void noMonthIsTheYear(Context<?> context) {

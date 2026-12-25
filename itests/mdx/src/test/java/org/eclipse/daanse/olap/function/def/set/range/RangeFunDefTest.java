@@ -58,10 +58,32 @@ class RangeFunDefTest {
      */
     @Test
     void testNullRange(Context<?> context) {
+        // a range to NULL runs to the end of the level, as Analysis Services reads it (Mondrian gave the empty set)
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales",
             "[Time].[1997].[Q1].[2] : NULL")
-            .returns( //[Time].[1997].[Q2].[5]
-            "" ); // Empty Set
+            .returns("[Time].[Time].[1997].[Q1].[2]" + "\n"
+                + "[Time].[Time].[1997].[Q1].[3]" + "\n"
+                + "[Time].[Time].[1997].[Q2].[4]" + "\n"
+                + "[Time].[Time].[1997].[Q2].[5]" + "\n"
+                + "[Time].[Time].[1997].[Q2].[6]" + "\n"
+                + "[Time].[Time].[1997].[Q3].[7]" + "\n"
+                + "[Time].[Time].[1997].[Q3].[8]" + "\n"
+                + "[Time].[Time].[1997].[Q3].[9]" + "\n"
+                + "[Time].[Time].[1997].[Q4].[10]" + "\n"
+                + "[Time].[Time].[1997].[Q4].[11]" + "\n"
+                + "[Time].[Time].[1997].[Q4].[12]" + "\n"
+                + "[Time].[Time].[1998].[Q1].[1]" + "\n"
+                + "[Time].[Time].[1998].[Q1].[2]" + "\n"
+                + "[Time].[Time].[1998].[Q1].[3]" + "\n"
+                + "[Time].[Time].[1998].[Q2].[4]" + "\n"
+                + "[Time].[Time].[1998].[Q2].[5]" + "\n"
+                + "[Time].[Time].[1998].[Q2].[6]" + "\n"
+                + "[Time].[Time].[1998].[Q3].[7]" + "\n"
+                + "[Time].[Time].[1998].[Q3].[8]" + "\n"
+                + "[Time].[Time].[1998].[Q3].[9]" + "\n"
+                + "[Time].[Time].[1998].[Q4].[10]" + "\n"
+                + "[Time].[Time].[1998].[Q4].[11]" + "\n"
+                + "[Time].[Time].[1998].[Q4].[12]");
     }
 
     /**
@@ -168,18 +190,33 @@ class RangeFunDefTest {
 
     @Test
     void testRangeBoundedByNull(Context<?> context) {
+        // the last member's NextMember is the null member, an open end: the range runs to the end of the level
+        // (Analysis Services, range-null-computed, Mondrian: empty)
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales",
             "[Gender].[F] : [Gender].[M].NextMember")
             .returns(
-            "" );
+            "[Gender].[Gender].[F]\n"
+                + "[Gender].[Gender].[M]" );
     }
 
     @Test
     void testRangeBoundedByNullLarge(Context<?> context) {
+        // the All member's PrevMember is the null member, an open end: the range runs from the start of the level
+        // (Analysis Services, range-null-computed, Mondrian: empty)
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales",
             "[Customers].PrevMember : [Customers].[USA].[OR]")
-            .returns(
-            "" );
+            .returns("[Customers].[Customers].[Canada].[BC]" + "\n"
+                + "[Customers].[Customers].[Mexico].[DF]" + "\n"
+                + "[Customers].[Customers].[Mexico].[Guerrero]" + "\n"
+                + "[Customers].[Customers].[Mexico].[Jalisco]" + "\n"
+                + "[Customers].[Customers].[Mexico].[Mexico]" + "\n"
+                + "[Customers].[Customers].[Mexico].[Oaxaca]" + "\n"
+                + "[Customers].[Customers].[Mexico].[Sinaloa]" + "\n"
+                + "[Customers].[Customers].[Mexico].[Veracruz]" + "\n"
+                + "[Customers].[Customers].[Mexico].[Yucatan]" + "\n"
+                + "[Customers].[Customers].[Mexico].[Zacatecas]" + "\n"
+                + "[Customers].[Customers].[USA].[CA]" + "\n"
+                + "[Customers].[Customers].[USA].[OR]");
     }
 
     @Test

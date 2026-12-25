@@ -32,7 +32,7 @@ class NameFunDefTest {
         // member name
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "[Store].DefaultMember.Name").returns( "All Stores" );
         // name of null member
-        assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "[Store].Parent.Name").returns( "#null" );
+        assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "[Store].Parent.Name").returns( "" );
     }
 
 }

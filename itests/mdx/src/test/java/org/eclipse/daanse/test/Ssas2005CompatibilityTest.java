@@ -387,7 +387,7 @@ class Ssas2005CompatibilityTest {
         //   specified.
         assertThatQuery(context.getConnectionWithDefaultRole(), "select [Product].Members on 0\n"
             + "from [Warehouse and Sales]")
-            .throwsMessage("It may contains more than one hierarchy. Specify the hierarchy explicitly.");
+            .throwsMessage("contains more than one hierarchy, therefore the hierarchy must be explicitly specified");
     }
 
     /**
@@ -503,13 +503,27 @@ class Ssas2005CompatibilityTest {
             + "  {Ytd()}) on 0,\n"
             + " [Products].Children on 1\n"
             + "from [Warehouse and Sales]").returnsGrid(
+            // the SSAS answer: Ytd() in the context of a member of the second time hierarchy gives that
+            // hierarchy's periods; this used to pin an empty axis
             "Axis #0:\n"
             + "{}\n"
             + "Axis #1:\n"
+            + "{[Time].[Time2].[1997].[Q1]}\n"
+            + "{[Time].[Time2].[1997].[Q2]}\n"
+            + "{[Time].[Time2].[1997].[Q3]}\n"
             + "Axis #2:\n"
             + "{[Product].[Products].[Drink]}\n"
             + "{[Product].[Products].[Food]}\n"
-            + "{[Product].[Products].[Non-Consumable]}\n");
+            + "{[Product].[Products].[Non-Consumable]}\n"
+            + "Row #0: 5,976\n"
+            + "Row #0: 5,895\n"
+            + "Row #0: 6,065\n"
+            + "Row #1: 47,809\n"
+            + "Row #1: 44,825\n"
+            + "Row #1: 47,440\n"
+            + "Row #2: 12,506\n"
+            + "Row #2: 11,890\n"
+            + "Row #2: 12,343\n");
     }
 
     @Test
@@ -551,7 +565,7 @@ class Ssas2005CompatibilityTest {
         //    specified.
         assertThatQuery(context.getConnectionWithDefaultRole(), "select [Time].Members on 0\n"
             + "from [Warehouse and Sales]")
-            .throwsMessage("It may contains more than one hierarchy. Specify the hierarchy explicitly.");
+            .throwsMessage("contains more than one hierarchy, therefore the hierarchy must be explicitly specified");
     }
 
     @Disabled //TODO need investigate
@@ -623,7 +637,7 @@ class Ssas2005CompatibilityTest {
         //   specified.
         assertThatQuery(context.getConnectionWithDefaultRole(), "select Ascendants([Product]) on 0\n"
             + "from [Warehouse and Sales]")
-            .throwsMessage("It may contains more than one hierarchy. Specify the hierarchy explicitly");
+            .throwsMessage("contains more than one hierarchy, therefore the hierarchy must be explicitly specified");
         // Works for [Store], which has only one hierarchy.
         // TODO: check SSAS
         assertThatQuery(context.getConnectionWithDefaultRole(),
@@ -947,7 +961,7 @@ class Ssas2005CompatibilityTest {
         //   therefore the hierarchy must be explicitly specified.
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "[Time].Parent.UniqueName").throwsMessage(
-            "It may contains more than one hierarchy. Specify the hierarchy explicitly");
+            "contains more than one hierarchy, therefore the hierarchy must be explicitly specified");
     }
 
     @Disabled //TODO need investigate

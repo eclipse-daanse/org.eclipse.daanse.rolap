@@ -34,7 +34,7 @@ class TupleToStrFunDefTest {
 
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "TupleToStr([Time])")
-            .throwsMessage( "Could not Calculate the default hierarchy of the given dimension 'Time'. It may contains more than one hierarchy. Specify the hierarchy explicitly." );
+            .throwsMessage( "The 'Time' dimension contains more than one hierarchy, therefore the hierarchy must be explicitly specified" );
 
         // Applied to a hierarchy
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
@@ -46,10 +46,11 @@ class TupleToStrFunDefTest {
             "TupleToStr([Store].[USA].[OR])")
             .returns( "[Store].[Store].[USA].[OR]" );
 
-        // Applied to a member (extra set of parens)
+        // Applied to a member in parentheses: that is the member, not a 1-tuple, so no parentheses are written -
+        // as SSAS answers; Mondrian wrote "([Store].[Store].[USA].[OR])"
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "TupleToStr(([Store].[USA].[OR]))")
-            .returns( "([Store].[Store].[USA].[OR])" );
+            .returns( "[Store].[Store].[USA].[OR]" );
 
         // Now, applied to a tuple
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",

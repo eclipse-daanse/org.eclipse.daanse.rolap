@@ -203,7 +203,7 @@ class ParallelPeriodFunDefTest {
                 + "{[Time].[Time].[1997].[Q3].[8]}\n"
                 + "Axis #1:\n"
                 + "{[Measures].[Foo]}\n"
-                + "Row #0: [Time].[Time].[#null]\n" );
+                + "Row #0: \n" );
 
         // one parameter, level 1 above member
         assertThatQuery(context.getConnectionWithDefaultRole(),
@@ -245,7 +245,7 @@ class ParallelPeriodFunDefTest {
                 + "{[Time].[Time].[1997].[Q3]}\n"
                 + "Axis #1:\n"
                 + "{[Measures].[Foo]}\n"
-                + "Row #0: [Time].[Time].[#null]\n" );
+                + "Row #0: \n" );
     }
 
     @Test

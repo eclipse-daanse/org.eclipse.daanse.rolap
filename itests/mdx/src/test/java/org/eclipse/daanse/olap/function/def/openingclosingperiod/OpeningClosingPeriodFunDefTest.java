@@ -178,7 +178,7 @@ class OpeningClosingPeriodFunDefTest {
                 + "{[Time].[Time].[1997].[Q2].[4]}\n"
                 + "Row #0: [Time].[Time].[1997].[Q4]\n"
                 + "Row #1: [Time].[Time].[1997].[Q2].[6]\n"
-                + "Row #2: [Time].[Time].[#null]\n"
+                + "Row #2: \n"
                 // MSAS returns "" here.
                 + "" );
     }

@@ -2303,12 +2303,6 @@ class SchemaTest {
     void testSnowflakeHierarchyValidationNotNeeded(Context<?> context) {
         // this test breaks when using aggregates at the moment
         // due to a known limitation
-        if ((context.getConfigValue(ConfigConstants.READ_AGGREGATES, ConfigConstants.READ_AGGREGATES_DEFAULT_VALUE ,Boolean.class)
-             || context.getConfigValue(ConfigConstants.USE_AGGREGATES, ConfigConstants.USE_AGGREGATES_DEFAULT_VALUE ,Boolean.class))
-            && !Bug.Bug361Fixed)
-        {
-            return;
-        }
         /*
         class TestSnowflakeHierarchyValidationNotNeededModifier extends PojoMappingModifier{
             public TestSnowflakeHierarchyValidationNotNeededModifier(org.eclipse.daanse.rolap.mapping.model.catalog.Catalog catalog) {
@@ -9510,20 +9504,6 @@ class SchemaTest {
             }
         }
         */
-        if (Bug.Bug361Fixed) {
-            assertThatQuery(context.getConnectionWithDefaultRole(),
-                "select\n"
-                + " {[Time2].[1997]} on columns,\n"
-                + " {[Time].[1997].[Q3]} on rows\n"
-                + "From [Sales Two Dimensions]").returnsGrid(
-                "Axis #0:\n"
-                + "{}\n"
-                + "Axis #1:\n"
-                + "{[Time2].[1997]}\n"
-                + "Axis #2:\n"
-                + "{[Time].[1997].[Q3]}\n"
-                + "Row #0: 16,266\n");
-        }
     }
 
     public static class TestLevelTableAttributeAsViewModifierEmf implements CatalogMappingSupplier {
@@ -11796,8 +11776,7 @@ class SchemaTest {
     void testBugMondrian482(Context<?> context) {
         // until bug MONDRIAN-495, "Table filter concept does not support
         // dialects." is fixed, this test case only works on MySQL
-        if (!Bug.Bug495Fixed
-            && getDatabaseProduct(getDialect(context.getConnectionWithDefaultRole()).name())
+        if (getDatabaseProduct(getDialect(context.getConnectionWithDefaultRole()).name())
             != MYSQL)
         {
             return;

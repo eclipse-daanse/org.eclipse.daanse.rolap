@@ -29,7 +29,6 @@ import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatAx
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatQuery;
 
 import org.eclipse.daanse.olap.api.Context;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;
@@ -249,19 +248,6 @@ public class AsAliasFunDefTest {
 				  } on 1
 				from [Sales]""").returnsGrid(result);
 
-	}
-
-	@Test
-	void testAsWithAsterics(Context<?> context) {
-		// Bug MONDRIAN-648 causes 'AS' to have lower precedence than '*'.
-		if (Bug.Bug648Fixed) {
-			// Note that 'as' has higher precedence than '*'.
-			assertThatQuery(context.getConnectionWithDefaultRole(), """
-					select
-					  Measures.[Unit Sales] * [Gender].Members as t on 0,
-					  {t} on 1
-					from [Sales]""").returnsGrid("xxxxx");
-		}
 	}
 
 	@Test

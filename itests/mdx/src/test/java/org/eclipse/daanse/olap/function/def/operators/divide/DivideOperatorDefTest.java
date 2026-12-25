@@ -33,7 +33,7 @@ class DivideOperatorDefTest {
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", NullNumericExpr + " / " + NullNumericExpr).returns( "" );
 
         // default behavior (NullDenominatorProducesNull = false)
-        assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "-2 / " + NullNumericExpr).returns( "Infinity" );
+        assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "-2 / " + NullNumericExpr).returns( "-Infinity" ); // the sign of the numerator, as SSAS answers
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "0 / 0").returns( "NaN" );
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "-3 / (2 - 2)").returns( "-Infinity" );
 

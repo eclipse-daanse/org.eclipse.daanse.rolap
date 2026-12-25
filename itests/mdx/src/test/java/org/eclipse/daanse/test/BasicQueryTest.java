@@ -588,7 +588,7 @@ public class BasicQueryTest {
     assertThatQuery(connection, "SELECT {[Measures].[Unit Sales]} ON COLUMNS,\n" + " {[Gender].MEMBERS} ON ROWS\n"
         + "FROM [Sales]\n" + "WHERE {[Marital Status].[S],\n" + "       [Product]}")
             .throwsMessage(
-        "All arguments to function '{}' must have same hierarchy." );
+        "All arguments to function '{}' must have the same hierarchy" );
 
     // expression which evaluates to a set with zero members used to be an
     // error - now it's ok; cells are null because they are aggregating over
@@ -642,7 +642,7 @@ public class BasicQueryTest {
     assertThatQuery(connection, "SELECT {[Measures].[Unit Sales]} ON COLUMNS,\n" + " {[Gender].[Gender].MEMBERS} ON ROWS\n"
         + "FROM [Sales]\n" + "WHERE {[Marital Status].[S],\n" + "       [Product]}")
             .throwsMessage(
-        "All arguments to function '{}' must have same hierarchy." );
+        "All arguments to function '{}' must have the same hierarchy" );
 
     // two members of same dimension in columns and rows
     assertThatQuery(connection, "SELECT CrossJoin(\n" + "  {[Measures].[Unit Sales]},\n" + "  {[Gender].[Gender].[M]}) ON COLUMNS,\n"
@@ -829,22 +829,25 @@ public class BasicQueryTest {
             .returnsGrid( "xxx" );
   }
 
+  /**
+   * An empty "Dairy ever" compares as 0, so the set holds every customer who never bought dairy
+   * (Mondrian's two-valued comparison left it empty); the grid of 7 895 rows is asserted by its count.
+   */
   @Test
   public void _testDairy(Context<?> context) {
     assertThatQuery(context.getConnectionWithDefaultRole(), "with\n"
-        + "  member [Product].[Product].[Non dairy] as '[Product].[Product].[All Products] - [Product].[Product].[Food].[Dairy]'\n"
         + "  member [Measures].[Dairy ever] as 'sum([Time].[Time].members, ([Measures].[Unit Sales],[Product].[Product].[Food]"
         + ".[Dairy]))'\n"
         + "  set [Customers who never bought dairy] as 'filter([Customers].[Customers].members, [Measures].[Dairy ever] = 0)'\n"
-        + "select\n" + " {[Measures].[Unit Sales], [Measures].[Dairy ever]}  on columns,\n"
-        + "  [Customers who never bought dairy] on rows\n" + "from Sales")
+        + "  member [Measures].[Never dairy] as 'Count([Customers who never bought dairy])'\n"
+        + "select\n" + " {[Measures].[Never dairy]}  on columns\n"
+        + "from Sales")
             .returnsGrid(
         "Axis #0:\n"
         + "{}\n"
         + "Axis #1:\n"
-        + "{[Measures].[Unit Sales]}\n"
-        + "{[Measures].[Dairy ever]}\n"
-        + "Axis #2:\n");
+        + "{[Measures].[Never dairy]}\n"
+        + "Row #0: 7,895\n");
   }
 
   @Test
@@ -1552,15 +1555,16 @@ public class BasicQueryTest {
         + "from [Store]" + "where [Store].[USA].[CA]")
             .returnsGrid(
 
+        // the hidden Fact Count is in no member list, as Analysis Services lists them; Mondrian listed it
         "Axis #0:\n" + "{[Store].[Store].[USA].[CA]}\n" + "Axis #1:\n" + "{[Measures].[Store Sqft]}\n"
-            + "{[Measures].[Grocery Sqft]}\n" + "{[Measures].[Fact Count]}\n" + "Axis #2:\n"
+            + "{[Measures].[Grocery Sqft]}\n" + "Axis #2:\n"
             + "{[Store Type].[Store Type].[All Store Types]}\n" + "{[Store Type].[Store Type].[Deluxe Supermarket]}\n"
             + "{[Store Type].[Store Type].[Gourmet Supermarket]}\n" + "{[Store Type].[Store Type].[HeadQuarters]}\n"
             + "{[Store Type].[Store Type].[Mid-Size Grocery]}\n" + "{[Store Type].[Store Type].[Small Grocery]}\n"
-            + "{[Store Type].[Store Type].[Supermarket]}\n" + "Row #0: 69,764\n" + "Row #0: 44,868\n" + "Row #0: 5\n" + "Row #1: \n"
-            + "Row #1: \n" + "Row #1: \n" + "Row #2: 23,688\n" + "Row #2: 15,337\n" + "Row #2: 1\n" + "Row #3: \n"
-            + "Row #3: \n" + "Row #3: 1\n" + "Row #4: \n" + "Row #4: \n" + "Row #4: \n" + "Row #5: 22,478\n"
-            + "Row #5: 15,321\n" + "Row #5: 1\n" + "Row #6: 23,598\n" + "Row #6: 14,210\n" + "Row #6: 2\n" );
+            + "{[Store Type].[Store Type].[Supermarket]}\n" + "Row #0: 69,764\n" + "Row #0: 44,868\n" + "Row #1: \n"
+            + "Row #1: \n" + "Row #2: 23,688\n" + "Row #2: 15,337\n" + "Row #3: \n"
+            + "Row #3: \n" + "Row #4: \n" + "Row #4: \n" + "Row #5: 22,478\n"
+            + "Row #5: 15,321\n" + "Row #6: 23,598\n" + "Row #6: 14,210\n" );
   }
 
     @Test
@@ -4582,8 +4586,7 @@ public class BasicQueryTest {
   }
 
   /**
-   * Test format string values. Previously, a bug meant that string values were printed as is, never passed through the
-   * format string.
+   * A number goes through the format string; a text is shown as it is.
    */
     @Test
   void testFormatStringAppliedToStringValue(Context<?> context) {
@@ -4592,16 +4595,16 @@ public class BasicQueryTest {
         + "select [Measures].[Test] on 0\n" + "from [Sales]")
             .returnsGrid( "Axis #0:\n" + "{}\n" + "Axis #1:\n"
             + "{[Measures].[Test]}\n" + "Row #0: |23|arrow=up\n" );
-    // "23" as a string value: converted to lower case
+    // a text stays as it is under any FORMAT_STRING, as in SSAS ("Foo Bar" under "<", ">" and "|<|arrow=\"up\"" is
+    // "Foo Bar" on two servers)
     assertThatQuery( context.getConnectionWithDefaultRole(),"with member [Measures].[Test] as '\"23\"', FORMAT_STRING = '|<|arrow=\"up\"'\n"
         + "select [Measures].[Test] on 0\n" + "from [Sales]")
             .returnsGrid( "Axis #0:\n" + "{}\n" + "Axis #1:\n"
-            + "{[Measures].[Test]}\n" + "Row #0: |23|arrow=up\n" );
-    // string value "Foo Bar" -- converted to lower case
+            + "{[Measures].[Test]}\n" + "Row #0: 23\n" );
     assertThatQuery( context.getConnectionWithDefaultRole(),"with member [Measures].[Test] as '\"Foo \" || \"Bar\"', FORMAT_STRING = '|<|arrow=\"up\"'\n"
         + "select [Measures].[Test] on 0\n" + "from [Sales]")
             .returnsGrid( "Axis #0:\n" + "{}\n" + "Axis #1:\n"
-            + "{[Measures].[Test]}\n" + "Row #0: |foo bar|arrow=up\n" );
+            + "{[Measures].[Test]}\n" + "Row #0: Foo Bar\n" );
   }
 
   /**
@@ -5092,10 +5095,10 @@ public class BasicQueryTest {
     // dimensionality.
     assertThatQuery(connection, "select {[Measures].[Unit Sales], [Gender].Members} on 0,\n" + " [Store].[USA].Children on 1\n"
         + "from [Sales]")
-            .throwsMessage( "All arguments to function '{}' must have same hierarchy." );
+            .throwsMessage( "All arguments to function '{}' must have the same hierarchy" );
     assertThatQuery(connection, "select {[Marital Status].Members, [Gender].Members} on 0,\n" + " [Store].[USA].Children on 1\n"
         + "from [Sales]")
-            .throwsMessage( "All arguments to function '{}' must have same hierarchy." );
+            .throwsMessage( "All arguments to function '{}' must have the same hierarchy" );
   }
 
     @Test
@@ -5882,7 +5885,7 @@ public class BasicQueryTest {
     try {
       assertThatQuery(context.getConnectionWithDefaultRole(), mdx)
             .returnsGrid( "Axis #0:\n" + "{[Gender].[Gender].[M]}\n" + "{[Gender].[Gender].[F]}\n" + "Axis #1:\n"
-          + "{[Measures].[Gender Current Member]}\n" + "Row #0: #null\n" );
+          + "{[Measures].[Gender Current Member]}\n" + "Row #0: \n" );
     } catch ( OlapRuntimeException e ) {
       fail( "MondrianException is not expected" );
     } finally {

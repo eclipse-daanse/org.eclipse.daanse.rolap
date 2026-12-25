@@ -60,7 +60,7 @@ public class XtdFunDefTest {
 				[Time].[Time].[1997].[Q2].[4]""");
 
 		assertThatAxis(context.getConnectionWithDefaultRole(), "Sales", "Ytd([Store])")
-				.throwsMessage("Argument to function 'Ytd' must belong to Time hierarchy");
+				.throwsMessage("By default, a year level was expected. No such level was found in the cube.");
 
 		assertThatSetExpr(context.getConnectionWithDefaultRole(), "Sales", "Ytd()").dependsOn("[Time].[Time]", TimeWeekly);
 
@@ -140,7 +140,7 @@ public class XtdFunDefTest {
             .returns( "");
 
 		assertThatAxis(context.getConnectionWithDefaultRole(), "Sales", "Qtd([Store])")
-				.throwsMessage("Argument to function 'Qtd' must belong to Time hierarchy");
+				.throwsMessage("By default, a quarter level was expected. No such level was found in the cube.");
 	}
 
 	@Test
@@ -172,7 +172,7 @@ public class XtdFunDefTest {
             .returns( "");
 
 		assertThatAxis(context.getConnectionWithDefaultRole(), "Sales", "Mtd([Store])")
-				.throwsMessage("Argument to function 'Mtd' must belong to Time hierarchy");
+				.throwsMessage("By default, a month level was expected. No such level was found in the cube.");
 	}
 
 }

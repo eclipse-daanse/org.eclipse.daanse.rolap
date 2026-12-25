@@ -71,18 +71,17 @@ class UCaseFunDefTest {
 
     @Test
     void testUCaseWithNull(Context<?> context) {
-        try {
-            executeQuery(context.getConnectionWithDefaultRole(),
-                "select filter([Store].MEMBERS, "
-                    + " UCase(NULL) = \"\" "
-                    + "And [Store].CURRENTMEMBER.Name = \"Bellingham\") "
-                    + "on 0 from sales" );
-        } catch ( Exception e ) {
-            assertEquals( "No method with the signature UCase(NULL) matches known functions.",
-                e.getMessage() );
-            return;
-        }
-        fail( "DaanseException is expected here" );
+        // UCase(NULL) resolves and is NULL, and NULL compares as "": the filter keeps Bellingham
+        assertThatQuery(context.getConnectionWithDefaultRole(),
+            "select filter([Store].MEMBERS, "
+                + " UCase(NULL) = \"\" "
+                + "And [Store].CURRENTMEMBER.Name = \"Bellingham\") "
+                + "on 0 from sales")
+            .returnsGrid(
+            "Axis #0:\n"
+                + "{}\n"
+                + "Axis #1:\n"
+                + "{[Store].[Store].[USA].[WA].[Bellingham]}\n"
+                + "Row #0: 2,237\n");
     }
-
 }

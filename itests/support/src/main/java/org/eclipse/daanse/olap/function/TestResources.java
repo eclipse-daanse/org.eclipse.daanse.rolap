@@ -97,10 +97,13 @@ public class TestResources {
               + "[Beer and Wine].[Beer].[Good].[Good Imported Beer])";
 
     public static void checkNullOp(Connection connection, final String op ) {
-        assertThatExpr(connection, "Sales", " 0 " + op + " " + NullNumericExpr).isFalse();
-        assertThatExpr(connection, "Sales", NullNumericExpr + " " + op + " 0").isFalse();
+        // an empty operand compares as 0, two empties as two noughts; so =, >= and <= hold and >, <
+        // and <> do not (Mondrian answered false for every operator)
+        boolean holdsForEqual = op.contains("=") && !op.equals("<>");
+        assertThatExpr(connection, "Sales", " 0 " + op + " " + NullNumericExpr).returns(String.valueOf(holdsForEqual));
+        assertThatExpr(connection, "Sales", NullNumericExpr + " " + op + " 0").returns(String.valueOf(holdsForEqual));
         assertThatExpr(connection, "Sales",
-            NullNumericExpr + " " + op + " " + NullNumericExpr).isFalse();
+            NullNumericExpr + " " + op + " " + NullNumericExpr).returns(String.valueOf(holdsForEqual));
     }
 
     /**

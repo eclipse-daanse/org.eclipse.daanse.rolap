@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 class LenFunDefTest {
 
     @Test
+    // the length of NULL is NULL, not nought
     void testLenFunctionWithNullString(Context<?> context) {
         // SSAS2005 returns 0
         assertThatQuery(context.getConnectionWithDefaultRole(),
@@ -37,9 +38,9 @@ class LenFunDefTest {
                 + "{}\n"
                 + "Axis #1:\n"
                 + "{[Measures].[Bar]}\n"
-                + "Row #0: 0\n" );
+                + "Row #0: \n" );
         // same, but inline
-        assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "len(null)").returns( 0, 0 );
+        assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "len(null)").returns( "" );   // NULL, not nought
     }
 
 }

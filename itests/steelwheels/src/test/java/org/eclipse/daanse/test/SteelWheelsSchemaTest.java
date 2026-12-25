@@ -48,7 +48,6 @@ import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.common.Util;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.steelwheels.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.steelwheels.SteelWheelsDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.steelwheels.SteelWheelsTestInstance;
@@ -306,7 +305,7 @@ class SteelWheelsSchemaTest {
             + ".[Sales]', FORMAT_STRING = '#,###', SOLVE_ORDER=400\n"
             + "Select\n"
             + " {[Measures].[*FORMATTED_MEASURE_0]} on columns,"
-            + " [Product].[All Products] * [Customers].[All Customers] on "
+            + " {[Product].[All Products]} * [Customers].[All Customers] on "
             + "rows\n"
             + "From [SteelWheelsSales]");
     }
@@ -1291,11 +1290,17 @@ class SteelWheelsSchemaTest {
             + "[*BASE_MEMBERS_Measures] ON COLUMNS \n"
             + ",ORDER([*CJ_ROW_AXIS],[Time].CURRENTMEMBER.ORDERKEY,BASC,ANCESTOR([Time].CURRENTMEMBER,[Time].[Years]).ORDERKEY,BASC) ON ROWS \n"
             + "FROM [SteelWheelsSales]").returnsGrid(
+            // [Time].[PARAM].[qtr1] is no member: the null member, an open end -- the range runs from the start of the
+            // level to 2003 QTR2, as Analysis Services reads it (Mondrian gave the empty set)
             "Axis #0:\n"
             + "{}\n"
             + "Axis #1:\n"
             + "{[Measures].[*ZERO]}\n"
-            + "Axis #2:\n");
+            + "Axis #2:\n"
+            + "{[Time].[Time].[2003].[QTR1]}\n"
+            + "{[Time].[Time].[2003].[QTR2]}\n"
+            + "Row #0: 0\n"
+            + "Row #1: 0\n");
     }
 
     /**
@@ -1906,11 +1911,6 @@ class SteelWheelsSchemaTest {
     void testMondrian2411_3(Context<?> context) throws Exception {
         // Tests an admin query followed by a user query, but both are wrapped
         // with a no-op role in a union.
-        if ((context.getConfigValue(ConfigConstants.USE_AGGREGATES, ConfigConstants.USE_AGGREGATES_DEFAULT_VALUE ,Boolean.class)
-                    && !Bug.Bug2440Fixed))
-        {
-            return;
-        }
         assertThatQuery(context.getConnection(new ConnectionProps(List.of("Administrator Union"))),
             "WITH\n"
             + "SET [*NATIVE_CJ_SET_WITH_SLICER] AS 'FILTER([*BASE_MEMBERS__Customer_DimUsage.Customers Hierarchy_], NOT ISEMPTY ([Measures].[Price Each]))'\n"

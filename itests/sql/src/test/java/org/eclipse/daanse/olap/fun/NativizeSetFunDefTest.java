@@ -1364,9 +1364,9 @@ class NativizeSetFunDefTest extends BatchTestCase {
             + "  set [COG_OQP_INT_s1] as 'Crossjoin({[Product].[Product].[COG_OQP_INT_umg1]}, {[Customers].[Customers].DefaultMember})'\n"
             + "select {[Measures].[Unit Sales]} DIMENSION PROPERTIES PARENT_LEVEL, CHILDREN_CARDINALITY, PARENT_UNIQUE_NAME ON COLUMNS,\n"
             + "  NativizeSet(Generate({[Education Level].[Education Level].[Graduate Degree]}, "
-            + "Crossjoin(Head({([Education Level].[Education Level].CurrentMember)}, IIf((Count([COG_OQP_INT_s5], INCLUDEEMPTY) > 0), 1, 0)), "
+            + "Crossjoin(Head({[Education Level].[Education Level].CurrentMember}, IIf((Count([COG_OQP_INT_s5], INCLUDEEMPTY) > 0), 1, 0)), "
             + "Generate({[Marital Status].[Marital Status].[S]}, "
-            + "Crossjoin(Head({([Marital Status].[Marital Status].CurrentMember)}, "
+            + "Crossjoin(Head({[Marital Status].[Marital Status].CurrentMember}, "
             + "IIf((Count([COG_OQP_INT_s4], INCLUDEEMPTY) > 0), 1, 0)), [COG_OQP_INT_s3]), ALL)), ALL)) "
             + "DIMENSION PROPERTIES PARENT_LEVEL, CHILDREN_CARDINALITY, PARENT_UNIQUE_NAME ON ROWS\n"
             + "from [Sales]\n");

@@ -40,7 +40,7 @@ import org.eclipse.daanse.olap.check.model.check.LevelCheckResult;
 import org.eclipse.daanse.olap.check.model.check.MemberCheckResult;
 import org.eclipse.daanse.olap.check.model.check.OlapCheckSuite;
 import org.eclipse.daanse.olap.check.model.check.QueryCheckResult;
-import org.eclipse.daanse.olap.testkit.core.OlapCheckSuiteRunner;
+import org.eclipse.daanse.olap.check.runtime.api.OlapCheckSuiteRunner;
 import org.eclipse.daanse.rolap.mapping.instance.api.CatalogTestInstance;
 import org.eclipse.daanse.rolap.testkit.api.CatalogTestSpec;
 import org.eclipse.daanse.cwm.testkit.api.DatabaseCheckSuiteSupplier;

@@ -101,9 +101,18 @@ class CrossJoinFunDefTest {
 
     @Test
     void testCrossjoinAsteriskTuple(Context<?> context) {
+        // a member times a tuple has no set operand: a number where the axis needs a set, as in SSAS (Mondrian
+        // crossed them); with the member as a set the cross join stands
         assertThatQuery(context.getConnectionWithDefaultRole(),
             "select {[Measures].[Unit Sales]} ON COLUMNS, "
                 + "NON EMPTY [Store].[All Stores] "
+                + " * ([Product].[All Products], [Gender]) "
+                + " * [Customers].[All Customers] ON ROWS "
+                + "from [Sales]")
+            .throwsMessage("is not a set");
+        assertThatQuery(context.getConnectionWithDefaultRole(),
+            "select {[Measures].[Unit Sales]} ON COLUMNS, "
+                + "NON EMPTY {[Store].[All Stores]} "
                 + " * ([Product].[All Products], [Gender]) "
                 + " * [Customers].[All Customers] ON ROWS "
                 + "from [Sales]")
@@ -137,10 +146,18 @@ class CrossJoinFunDefTest {
                 + "{[Gender].[Gender].[M], [Marital Status].[Marital Status].[S], [Time].[Time].[1997].[Q2].[5]}" );
     }
 
+    /**
+     * Two members multiply, as in SSAS: * is a cross join only when an operand is a set. Mondrian crossed
+     * [Gender].[M] * [Marital Status].[S] here (three tuples); SSAS refuses a member times a member where a set is due
+     * (s4c). A set operand keeps the cross join.
+     */
     @Test
     void testCrossjoinAsteriskInsideBraces(Context<?> context) {
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales",
             "{[Gender].[M] * [Marital Status].[S] * [Time].[1997].[Q2].Children}")
+            .throwsMessage("No function matches signature");
+        assertThatAxis(context.getConnectionWithDefaultRole(), "Sales",
+            "{{[Gender].[M]} * [Marital Status].[S] * [Time].[1997].[Q2].Children}")
             .returns(
             "{[Gender].[Gender].[M], [Marital Status].[Marital Status].[S], [Time].[Time].[1997].[Q2].[4]}\n"
                 + "{[Gender].[Gender].[M], [Marital Status].[Marital Status].[S], [Time].[Time].[1997].[Q2].[5]}\n"

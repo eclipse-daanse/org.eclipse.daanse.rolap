@@ -45,7 +45,6 @@ import org.eclipse.daanse.olap.api.result.Axis;
 import org.eclipse.daanse.olap.api.result.Position;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.fun.sort.Sorter;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -173,10 +172,8 @@ public class PerformanceTest {
    * ResultStyle.LIST, 99+ seconds with ITERABLE (on DELL Latitude D630).
    */
   @Test
+  @Disabled("MONDRIAN-641: a large NON EMPTY result with ResultStyle.ITERABLE performs poorly")
   void testMondrianBug641(Context<?> context) {
-    if ( !Bug.Bug641Fixed ) {
-      return;
-    }
     long start = System.currentTimeMillis();
     Result result =
       executeQuery(context.getConnectionWithDefaultRole(),

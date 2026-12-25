@@ -29,7 +29,6 @@ import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatQu
 import org.assertj.core.api.Assertions;
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
@@ -535,7 +534,7 @@ class CompoundSlicerTest {
                         + "Row #1: 107,016\n"
                         + "Row #2: 109,521\n");
 
-        // sum list that contains duplicates: a duplicate adds no fact, as in Analysis Services
+        // sum list that contains duplicates: a duplicate adds no fact, as in SSAS
         assertThatQuery(context.getConnectionWithDefaultRole(),
                 "select [Measures].[Unit Sales] on 0,\n"
                         + "[Gender].Members on 1\n"
@@ -597,8 +596,8 @@ class CompoundSlicerTest {
                         + "Row #1: 18,715\n"
                         + "Row #2: 18,767\n");
 
-        // Sum list that contains a member and one of its descendants: the descendant adds no fact, as in Analysis
-        // Services; Mondrian double-counted (MONDRIAN-555).
+        // Sum list that contains a member and one of its descendants: the descendant adds no fact, as in SSAS
+        // Mondrian double-counted (MONDRIAN-555).
         assertThatQuery(context.getConnectionWithDefaultRole(),
                 "select [Measures].[Unit Sales] on 0,\n"
                         + "[Gender].Members on 1\n"
@@ -621,9 +620,10 @@ class CompoundSlicerTest {
                         + "Row #1: 18,715\n"
                         + "Row #2: 18,767\n");
 
-        // Mondrian double-counted here and said SSAS 2005 did too. Analysis Services reads an Aggregate member in
-        // the slicer as the facts its set covers: Beer lies below Drink and adds nothing, as in the set above; on an
-        // axis the same member adds up every member of its set.
+        // Mondrian double-counted here and said SSAS 2005 did too. SSAS 2008
+        // reads an Aggregate member in the slicer as the facts its set covers:
+        // Beer lies below Drink and adds nothing, as in the set above; on an axis
+        // the same member adds up every member of its set.
         assertThatQuery(context.getConnectionWithDefaultRole(),
                 "with member [Product].[Foo] as\n"
                         + "  Aggregate({\n"
@@ -671,30 +671,26 @@ class CompoundSlicerTest {
     }
 
     /**
-     * Slicer that is literal null.
-     * SSAS 2005 allows this, and returns null cells; Mondrian currently gives
-     * an error.
+     * Slicer that is literal null slices nothing: the cells are empty, no error -- as SSAS does
+     *.
      */
-    @Disabled //has not been fixed during creating Daanse project
     @Test
     void testSlicerContainsLiteralNull(Context<?> context) {
-        final String mdx =
+        assertThatQuery(context.getConnectionWithDefaultRole(),
                 "select [Measures].[Unit Sales] on 0,\n"
                         + "[Gender].Members on 1\n"
                         + "from [Sales]\n"
-                        + "where null";
-        if (Bug.Ssas2005Compatible) {
-            // SSAS returns a cell set containing null cells.
-            assertThatQuery(context.getConnectionWithDefaultRole(),
-                    mdx).returnsGrid(
-                    "xxx");
-        } else {
-            // Mondrian gives an error. This is not unreasonable. It is very
-            // low priority to make Mondrian consistent with SSAS 2005 in this
-            // behavior.
-            assertThatQuery(context.getConnectionWithDefaultRole(), mdx)
-                .throwsMessage("Function does not support NULL member parameter");
-        }
+                        + "where null").returnsGrid(
+                "Axis #0:\n"
+                        + "Axis #1:\n"
+                        + "{[Measures].[Unit Sales]}\n"
+                        + "Axis #2:\n"
+                        + "{[Gender].[Gender].[All Gender]}\n"
+                        + "{[Gender].[Gender].[F]}\n"
+                        + "{[Gender].[Gender].[M]}\n"
+                        + "Row #0: \n"
+                        + "Row #1: \n"
+                        + "Row #2: \n");
     }
 
     /**
@@ -1480,6 +1476,7 @@ class CompoundSlicerTest {
                 "Compound aggregated member should return same results with native filter on/off");
     }
 
+    // the relational way; the provider has no SQL
     @Test
     void testNativeFilterWithNullMember(Context<?> context) {
         // The [Store Sqft] attribute include a null member.  This member should not be excluded

@@ -43,7 +43,6 @@ import org.eclipse.daanse.olap.api.connection.ConnectionProps;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.rolap.common.NativeEvaluationUnsupportedException;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -875,8 +874,7 @@ class NativeSetEvaluationTest extends BatchTestCase {
    */
   @Test
   void testSlicerTuplesFullCrossJoin(Context<?> context) {
-    if ( !context.getConfigValue(ConfigConstants.ENABLE_NATIVE_CROSS_JOIN, ConfigConstants.ENABLE_NATIVE_CROSS_JOIN_DEFAULT_VALUE, Boolean.class)
-      && !Bug.Bug2452Fixed ) {
+    if ( !context.getConfigValue(ConfigConstants.ENABLE_NATIVE_CROSS_JOIN, ConfigConstants.ENABLE_NATIVE_CROSS_JOIN_DEFAULT_VALUE, Boolean.class) ) {
       // The NonEmptyCrossJoin in the TSET named set below returns
       // extra tuples due to MONDRIAN-2452.
       return;
@@ -1399,7 +1397,7 @@ class NativeSetEvaluationTest extends BatchTestCase {
     // MONDRIAN-2081
     assertThatQuery(context.getConnectionWithDefaultRole(),
       "select non empty [Customers].[USA].[WA].[Spokane].children  on 0, "
-        + "Time.[1997].[Q1].[1] * [Store].[USA].[WA].[Spokane] * Gender.F * [Marital Status].M on 1 from sales where\n"
+        + "{Time.[1997].[Q1].[1]} * [Store].[USA].[WA].[Spokane] * Gender.F * [Marital Status].M on 1 from sales where\n"
         + "{[Product].[Food].[Snacks].[Candy].[Gum].[Atomic].[Atomic Bubble Gum],\n"
         + "[Product].[Food].[Snacks].[Candy].[Gum].[Choice].[Choice Bubble Gum]}").returnsGrid(
       "Axis #0:\n"
@@ -1414,7 +1412,7 @@ class NativeSetEvaluationTest extends BatchTestCase {
         + "Row #0: 3\n" );
     assertThatQuery(context.getConnectionWithDefaultRole(),
       "select non empty [Customers].[USA].[WA].[Spokane].children on 0, "
-        + "Time.[1997].[Q1].[1] * [Store].[USA].[WA].[Spokane] * Gender.F *"
+        + "{Time.[1997].[Q1].[1]} * [Store].[USA].[WA].[Spokane] * Gender.F *"
         + "[Marital Status].M on 1 from sales where "
         + "   { [Product].[Food], [Product].[Drink] }").returnsGrid(
       "Axis #0:\n"
