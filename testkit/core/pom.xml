@@ -78,7 +78,7 @@
     </dependency>
     <dependency>
       <groupId>org.eclipse.daanse</groupId>
-      <artifactId>org.eclipse.daanse.olap.testkit.core</artifactId>
+      <artifactId>org.eclipse.daanse.olap.check.runtime</artifactId>
       <version>${revision}</version>
       <scope>compile</scope>
     </dependency>

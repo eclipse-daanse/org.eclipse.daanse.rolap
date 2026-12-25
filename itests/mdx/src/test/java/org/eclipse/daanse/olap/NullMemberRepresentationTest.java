@@ -33,15 +33,14 @@ import java.io.IOException;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.connection.Connection;
-import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;
 
 /**
- * <code>NullMemberRepresentationTest</code> tests the null member
- * custom representation feature supported via
- * {@link SystemWideProperties#NullMemberRepresentation} property.
+ * The null member in MDX functions: ClosingPeriod past the leaf and an item outside a set give the null member,
+ * whose unique name is empty, as in SSAS; the context's nullMemberRepresentation names members whose key the data
+ * leaves open, not the null member.
  * @author ajogleka
  */
 @RolapContextTest(FoodmartTestInstance.class)
@@ -67,9 +66,7 @@ class NullMemberRepresentationTest {
             + "{[Time].[Time].[1997].[Q2].[4]}\n"
             + "Row #0: [Time].[Time].[1997].[Q4]\n"
             + "Row #1: [Time].[Time].[1997].[Q2].[6]\n"
-            + "Row #2: [Time].[Time].["
-            + getNullMemberRepresentation()
-            + "]\n"
+            + "Row #2: \n"
             + "");
     }
 
@@ -80,24 +77,10 @@ class NullMemberRepresentationTest {
         Connection connection = context.getConnectionWithDefaultRole();
         assertThatExpr(connection, "Sales",
             "[Time].[1997].Children.Item(6).UniqueName")
-            .returns( "[Time].[Time].[" + getNullMemberRepresentation() + "]" );
+            .returns( "" );
         assertThatExpr(connection, "Sales",
             "[Time].[1997].Children.Item(-1).UniqueName")
-            .returns( "[Time].[Time].[" + getNullMemberRepresentation() + "]" );
-    }
-
-    void testNullMemberWithCustomRepresentation(Context<?> context) throws IOException {
-        Connection connection = context.getConnectionWithDefaultRole();
-        assertThatExpr(connection, "Sales",
-            "[Gender].[All Gender].Parent.UniqueName")
-            .returns( "[Gender].[" + getNullMemberRepresentation() + "]" );
-
-        assertThatExpr(connection, "Sales",
-            "[Gender].[All Gender].Parent.Name").returns( getNullMemberRepresentation() );
-    }
-
-    private String getNullMemberRepresentation() {
-        return RolapUtil.mdxNullLiteral();
+            .returns( "" );
     }
 
 }

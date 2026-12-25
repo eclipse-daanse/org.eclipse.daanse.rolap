@@ -227,7 +227,7 @@ class ParameterTest {
             "foo", null);
         assertParameterizedExprReturns(connection, "Sales",
             "Len(Parameter('foo', STRING, 'default'))",
-            "0",
+            "",   // the length of NULL is NULL
             "foo", null);
         assertParameterizedExprReturns(connection, "Sales",
             "Parameter('foo', STRING, 'default') = 'default'",
@@ -235,7 +235,7 @@ class ParameterTest {
             "foo", null);
         assertParameterizedExprReturns(connection, "Sales",
             "Parameter('foo', STRING, 'default') = ''",
-            "false",
+            "true",   // an empty text compares as ""
             "foo", null);
     }
 
@@ -267,7 +267,7 @@ class ParameterTest {
         // explicitly set parameter to null and you should not get default value
         assertParameterizedExprReturns(connection, "Sales",
             "Parameter('foo', [Gender], [Gender].[F]).Name",
-            "#null",
+            "",
             "foo", null);
         assertParameterizedExprReturns(connection, "Sales",
             "Parameter('foo', [Gender], [Gender].[F]).Hierarchy.Name",
@@ -378,7 +378,7 @@ class ParameterTest {
             + "{}\n"
             + "Axis #1:\n"
             + "{[Measures].[Foo]}\n"
-            + "Row #0: 0\n";
+            + "Row #0: \n";
         final String expect3 =
             "Axis #0:\n"
             + "{}\n"
@@ -497,7 +497,7 @@ class ParameterTest {
         // type of a param can be dimension, hierarchy, level but not member
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "Parameter(\"Foo\",[Time].[1997].[Q2],[Time].[1997],\"Foo\")").throwsMessage(
-            "Invalid type for parameter 'Foo'; expecting NUMERIC, STRING or a hierarchy");
+            "Invalid type for parameter 'Foo'; expecting NUMERIC, STRING, BOOLEAN, DATETIME or a hierarchy");
     }
 
     /**
@@ -577,7 +577,8 @@ class ParameterTest {
         Connection connection = context.getConnectionWithDefaultRole();
         assertThatExpr(connection, "Sales",
             "Parameter(\"Foo\",[Gender].DefaultMember.Hierarchy,[Gender].[M],\"Foo\")").throwsMessage(
-            "Invalid parameter 'Foo'. Type must be a NUMERIC, STRING, or a dimension, hierarchy or level");
+            "Invalid parameter 'Foo'. Type must be a NUMERIC, STRING, BOOLEAN, DATETIME, or a dimension, "
+            + "hierarchy or level");
     }
 
     /**

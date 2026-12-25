@@ -139,7 +139,7 @@ org.eclipse.daanse.olap.function.def.order.OrderContextCalc(type=SetType<MemberT
         org.eclipse.daanse.olap.function.def.set.children.ChildrenCalc(type=SetType<MemberType<hierarchy=[Product].[Product]>>, resultStyle=LIST, callCount=0, callMillis=0)
             org.eclipse.daanse.olap.calc.base.type.hierarchy.HierarchyCurrentMemberFixedCalc(type=MemberType<hierarchy=[Product].[Product]>, resultStyle=VALUE, callCount=0, callMillis=0)
         org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberValueCalc(type=SCALAR, resultStyle=VALUE, callCount=0, callMillis=0)
-            org.eclipse.daanse.olap.function.def.member.parentcalc.ParentFunDef$1(type=MemberType<hierarchy=[Product].[Product]>, resultStyle=VALUE, callCount=0, callMillis=0)
+            org.eclipse.daanse.olap.function.def.member.parentcalc.ParentCalc(type=MemberType<hierarchy=[Product].[Product]>, resultStyle=VALUE, callCount=0, callMillis=0)
                 org.eclipse.daanse.olap.calc.base.type.hierarchy.HierarchyCurrentMemberFixedCalc(type=MemberType<hierarchy=[Product].[Product]>, resultStyle=VALUE, callCount=0, callMillis=0)
 				""";
         // [Time].[1997] is constant, and is evaluated in a ContextCalc.
@@ -157,7 +157,7 @@ org.eclipse.daanse.olap.function.def.order.OrderCurrentMemberCalc(type=SetType<M
     org.eclipse.daanse.olap.function.def.set.children.ChildrenCalc(type=SetType<MemberType<hierarchy=[Product].[Product]>>, resultStyle=LIST, callCount=0, callMillis=0)
         org.eclipse.daanse.olap.calc.base.type.hierarchy.HierarchyCurrentMemberFixedCalc(type=MemberType<hierarchy=[Product].[Product]>, resultStyle=VALUE, callCount=0, callMillis=0)
     org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberValueCalc(type=SCALAR, resultStyle=VALUE, callCount=0, callMillis=0)
-        org.eclipse.daanse.olap.function.def.member.parentcalc.ParentFunDef$1(type=MemberType<hierarchy=[Product].[Product]>, resultStyle=VALUE, callCount=0, callMillis=0)
+        org.eclipse.daanse.olap.function.def.member.parentcalc.ParentCalc(type=MemberType<hierarchy=[Product].[Product]>, resultStyle=VALUE, callCount=0, callMillis=0)
             org.eclipse.daanse.olap.calc.base.type.hierarchy.HierarchyCurrentMemberFixedCalc(type=MemberType<hierarchy=[Product].[Product]>, resultStyle=VALUE, callCount=0, callMillis=0)
 						""";
         assertAxisCompilesTo(connection, expr, expected);
@@ -947,13 +947,16 @@ org.eclipse.daanse.olap.function.def.order.OrderContextCalc(type=SetType<MemberT
                     + "select \n"
                     + " Order([NECJ], [Store].currentMember.OrderKey, DESC) \n"
                     + "on 0 from [Sales]")
+            // Mondrian compared only the positions the key depends on (Store) and left the customers as written; SSAS
+            // orders every position by its hierarchy and the key decides within: the customers of CA before WA, Santa
+            // Monica before Woodland Hills
             .returnsGrid(
                 "Axis #0:\n"
                     + "{}\n"
                     + "Axis #1:\n"
-                    + "{[Customers].[Customers].[USA].[WA].[Issaquah].[Abe Tramel], [Store].[Store].[USA].[WA].[Seattle]}\n"
-                    + "{[Customers].[Customers].[USA].[CA].[Woodland Hills].[Abel Young], [Store].[Store].[USA].[CA]}\n"
                     + "{[Customers].[Customers].[USA].[CA].[Santa Monica].[Adeline Chun], [Store].[Store].[USA].[CA]}\n"
+                    + "{[Customers].[Customers].[USA].[CA].[Woodland Hills].[Abel Young], [Store].[Store].[USA].[CA]}\n"
+                    + "{[Customers].[Customers].[USA].[WA].[Issaquah].[Abe Tramel], [Store].[Store].[USA].[WA].[Seattle]}\n"
                     + "Row #0: 33\n"
                     + "Row #0: 75\n"
                     + "Row #0: 33\n" );

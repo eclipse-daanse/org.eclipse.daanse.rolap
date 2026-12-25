@@ -246,9 +246,11 @@ class DescendantsByLevelFunDefTest {
 
     @Test
     void testDescendantsMFarSelf(Context<?> context) {
+        // a distance past the deepest level stands for it, as Analysis Services answers; Mondrian
+        // answered nothing
         assertThatAxis(context.getConnectionWithDefaultRole(), "Sales",
             "Descendants([Time].[1997], 10000, Self)")
-            .returns( "" );
+            .returns( months );
     }
 
     @Test
@@ -584,8 +586,8 @@ class DescendantsByLevelFunDefTest {
 
         // Access beyond the list yields the Null member.
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
-            "[Time].[1997].Children.Item(6).UniqueName").returns( "[Time].[Time].[#null]" );
+            "[Time].[1997].Children.Item(6).UniqueName").returns( "" );
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
-            "[Time].[1997].Children.Item(-1).UniqueName").returns( "[Time].[Time].[#null]" );
+            "[Time].[1997].Children.Item(-1).UniqueName").returns( "" );
     }
 }

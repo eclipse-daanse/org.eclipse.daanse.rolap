@@ -67,6 +67,6 @@ class SetFunDefTest {
     private void assertQueryFailsInSetValidation(Connection connection, String query) {
         assertThatQuery(connection, query)
             .throwsMessage("All arguments to function '{}' "
-            + "must have same hierarchy");
+            + "must have the same hierarchy");
     }
 }

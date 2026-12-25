@@ -400,7 +400,7 @@ import org.eclipse.daanse.rolap.SchemaModifiersEmf;
             // SSAS 2005 does not have default hierarchies.
             assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
                 "[Time]").throwsMessage(
-                "Could not Calculate the default hierarchy of the given dimension 'Time'. It may contains more than one hierarchy. Specify the hierarchy explicitly.");
+                "The 'Time' dimension contains more than one hierarchy, therefore the hierarchy must be explicitly specified");
         } else {
             // Default to first hierarchy.
             assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "[Time]").returns( "266,773");
@@ -1481,7 +1481,7 @@ import org.eclipse.daanse.rolap.SchemaModifiersEmf;
      * <a href="http://jira.pentaho.com/browse/MONDRIAN-638">MONDRIAN-638</a>,
      * "Stack trace when grand total turned on". The cause of the problem were
      * negative SOLVE_ORDER values. We were incorrectly populating
-     * EvaluatorImpl.expandingMember from the parent evaluator, which made it
+     * RolapEvaluator.expandingMember from the parent evaluator, which made it
      * look like two evaluation contexts were expanding the same member.
      */
     @Test
@@ -1569,7 +1569,9 @@ import org.eclipse.daanse.rolap.SchemaModifiersEmf;
             + "{}\n"
             + "Axis #1:\n"
             + "{[Measures].[Foo]}\n"
-            + "Row #0: #ERR: org.eclipse.daanse.olap.fun.DaanseEvaluationException: wrtong typed, was: 123.0\n");
+            // the refusal names class, value and target; the literal 123 is an integer as in Analysis Services, so
+            // its text is 123 (Mondrian: 123.0)
+            + "Row #0: #ERR: org.eclipse.daanse.olap.fun.DaanseEvaluationException: Cannot convert java.lang.String '123' to Double\n");
 
         // unrelated to Mondrian852 we were occasionally seeing differences
         // in number of digits of the casted value based on whether the
@@ -1604,7 +1606,7 @@ import org.eclipse.daanse.rolap.SchemaModifiersEmf;
             + "{[Measures].[Unit Sales]}\n"
             + "{[Measures].[Tom1]}\n"
             + "Row #0: 21628.0, 20957.0, 23706.0, 20179.0\n"
-            + "Row #1: #ERR: org.eclipse.daanse.olap.fun.DaanseEvaluationException: wrtong typed, was: 45539.69, 44058.79, 50029.87, 42878.25\n");
+            + "Row #1: #ERR: org.eclipse.daanse.olap.fun.DaanseEvaluationException: Cannot convert java.lang.String '45539.69, 44058.79, 50029.87, 42878.25' to Double\n");
 
         // Solve orders to achieve what Tom intended.
         assertThatQuery(context.getConnectionWithDefaultRole(),

@@ -31,7 +31,6 @@ import static org.eclipse.daanse.rolap.testkit.assertions.Mdx.executeQuery;
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatAxis;
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatExpr;
 import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatQuery;
-import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
@@ -50,8 +49,8 @@ import org.eclipse.daanse.olap.api.result.Cell;
 import org.eclipse.daanse.olap.api.calc.profile.SimpleCalculationProfileWriter;
 import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
+import org.eclipse.daanse.rolap.testkit.junit.api.RolapConfig;
 import org.eclipse.daanse.olap.common.Util;
-import  org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.CatalogSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartDatabaseSupplier;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
@@ -76,7 +75,10 @@ import org.eclipse.daanse.test.FoodmartData;
  */
 @RolapContextTest(FoodmartTestInstance.class)
 public class FunctionTest {
-  private static final int NUM_EXPECTED_FUNCTIONS = 307;
+
+  // A tripwire against losing a function by accident, not a description of the set: it says how
+  // many resolvers the standard library registers today, and nothing about which they are.
+  private static final int NUM_EXPECTED_FUNCTIONS = 331;
 
   private static final String TimeWeekly = "[Time].[Weekly]";
 
@@ -172,13 +174,11 @@ public class FunctionTest {
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
       "[Gender].[All Gender].Parent.Children.Count").returns( "0" );
 
-    // MSAS returns "" here.
+    // the null member has no unique name or name in MDX: empty, as in SSAS
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
-      "[Gender].[All Gender].Parent.UniqueName").returns( "[Gender].[Gender].[#null]" );
-
-    // MSAS returns "" here.
+      "[Gender].[All Gender].Parent.UniqueName").returns( "" );
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
-      "[Gender].[All Gender].Parent.Name").returns( "#null" );
+      "[Gender].[All Gender].Parent.Name").returns( "" );
   }
 
   /**
@@ -636,10 +636,10 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
         + "Filter([Store].members, 0 = 0).Item(0).Item(0))").returns(
       "266,773" );
 
-    // MSAS returns error here.
+    // the item of an empty set is the null member, whose name is empty
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
       "Filter([Gender].members, 1 = 0).Item(0).Name").returns(
-      "#null" );
+      "" );
   }
 
   @Test
@@ -668,15 +668,15 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
         + " ([Gender].[M], [Marital Status])").returns( // not null
       "{[Gender].[Gender].[M], [Marital Status].[Marital Status].[All Marital Status]}" );
 
-    // The tuple constructor returns a null tuple if one of its
-    // arguments is null -- and the Item function returns null if the
-    // tuple is null.
+    // The tuple constructor returns a null tuple if one of its arguments is
+    // null -- and the Item function returns null if the tuple is null. (the
+    // name of the null member is empty)
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
       "([Gender].parent, [Marital Status]).Item(0).Name").returns(
-      "#null" );
+      "" );
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
       "([Gender].parent, [Marital Status]).Item(1).Name").returns(
-      "#null" );
+      "" );
   }
 
   @Test
@@ -858,10 +858,10 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
 
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
       "mod(4, 0)").throwsMessage(
-      "java.lang.ArithmeticException: / by zero" );
+      "Mod: the divisor must not be nought" );   // an error cell naming the function, not a raw exception
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
       "mod(0, 0)").throwsMessage(
-      "java.lang.ArithmeticException: / by zero" );
+      "Mod: the divisor must not be nought" );
   }
 
 
@@ -881,22 +881,17 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(3, \"yahoo\")").returns( "yyy" ); // SSAS agrees
     // Integer is converted to char by converting to string and taking first
     // character
-    if ( Bug.Ssas2005Compatible ) {
-      // SSAS2005 can implicitly convert an integer (32) to a string, and
-      // then to a char by taking the first character. Mondrian requires
-      // an explicit cast.
-      assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(3, 32)").returns( "333" );
-      assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(8, -5)").returns( "--------" );
-    } else {
-      assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(3, Cast(32 as string))").returns( "333" );
-      assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(8, Cast(-5 as string))").returns( "--------" );
-    }
+    // SSAS reads a number as its text; so does Daanse, with or without a Cast
+    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(3, 32)").returns( "333" );
+    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(8, -5)").returns( "--------" );
+    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(3, Cast(32 as string))").returns( "333" );
+    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(8, Cast(-5 as string))").returns( "--------" );
     // Error if length<0
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "String(0, 'x')").returns( "" ); // SSAS agrees
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
-      "String(-1, 'x')").throwsMessage( "NegativeArraySizeException" ); // SSAS agrees
+      "String(-1, 'x')").throwsMessage( "String: the number must not be negative" ); // an error cell naming the function
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
-      "String(-200, 'x')").throwsMessage( "NegativeArraySizeException" ); // SSAS agrees
+      "String(-200, 'x')").throwsMessage( "String: the number must not be negative" );
   }
 
   /**
@@ -945,7 +940,8 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
     // To integer (trivial)
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "0 + Cast(1 + 2 AS Integer)").returns( "3" );
     // To String
-    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "'' || Cast(1 + 2 AS String)").returns( "3.0" );
+    // Mondrian wrote 3.0; two whole numbers add up to a whole number, as Analysis Services adds them
+    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "'' || Cast(1 + 2 AS String)").returns( "3" );
     // To Boolean
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "1=1 AND Cast(1 + 2 AS Boolean)").returns( "true" );
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "1=1 AND Cast(1 - 1 AS Boolean)").returns( "false" );
@@ -957,7 +953,6 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
 
     // This case demonstrates the relative precedence of 'AS' in 'CAST'
     // and 'AS' for creating inline named sets. See also bug MONDRIAN-648.
-//    discard( Bug.Bug648Fixed );
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
       "'xxx' || Cast(1 = 1 AND 1 = 2 AS String)").returns(
       "xxxfalse" );
@@ -983,8 +978,8 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
     // Expect to return NULL
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "0 * Cast(NULL AS Numeric)").returns( "" );
 
-    // To String : Expect to return "null"
-    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "'' || Cast(NULL AS String)").returns( "null" );
+    // To String: NULL is the empty text in a concatenation, not the word "null"
+    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "'' || Cast(NULL AS String)").returns( "" );
 
     // To Boolean : Expect to return NULL, but since FunUtil.BooleanNull
     // does not implement three-valued boolean logic yet, this will return
@@ -994,7 +989,7 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
     // Double is not allowed as a type
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
       "Cast(1 AS Double)").throwsMessage(
-      "Unknown type 'Double'; values are NUMERIC, STRING, BOOLEAN" );
+      "Cast converts to String, Numeric, Integer, Boolean, DateTime, not to 'Double'" );
 
     // An integer constant is not allowed as a type
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
@@ -1112,7 +1107,7 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
       "select filter([Store].MEMBERS,"
         + "Left([Store].CURRENTMEMBER.Name, -20)=\"Bellingham\") "
         + "on 0 from sales").throwsMessage(
-      "StringIndexOutOfBoundsException: Range [0, -20) out of bounds for length 10" );
+      "Left: the length must not be negative" );   // an error cell naming the function
   }
 
   @Test
@@ -1172,29 +1167,18 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
   }
 
   @Test
-  void testMidFunctionWithStartIndexZeroFails(Context<?> context) {
-    // Note: SSAS 2005 treats start<=0 as 1, therefore gives different
-    // result for this query. We favor the VBA spec over SSAS 2005.
-    if ( Bug.Ssas2005Compatible ) {
-      assertThatQuery(context.getConnectionWithDefaultRole(),
-        "select filter([Store].MEMBERS,"
-          + "[Store].CURRENTMEMBER.Name = \"Bellingham\""
-          + "And Mid(\"Bellingham\", 0, 2) = \"Be\")"
-          + "on 0 from sales").returnsGrid(
-        "Axis #0:\n"
-          + "{}\n"
-          + "Axis #1:\n"
-          + "{[Store].[USA].[WA].[Bellingham]}\n"
-          + "Row #0: 2,237\n" );
-    } else {
-      assertThatQuery(context.getConnectionWithDefaultRole(),
-        "select filter([Store].MEMBERS,"
-          + "[Store].CURRENTMEMBER.Name = \"Bellingham\""
-          + "And Mid(\"Bellingham\", 0, 2) = \"Be\")"
-          + "on 0 from sales").throwsMessage(
-        "Invalid parameter. Start parameter of Mid function must be "
-          + "positive" );
-    }
+  void testMidFunctionWithStartIndexZeroCountsAsOne(Context<?> context) {
+    // SSAS treats a start of nought or less as one; so does Daanse.
+    assertThatQuery(context.getConnectionWithDefaultRole(),
+      "select filter([Store].MEMBERS,"
+        + "[Store].CURRENTMEMBER.Name = \"Bellingham\""
+        + "And Mid(\"Bellingham\", 0, 2) = \"Be\")"
+        + "on 0 from sales").returnsGrid(
+      "Axis #0:\n"
+        + "{}\n"
+        + "Axis #1:\n"
+        + "{[Store].[Store].[USA].[WA].[Bellingham]}\n"
+        + "Row #0: 2,237\n" );
   }
 
   @Test
@@ -1212,14 +1196,18 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
   }
 
   @Test
-  void testMidFunctionWithNegativeStartIndex(Context<?> context) {
+  void testMidFunctionWithNegativeStartIndexCountsAsOne(Context<?> context) {
+    // a negative start counts as one, as in SSAS
     assertThatQuery(context.getConnectionWithDefaultRole(),
       "select filter([Store].MEMBERS,"
         + "[Store].CURRENTMEMBER.Name = \"Bellingham\""
-        + "And Mid(\"Bellingham\", -20, 2) = \"\")"
-        + "on 0 from sales").throwsMessage(
-      "Invalid parameter. "
-        + "Start parameter of Mid function must be positive" );
+        + "And Mid(\"Bellingham\", -20, 2) = \"Be\")"
+        + "on 0 from sales").returnsGrid(
+      "Axis #0:\n"
+        + "{}\n"
+        + "Axis #1:\n"
+        + "{[Store].[Store].[USA].[WA].[Bellingham]}\n"
+        + "Row #0: 2,237\n" );
   }
 
   @Test
@@ -1341,7 +1329,7 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
   @Test
   void testVbaOverloading(Context<?> context) {
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "replace('xyzxyz', 'xy', 'a')").returns( "azaz" );
-    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "replace('xyzxyz', 'xy', 'a', 2)").returns( "xyzaz" );
+    assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "replace('xyzxyz', 'xy', 'a', 2)").returns( "yzaz" );   // VBA: the text from the start on
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales", "replace('xyzxyz', 'xy', 'a', 1, 1)").returns( "azxyz" );
   }
 
@@ -1350,7 +1338,7 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
   void testVbaExceptions(Context<?> context) {
     assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
       "right(\"abc\", -4)").throwsMessage(
-      "StringIndexOutOfBoundsException: Range [7, 3) out of bounds for length 3");
+      "Right: the length must not be negative");   // an error cell naming the function
   }
 
   @Test
@@ -1396,15 +1384,12 @@ org.eclipse.daanse.olap.calc.base.type.tuplebase.MemberArrayValueCalc(type=SCALA
     assertThatQuery(context.getConnectionWithDefaultRole(),
       "select OpeningPeriod() on columns from [Store]").throwsMessage(
       "'OpeningPeriod', no time dimension" );
-    assertThatQuery(context.getConnectionWithDefaultRole(),
-      "select OpeningPeriod([Store Type]) on columns from [Store]").throwsMessage(
-      "'OpeningPeriod', no time dimension" );
+    // OpeningPeriod([Store Type]) is no error any more: a hierarchy argument is that hierarchy's current
+    // member, the member overload (SSAS), and needs no time dimension
     assertThatQuery(context.getConnectionWithDefaultRole(),
       "select ClosingPeriod() on columns from [Store]").throwsMessage(
       "'ClosingPeriod', no time dimension" );
-    assertThatQuery(context.getConnectionWithDefaultRole(),
-      "select ClosingPeriod([Store Type]) on columns from [Store]").throwsMessage(
-      "'ClosingPeriod', no time dimension" );
+    // ClosingPeriod([Store Type]) likewise: the hierarchy's current member, no time dimension needed
     assertThatQuery(context.getConnectionWithDefaultRole(),
       "select ParallelPeriod() on columns from [Store]").throwsMessage(
       "'ParallelPeriod', no time dimension" );

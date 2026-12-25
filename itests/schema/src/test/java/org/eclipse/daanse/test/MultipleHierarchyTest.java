@@ -339,7 +339,7 @@ class MultipleHierarchyTest {
         //if (SystemWideProperties.instance().SsasCompatibleNaming) {
         if (true) {
             assertThatQuery(connection, query)
-                .throwsMessage("Could not Calculate the default hierarchy of the given dimension 'Time'. It may contains more than one hierarchy. Specify the hierarchy explicitly.");
+                .throwsMessage("The 'Time' dimension contains more than one hierarchy, therefore the hierarchy must be explicitly specified");
         } else {
             MdxAssert.assertThatQuery(connection,
 query).returnsGrid(

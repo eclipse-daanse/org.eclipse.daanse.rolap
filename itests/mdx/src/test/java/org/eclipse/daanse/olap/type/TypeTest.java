@@ -281,16 +281,16 @@ class TypeTest {
         Type type1 = tupleTypeSmaller.computeCommonType(tupleTypeLarger, null);
         assertNotNull(type1);
         assertTrue(type1 instanceof TupleType);
-        assertTrue(((TupleType) type1).elementTypes[0] instanceof MemberType);
-        assertTrue(((TupleType) type1).elementTypes[1] instanceof MemberType);
-        assertTrue(((TupleType) type1).elementTypes[2] instanceof ScalarType);
+        assertTrue(((TupleType) type1).elementTypes()[0] instanceof MemberType);
+        assertTrue(((TupleType) type1).elementTypes()[1] instanceof MemberType);
+        assertTrue(((TupleType) type1).elementTypes()[2] instanceof ScalarType);
 
         Type type2 = tupleTypeLarger.computeCommonType(tupleTypeSmaller, null);
         assertNotNull(type2);
         assertTrue(type2 instanceof TupleType);
-        assertTrue(((TupleType) type2).elementTypes[0] instanceof MemberType);
-        assertTrue(((TupleType) type2).elementTypes[1] instanceof MemberType);
-        assertTrue(((TupleType) type2).elementTypes[2] instanceof ScalarType);
+        assertTrue(((TupleType) type2).elementTypes()[0] instanceof MemberType);
+        assertTrue(((TupleType) type2).elementTypes()[1] instanceof MemberType);
+        assertTrue(((TupleType) type2).elementTypes()[2] instanceof ScalarType);
         assertEquals(type1, type2);
     }
 

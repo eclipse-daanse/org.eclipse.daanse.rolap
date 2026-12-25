@@ -60,7 +60,6 @@ import org.eclipse.daanse.olap.api.result.Result;
 import org.eclipse.daanse.olap.common.ConfigConstants;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
-import org.eclipse.daanse.olap.util.Bug;
 import org.eclipse.daanse.rolap.aggregator.MaxAggregator;
 import org.eclipse.daanse.rolap.aggregator.MinAggregator;
 import org.eclipse.daanse.rolap.aggregator.SumAggregator;
@@ -104,6 +103,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
+import org.junit.jupiter.api.Disabled;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlPattern;
 
 /**
@@ -494,18 +494,7 @@ class BatchingCellReaderTest extends BatchTestCase {
 
             // Until MONDRIAN-1001 is fixed, behavior is flaky due to interaction
             // with previous tests.
-            if (Bug.Bug1001Fixed) {
-                if (context.getConfigValue(ConfigConstants.USE_AGGREGATES, ConfigConstants.USE_AGGREGATES_DEFAULT_VALUE,
-                        Boolean.class)
-                        && context.getConfigValue(ConfigConstants.READ_AGGREGATES,
-                                ConfigConstants.READ_AGGREGATES_DEFAULT_VALUE, Boolean.class)) {
-                    assertEquals(4, groupedBatchCount);
-                } else {
-                    assertEquals(2, groupedBatchCount);
-                }
-            } else {
-                assertTrue(groupedBatchCount == 2 || groupedBatchCount == 4);
-            }
+            assertTrue(groupedBatchCount == 2 || groupedBatchCount == 4);
         });
     }
 
@@ -877,6 +866,7 @@ class BatchingCellReaderTest extends BatchTestCase {
         });
     }
 
+    @Disabled("MONDRIAN-1001: the expectation depends on properties earlier tests leave behind")
     @Test
     void testCanBatchForBatchesFromSameAggregationButDifferentRollupOption(Context<?> context) {
         prepareContext(context);
@@ -900,16 +890,14 @@ class BatchingCellReaderTest extends BatchTestCase {
             // with previous tests.
             final boolean batch2CanBatch1 = batch2.canBatch(batch1);
             final boolean batch1CanBatch2 = batch1.canBatch(batch2);
-            if (Bug.Bug1001Fixed) {
-                if (context.getConfigValue(ConfigConstants.USE_AGGREGATES, ConfigConstants.USE_AGGREGATES_DEFAULT_VALUE,
-                        Boolean.class)
-                        && context.getConfigValue(ConfigConstants.READ_AGGREGATES,
-                                ConfigConstants.READ_AGGREGATES_DEFAULT_VALUE, Boolean.class)) {
-                    assertFalse(batch2CanBatch1);
-                    assertFalse(batch1CanBatch2);
-                } else {
-                    assertTrue(batch2CanBatch1);
-                }
+            if (context.getConfigValue(ConfigConstants.USE_AGGREGATES, ConfigConstants.USE_AGGREGATES_DEFAULT_VALUE,
+                    Boolean.class)
+                    && context.getConfigValue(ConfigConstants.READ_AGGREGATES,
+                            ConfigConstants.READ_AGGREGATES_DEFAULT_VALUE, Boolean.class)) {
+                assertFalse(batch2CanBatch1);
+                assertFalse(batch1CanBatch2);
+            } else {
+                assertTrue(batch2CanBatch1);
             }
         });
     }

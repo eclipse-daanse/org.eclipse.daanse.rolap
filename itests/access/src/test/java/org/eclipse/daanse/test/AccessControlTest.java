@@ -201,16 +201,15 @@ class AccessControlTest {
 
       try {
 	  assertThatQuery(connection,
+          // the hidden Fact Count is in no member list, as Analysis Services lists them
           "SELECT {[Measures].Members} ON COLUMNS FROM [Warehouse2]").returnsGrid(
           "Axis #0:\n"
           + "{}\n"
           + "Axis #1:\n"
           + "{[Measures].[Measure2_0]}\n"
           + "{[Measures].[Measure2_1]}\n"
-          + "{[Measures].[Fact Count]}\n"
           + "Row #0: 89,043.253\n"
-          + "Row #0: 196,770.888\n"
-          + "Row #0: 4,070\n");
+          + "Row #0: 196,770.888\n");
       } catch (OlapRuntimeException e) {
         if (e.getCause().getLocalizedMessage()
             .contains(
@@ -224,16 +223,15 @@ class AccessControlTest {
 
       try {
 	  assertThatQuery(connection,
+          // the hidden Fact Count is in no member list, as Analysis Services lists them
           "SELECT {[Measures].Members} ON COLUMNS FROM [Warehouse1]").returnsGrid(
           "Axis #0:\n"
           + "{}\n"
           + "Axis #1:\n"
           + "{[Measures].[Measure1_0]}\n"
           + "{[Measures].[Measure1_1]}\n"
-          + "{[Measures].[Fact Count]}\n"
           + "Row #0: 89,043.253\n"
-          + "Row #0: 196,770.888\n"
-          + "Row #0: 4,070\n");
+          + "Row #0: 196,770.888\n");
       } catch (OlapRuntimeException e) {
         if (e.getCause().getLocalizedMessage()
             .contains(

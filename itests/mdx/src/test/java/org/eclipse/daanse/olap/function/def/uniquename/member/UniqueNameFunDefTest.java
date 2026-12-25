@@ -36,7 +36,7 @@ class UniqueNameFunDefTest {
     void testMemberUniqueNameOfNull(Context<?> context) {
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "[Measures].[Unit Sales].FirstChild.UniqueName")
-            .returns( "[Measures].[#null]" ); // MSOLAP gives "" here
+            .returns( "" ); // MSOLAP gives "" here
     }
 
 }

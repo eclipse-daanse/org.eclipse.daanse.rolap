@@ -57,19 +57,18 @@ class RankFunDefTest {
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "Rank([Store].[USA].[WA], {})")
             .returns( "0" );
-        // Null member not in set returns null.
+        // The null member stands nowhere in a set: 0, as Analysis Services answers; Mondrian
+        // returned an empty cell.
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "Rank([Store].Parent, "
                 + "{[Store].[USA].[OR],"
                 + " [Store].[USA].[CA],"
                 + " [Store].[USA]})")
-            .returns( "" );
-        // Null member in empty set. (MSAS returns an error "Formula error -
-        // dimension count is not valid - in the Rank function" but I think
-        // null is the correct behavior.)
+            .returns( "0" );
+        // Null member in empty set: 0 as well (Analysis Services cannot type the empty set here).
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "Rank([Gender].Parent, {})")
-            .returns( "" );
+            .returns( "0" );
         // Member occurs twice in set -- pick first
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "Rank([Store].[USA].[WA], \n"
@@ -96,13 +95,13 @@ class RankFunDefTest {
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "Rank(([Gender].[F], [Marital Status].[M]), \n" + "{})")
             .returns( "0" );
-        // Partially null tuple in set, returns null
+        // Partially null tuple in set: 0, as Analysis Services answers for a tuple holding the null member
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "Rank(([Gender].[F], [Marital Status].Parent), \n"
                 + "{([Gender].[F], [Marital Status].[S]),\n"
                 + " ([Gender].[M], [Marital Status].[S]),\n"
                 + " ([Gender].[F], [Marital Status].[M])})")
-            .returns( "" );
+            .returns( "0" );
     }
 
     @Test
@@ -244,13 +243,13 @@ class RankFunDefTest {
                 + " {[Gender].Members},"
                 + " [Measures].[Unit Sales])")
             .returns( "2" );
-        // Null member. Expression evaluates to null, therefore value does
-        // not appear in the list of values, therefore the rank is null.
+        // Null member: 0, as Analysis Services answers in the three argument form too; Mondrian
+        // returned an empty cell.
         assertThatExpr(context.getConnectionWithDefaultRole(), "Sales",
             "Rank([Gender].[All Gender].Parent,"
                 + " {[Gender].Members},"
                 + " [Measures].[Unit Sales])")
-            .returns( "" );
+            .returns( "0" );
         // Empty set. Value would appear after all elements in the empty set,
         // therefore rank is 1.
         // Note that SSAS gives error 'The first argument to the Rank function,
