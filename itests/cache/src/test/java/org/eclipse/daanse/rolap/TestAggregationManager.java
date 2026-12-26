@@ -926,6 +926,8 @@ class TestAggregationManager extends BatchTestCase {
      * <code>&lt;Member&gt;.Children</code> expression.
      */
     @Test
+    @RolapConfig(key = ConfigConstants.USE_AGGREGATES, value = "true", type = Boolean.class)
+    @RolapConfig(key = ConfigConstants.READ_AGGREGATES, value = "true", type = Boolean.class)
     void testAggMembers(Context<?> context) {
         prepareContext(context);
         if (context.getConfigValue(ConfigConstants.TEST_EXP_DEPENDENCIES, ConfigConstants.TEST_EXP_DEPENDENCIES_DEFAULT_VALUE, Integer.class) > 0) {
@@ -1828,6 +1830,8 @@ class TestAggregationManager extends BatchTestCase {
      * this test verifies the collapsed children code in SqlMemberSource
      */
     @Test
+    @RolapConfig(key = ConfigConstants.USE_AGGREGATES, value = "true", type = Boolean.class)
+    @RolapConfig(key = ConfigConstants.READ_AGGREGATES, value = "true", type = Boolean.class)
     void testCollapsedChildren(Context<?> context) {
         prepareContext(context);
         if (!(context.getConfigValue(ConfigConstants.USE_AGGREGATES, ConfigConstants.USE_AGGREGATES_DEFAULT_VALUE ,Boolean.class)
@@ -1866,8 +1870,8 @@ class TestAggregationManager extends BatchTestCase {
             "Axis #0:\n"
             + "{}\n"
             + "Axis #1:\n"
-            + "{[Gender].[F]}\n"
-            + "{[Gender].[M]}\n"
+            + "{[Gender].[Gender].[F]}\n"
+            + "{[Gender].[Gender].[M]}\n"
             + "Row #0: 131,558\n"
             + "Row #0: 135,215\n");
     }

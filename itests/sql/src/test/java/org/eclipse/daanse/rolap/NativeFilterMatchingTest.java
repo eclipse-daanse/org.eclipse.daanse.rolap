@@ -330,15 +330,16 @@ class NativeFilterMatchingTest extends BatchTestCase {
     @RolapContextTest(catalog = { CatalogSupplier.class, TestMatchesWithAccessControlModifierEmf.class },
             database = FoodmartDatabaseSupplier.class, data = FoodmartData.class)
     void testMatchesWithAccessControl(@Roles("test") Connection connection ) {
-        NativeVerify.assertSameNativeAndNot(connection.getContext(),
+        // under the role, as Mondrian ran it: the context's overload opened a connection with the default role
+        NativeVerify.assertSameNativeAndNot(connection,
             "select Filter([Product].[Product Category].Members, [Product].CurrentMember.Name matches \"(?i).*Food.*\")"
             + " on 0 from tinysales",
             "Filter on dim with full access.");
-        NativeVerify.assertSameNativeAndNot(connection.getContext(),
+        NativeVerify.assertSameNativeAndNot(connection,
             "select Filter([Store2].[USA].Children, [Store2].CurrentMember.Name matches \"WA.*\")"
             + " on 0 from tinysales",
             "Filter on restricted dimension.  Should be empty set.");
-        NativeVerify.assertSameNativeAndNot(connection.getContext(),
+        NativeVerify.assertSameNativeAndNot(connection,
             "select Filter(CrossJoin({[Store2].[USA].Children}, [Product].[Product Category].Members), [Store2].CurrentMember.Name matches \".*A.*\")"
             + " on 0 from tinysales",
             "Filter on partially accessible set of tuples.");

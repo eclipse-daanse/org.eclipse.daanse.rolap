@@ -344,8 +344,9 @@ public final class MappingConnector {
                     grant.getMemberGrants().stream().map(m -> new Grants.MemberGrant(body(m.getMember()),
                             Access.Member.valueOf(m.getMemberAccess().getName()))).toList()));
         }
+        // the mapping knows no write permission (Mondrian has none) and every role wrote: it keeps writing
         return new Grants.CubeGrant(cubeGrant.getCube().getName(), Access.Cube.valueOf(cubeGrant.getCubeAccess().getName()),
-                dimensions, hierarchies);
+                dimensions, hierarchies, true);
     }
 
     private void virtualCube(VirtualCubeBuilder builder, VirtualCube cube, List<Cube> mappingCubes) {
