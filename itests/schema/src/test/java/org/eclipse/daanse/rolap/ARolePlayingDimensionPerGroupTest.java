@@ -44,7 +44,7 @@ import org.junit.jupiter.api.Test;
  * usage of the day table is aliased once for the cube, and each group's star reaches it under that alias.
  *
  * <pre>
- * day(id, name)                    1 Mon, 2 Tue, 3 Wed
+ * weekdays(id, name)                 1 Mon, 2 Tue, 3 Wed
  * orders(order_day, ship_day, amount)   (1,2,10) (1,3,20) (2,3,5)
  * returns(ret_day, qty)                  (3,4) (2,1)
  * Shop (Order Date, Ship Date -- both "Day"), no fact table of its own
@@ -62,10 +62,10 @@ class ARolePlayingDimensionPerGroupTest {
         ActiveDatabase db = DatabaseProvider.selected().activate("ARolePlayingDimensionPerGroup");
         try (java.sql.Connection jdbc = db.dataSource().getConnection();
                 Statement sql = jdbc.createStatement()) {
-            sql.execute("create table day (id integer, name varchar(10))");
+            sql.execute("create table weekdays (id integer, name varchar(10))");
             sql.execute("create table orders (order_day integer, ship_day integer, amount decimal(10,2))");
             sql.execute("create table returns (ret_day integer, qty integer)");
-            sql.execute("insert into day values (1, 'Mon'), (2, 'Tue'), (3, 'Wed')");
+            sql.execute("insert into weekdays values (1, 'Mon'), (2, 'Tue'), (3, 'Wed')");
             sql.execute("insert into orders values (1, 2, 10), (1, 3, 20), (2, 3, 5)");
             sql.execute("insert into returns values (3, 4), (2, 1)");
         }
@@ -80,11 +80,11 @@ class ARolePlayingDimensionPerGroupTest {
 
     private static CatalogDef shop() {
         DatabaseSchemaDef schema = DatabaseSchemaDef.build(null, s -> s
-                .table("day", t -> t.column("id", ValueKind.INTEGER).column("name", ValueKind.STRING))
+                .table("weekdays", t -> t.column("id", ValueKind.INTEGER).column("name", ValueKind.STRING))
                 .table("orders", t -> t.column("order_day", ValueKind.INTEGER).column("ship_day", ValueKind.INTEGER)
                         .column("amount", ValueKind.NUMERIC))
                 .table("returns", t -> t.column("ret_day", ValueKind.INTEGER).column("qty", ValueKind.INTEGER)));
-        TableDef day = schema.table("day").orElseThrow();
+        TableDef day = schema.table("weekdays").orElseThrow();
         TableDef orders = schema.table("orders").orElseThrow();
         TableDef returns = schema.table("returns").orElseThrow();
         return Olap.catalog("Shop").schema(schema)

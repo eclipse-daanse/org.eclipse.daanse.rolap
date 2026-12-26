@@ -119,6 +119,8 @@ import org.eclipse.daanse.rolap.common.star.RolapStar;
 import org.eclipse.daanse.olap.api.element.Cube;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.eclipse.daanse.rolap.common.constraint.ContextConstraintWriter;
+import org.eclipse.daanse.olap.runtime.RuntimeLimitedMember;
 
 /**
  * Reads the members of a single level (level.members) or of multiple levels (crossjoin).
@@ -2243,9 +2245,17 @@ public TupleList readTuples(
 
     int bitPosition = Star.of( members[ 0 ] ).starMeasure().getBitPosition();
 
-    // set a bit for each level which is constrained in the context
+    // set a bit for each level which is constrained in the context; a role's limited roll-up member stands for its
+    // member in the request -- as itself it makes the request unsatisfiable, and under a role no aggregate table would
+    // be chosen
+    final Member[] requested = members.clone();
+    for ( int i = 0; i < requested.length; i++ ) {
+      if ( requested[i] instanceof RuntimeLimitedMember limited ) {
+        requested[i] = limited.getMember();
+      }
+    }
     final CellRequest request =
-      RolapAggregationManager.makeRequest( members );
+      RolapAggregationManager.makeRequest( requested );
     if ( request == null ) {
       // One or more calculated members. Cannot use agg table.
       return null;
@@ -2270,7 +2280,14 @@ public TupleList readTuples(
       }
     }
 
-    // a role-limited member is a cell request of its own (RuntimeLimitedMember), so it adds no bits here
+    // the levels a role restricts: the role constraint names their columns, so the aggregate table must hold them
+    for ( Level restricted : ContextConstraintWriter
+      .getRoleConstraintMembers( evaluator.getCatalogReader(), evaluator.getMembers() ).keySet() ) {
+      RolapStar.Column column = Star.of( restricted ).starKeyColumn( factGroup );
+      if ( column != null ) {
+        levelBitKey.set( column.getBitPosition() );
+      }
+    }
 
     measureBitKey.set( bitPosition );
 

@@ -71,6 +71,14 @@ import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.model.type.Datatype;
 import org.eclipse.daanse.sql.statement.api.model.Projection;
 import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
+import org.eclipse.daanse.rolap.common.constraint.SqlContextConstraint;
+import org.eclipse.daanse.rolap.common.RolapAggregationManager;
+import org.eclipse.daanse.rolap.common.agg.AggregationManager;
+import org.eclipse.daanse.rolap.common.aggmatcher.AggStar;
+import org.eclipse.daanse.rolap.common.agg.CellRequest;
+import org.eclipse.daanse.olap.api.evaluator.Evaluator;
+import org.eclipse.daanse.rolap.common.star.RolapStar;
+import org.eclipse.daanse.olap.key.BitKey;
 
 /**
  * The member source of the SQL family: members of a cube's hierarchies read from the star by the
@@ -320,7 +328,7 @@ public final class StarMemberSource implements MemberSource {
             return Optional.empty();
         }
         var route = MemberChildrenRouter.route(parent.getHierarchy(),
-                parent, null, constraint);
+                parent, aggStarFor(parent, constraint), constraint);
         if (!(route instanceof MemberChildrenRouter.Route.Builder builder)) {
             return Optional.empty();
         }
@@ -329,6 +337,49 @@ public final class StarMemberSource implements MemberSource {
             keys.add(row.member().key());
         }
         return Optional.of(keys);
+    }
+
+    /**
+     * The aggregate table a children read under a context constraint reads instead of the fact table: the
+     * levels the context constrains and the child level, the measure in context. None for a calculated
+     * measure, a cube reading through groups, or aggregates switched off. Without it the read of a level's
+     * children under NON EMPTY joins the fact table where an aggregate table holds the level.
+     */
+    private AggStar aggStarFor(Member parent,
+            MemberChildrenConstraint constraint) {
+        if (!(constraint instanceof SqlContextConstraint scc)
+                || !context.getConfig().useAggregates()) {
+            return null;
+        }
+        Evaluator evaluator = scc.getEvaluator();
+        Cube cube = evaluator.getCube();
+        if (Star.readsThroughGroups(cube)) {
+            return null;
+        }
+        Member[] members = evaluator.getNonAllMembers();
+        if (!Star.isBaseMeasure(members[0]) || Star.of(members[0]).starMeasure() == null) {
+            return null;
+        }
+        Level childLevel = parent.getLevel().getChildLevel();
+        var group = Star.groupOf(cube);
+        RolapStar.Column column = Star.of(childLevel).starKeyColumn(group);
+        CellRequest request =
+                RolapAggregationManager.makeRequest(members);
+        if (column == null || request == null) {
+            return null;
+        }
+        RolapStar star = Star.of(cube).star();
+        BitKey levelBitKey =
+                BitKey.Factory.makeBitKey(star.getColumnCount());
+        BitKey measureBitKey =
+                BitKey.Factory.makeBitKey(star.getColumnCount());
+        for (RolapStar.Column constrained : request.getConstrainedColumns()) {
+            levelBitKey.set(constrained.getBitPosition());
+        }
+        levelBitKey.set(column.getBitPosition());
+        measureBitKey.set(Star.of(members[0]).starMeasure().getBitPosition());
+        return AggregationManager.findAgg(star, levelBitKey, measureBitKey,
+                new boolean[] { false });
     }
 
     /** How many parents one read asks for: IN lists stay well below what databases accept. */
@@ -475,7 +526,11 @@ public final class StarMemberSource implements MemberSource {
         // the builder projects each level's expressions; find a column by the expression it reads
         int[] keys = new int[path.size()];
         for (int i = 0; i < path.size(); i++) {
-            keys[i] = column(select, Star.of(path.get(i)).keyExp());
+            // a read of one level in one column -- the collapsed aggregate read, which projects the aggregate table's
+            // column of the level -- has its key there
+            keys[i] = path.size() == 1 && select.projections().size() == 1
+                    ? columnOr(select, Star.of(path.get(i)).keyExp(), 0)
+                    : column(select, Star.of(path.get(i)).keyExp());
         }
         // the builders project an expression once: a name, caption or ordinal that is the key reads the key's column
         int keyColumn = keys[keys.length - 1];
