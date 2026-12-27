@@ -165,6 +165,7 @@ protected Logger getLogger() {
 public void close() {
     if ( !closed ) {
       closed = true;
+      closeStatements();
       ( (AbstractBasicContext<?>) context ).getAggregationManager().removeSegmentCacheManager( this );
       context.removeConnection( this );
     }
@@ -244,12 +245,14 @@ public Result execute( Query query ) {
 
   private Result executeInternal( final Execution execution ) {
     final Statement statement = execution.getDaanseStatement();
-    // Cleanup any previous executions still running
+    // an execution still running from an earlier execute is let go, not ended: it runs on and ends at its own end.
+    // Ended here, its segment loads were swept and their SQL cancelled under the
+    // displaced query ("Failed to load segment... INTERRUPT")
     synchronized ( statement ) {
       final Execution previousExecution =
         statement.getCurrentExecution();
       if ( previousExecution != null ) {
-        statement.end( previousExecution );
+        statement.displace( previousExecution );
       }
     }
     final Query query = statement.getQuery();
@@ -311,6 +314,10 @@ public Result execute( Query query ) {
     } catch ( Exception e ) {
       try {
         if ( !execution.isCancelOrTimeout() ) {
+          // an execution that ends with an exception ends as ERROR, not DONE, as in the provider
+          if ( execution instanceof ExecutionImpl running ) {
+            running.fail();
+          }
           statement.end( execution );
         }
       } catch ( Exception e1 ) {
@@ -455,6 +462,11 @@ public Context<?> getContext() {
   //TODO: Extract a statement between connection and Resuolt without the query
   @Override
   public Statement createStatement() {
-    return new StatementImpl(this);
+    StatementImpl statement = new StatementImpl(this);
+    // registered with the context as Mondrian registers every statement it hands out: the context announces its start,
+    // its close the end, and the connection's close closes it, so a client's statement -- every one XMLA runs -- has a
+    // start event and its executions a statement above them
+    context.addStatement( statement );
+    return statement;
   }
 }

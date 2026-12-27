@@ -84,6 +84,8 @@ import org.eclipse.daanse.rolap.testkit.assertions.DatabaseProduct;
 import org.eclipse.daanse.rolap.testkit.assertions.SqlAssert;
 import org.eclipse.daanse.rolap.SchemaModifiersEmf;
 import org.eclipse.daanse.rolap.testkit.assertions.Cells;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Test generation of SQL to access the fact table data underlying an MDX
@@ -1467,8 +1469,12 @@ class DrillThroughTest {
         assertMaxRows(connection, "maxrows 1000", 29);
         assertMaxRows(connection, "maxrows 0", 29);
         assertMaxRows(connection, "maxrows 3", 3);
-        assertMaxRows(connection, "maxrows 10 firstrowset 6", 4);
-        assertMaxRows(connection, "firstrowset 20", 9);
+        // FIRSTROWSET counts from 1 and MAXROWS limits after it; Mondrian skipped FIRSTROWSET rows and
+        // limited before the skip, which gave 4, 9 and 0 for the three below
+        assertMaxRows(connection, "firstrowset 0", 29);
+        assertMaxRows(connection, "firstrowset 1", 29);
+        assertMaxRows(connection, "maxrows 10 firstrowset 6", 10);
+        assertMaxRows(connection, "firstrowset 20", 10);
         assertMaxRows(connection, "firstrowset 30", 0);
     }
 
@@ -1646,8 +1652,7 @@ class DrillThroughTest {
                 + "    (((time_by_day.the_year, time_by_day.quarter) in ((1997, 'Q1'), (1997, 'Q2'))))";
             break;
         case ORACLE:
-            // Oracle writes JOIN ... ON (sql 837279b) and the compound slicer as OR of the tuples, no row-value IN
-            // (database run 20.10.)
+            // Oracle writes JOIN ... ON and the compound slicer as OR of the tuples, no row-value IN
             expectedSql =
                 "select\n"
                 + "    time_by_day.the_year as Year,\n"
@@ -1927,6 +1932,22 @@ class DrillThroughTest {
         assertTrue(cell.canDrillThrough());
     }
 
+    /**
+     * A set slicer that holds the default member: one position restricts nothing, so the rows are every fact of the
+     * year, the same as without a slicer on that hierarchy (provider: EveryMemberOfACellNarrowsItsRowsTest).
+     */
+    @Test
+    @RolapConfig(key = ConfigConstants.ENABLE_DRILL_THROUGH, value = "true", type = Boolean.class)
+    void aSetSlicerWithTheAllMemberDrillsToEveryFact(Context<?> context) {
+        Cell withAll = executeQuery(context.getConnectionWithDefaultRole(),
+                "SELECT {[Measures].[Unit Sales]} ON COLUMNS FROM [Sales]\n"
+                + "WHERE {[Store].DefaultMember, [Store].[USA].[CA]}").getCell(new int[]{0});
+        Cell plain = executeQuery(context.getConnectionWithDefaultRole(),
+                "SELECT {[Measures].[Unit Sales]} ON COLUMNS FROM [Sales]").getCell(new int[]{0});
+        assertEquals(plain.getValue(), withAll.getValue());
+        assertEquals(plain.getDrillThroughCount(), withAll.getDrillThroughCount());
+    }
+
     @Test
     @RolapConfig(key = ConfigConstants.ENABLE_DRILL_THROUGH, value = "false", type = Boolean.class)
     void  testDrillthroughDisable(Context<?> context) {
@@ -2068,39 +2089,33 @@ class DrillThroughTest {
                 Optional.empty(), null);
             assertEquals(
                 5, rs.getMetaData().getColumnCount());
-            Object expectedYear;
-            switch (getDatabaseProduct(getDialect(context.getConnectionWithDefaultRole()).name())) {
-            case MARIADB:
-                // mariadb-java-client maps SMALLINT to java.lang.Short
-                // (Connector/J maps it to Integer).
-                expectedYear = Short.valueOf((short) 1997);
-                break;
-            case MYSQL:
-                expectedYear = new Integer(1997);
-                break;
-            case ORACLE:
-                expectedYear = new BigDecimal(1997);
-                break;
-            default:
-                return;
+            // the columns in the order RETURN names them, as Analysis Services gives them; Mondrian put Year first.
+            // On every database: the year is read as text, whatever type the driver gives it
+            List<String> labels = new ArrayList<>();
+            for (int c = 1; c <= 5; c++) {
+                labels.add(rs.getMetaData().getColumnLabel(c));
             }
+            assertEquals(List.of("Gender", "Unit Sales", "Warehouse Sales", "Year", "Country"), labels);
+            int rows = 0;
             while (rs.next()) {
+                rows++;
                 assertEquals(
-                    expectedYear, rs.getObject(1),
-                        "Each year in results should be 1997");
-                assertEquals(
-                    "F", rs.getObject(2),
+                    "F", rs.getObject(1),
                         "Each gender in results should be F");
                 assertNotNull(
-                    rs.getObject(3),
+                    rs.getObject(2),
                         "Should be a non-null value for unit sales");
                 assertEquals(
-                    null, rs.getObject(4),
+                    null, rs.getObject(3),
                         "Non applicable fields should be null");
+                assertEquals(
+                    "1997", String.valueOf(rs.getObject(4)),
+                        "Each year in results should be 1997");
                 assertEquals(
                     null, rs.getObject(5),
                         "Non applicable fields should be null");
             }
+            assertTrue(rows > 0, "the drill-through has rows");
         } finally {
             if (rs != null) {
                 rs.close();

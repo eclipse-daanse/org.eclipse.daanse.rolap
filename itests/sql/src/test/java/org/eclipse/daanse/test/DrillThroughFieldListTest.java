@@ -56,6 +56,8 @@ import org.junit.jupiter.api.Test;
  * @author Yury_Bakhmutski
  * @since Nov 18, 2015
  */
+// the measures of the group first, then the dimensions, as Analysis Services orders a drill-through without RETURN
+// the pins hold on MySQL, MariaDB and Oracle, the dialects whose SQL text they name
 @RolapContextTest(FoodmartTestInstance.class)
 class DrillThroughFieldListTest {
 
@@ -91,8 +93,8 @@ class DrillThroughFieldListTest {
     case MYSQL:
         expectedSql =
             "select\n"
-            + "    time_by_day.quarter as Quarter,\n"
-            + "    sales_fact_1997.unit_sales as Unit Sales\n"
+            + "    sales_fact_1997.unit_sales as Unit Sales,\n"
+            + "    time_by_day.quarter as Quarter\n"
             + "from\n"
             + "    sales_fact_1997 as sales_fact_1997\n"
             + "join\n"
@@ -111,8 +113,8 @@ class DrillThroughFieldListTest {
     case ORACLE:
         expectedSql =
             "select\n"
-            + "    time_by_day.quarter as Quarter,\n"
-            + "    sales_fact_1997.unit_sales as Unit Sales\n"
+            + "    sales_fact_1997.unit_sales as Unit Sales,\n"
+            + "    time_by_day.quarter as Quarter\n"
             + "from\n"
             + "    sales_fact_1997 sales_fact_1997\n"
             + "join\n"
@@ -166,9 +168,9 @@ class DrillThroughFieldListTest {
     case MYSQL:
         expectedSql =
             "select\n"
-            + "    time_by_day.quarter as Quarter,\n"
             + "    sales_fact_1997.unit_sales as Unit Sales,\n"
-            + "    sales_fact_1997.store_cost as Store Cost\n"
+            + "    sales_fact_1997.store_cost as Store Cost,\n"
+            + "    time_by_day.quarter as Quarter\n"
             + "from\n"
             + "    sales_fact_1997 as sales_fact_1997\n"
             + "join\n"
@@ -187,9 +189,9 @@ class DrillThroughFieldListTest {
     case ORACLE:
         expectedSql =
             "select\n"
-            + "    time_by_day.quarter as Quarter,\n"
             + "    sales_fact_1997.unit_sales as Unit Sales,\n"
-            + "    sales_fact_1997.store_cost as Store Cost\n"
+            + "    sales_fact_1997.store_cost as Store Cost,\n"
+            + "    time_by_day.quarter as Quarter\n"
             + "from\n"
             + "    sales_fact_1997 sales_fact_1997\n"
             + "join\n"
@@ -243,9 +245,9 @@ class DrillThroughFieldListTest {
     case MARIADB:
     case MYSQL:
         expectedSql = "select\n"
-            + "    time_by_day.quarter as Quarter,\n"
             + "    sales_fact_1997.unit_sales as Unit Sales,\n"
-            + "    sales_fact_1997.store_cost as Store Cost\n"
+            + "    sales_fact_1997.store_cost as Store Cost,\n"
+            + "    time_by_day.quarter as Quarter\n"
             + "from\n"
             + "    sales_fact_1997 as sales_fact_1997\n"
             + "join\n"
@@ -269,9 +271,9 @@ class DrillThroughFieldListTest {
         break;
     case ORACLE:
         expectedSql = "select\n"
-            + "    time_by_day.quarter as Quarter,\n"
             + "    sales_fact_1997.unit_sales as Unit Sales,\n"
-            + "    sales_fact_1997.store_cost as Store Cost\n"
+            + "    sales_fact_1997.store_cost as Store Cost,\n"
+            + "    time_by_day.quarter as Quarter\n"
             + "from\n"
             + "    sales_fact_1997 sales_fact_1997\n"
             + "join\n"

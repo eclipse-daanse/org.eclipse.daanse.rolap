@@ -16,6 +16,9 @@ package org.eclipse.daanse.rolap.core.internal;
 
 
 import static org.eclipse.daanse.rolap.core.api.Constants.BASIC_CONTEXT_PID;
+import static org.eclipse.daanse.rolap.core.api.Constants.BASIC_CONTEXT_REF_NAME_DRILL_THROUGH_ACTION;
+import static org.eclipse.daanse.rolap.core.api.Constants.BASIC_CONTEXT_REF_NAME_REPORT_ACTION;
+import static org.eclipse.daanse.rolap.core.api.Constants.BASIC_CONTEXT_REF_NAME_URL_ACTION;
 import static org.eclipse.daanse.rolap.core.api.Constants.BASIC_CONTEXT_REF_NAME_AGG_MATCH_RULES_SUPPLIER;
 import static org.eclipse.daanse.rolap.core.api.Constants.BASIC_CONTEXT_REF_NAME_CATALOG_MAPPING_SUPPLIER;
 import static org.eclipse.daanse.rolap.core.api.Constants.BASIC_CONTEXT_REF_NAME_CUSTOM_AGGREGATOR;
@@ -104,6 +107,9 @@ import org.osgi.service.component.annotations.ReferencePolicyOption;
 import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.eclipse.daanse.olap.api.action.DrillThroughAction;
+import org.eclipse.daanse.olap.api.action.ReportAction;
+import org.eclipse.daanse.olap.api.action.UrlAction;
 
 @Designate(ocd = BasicContextOCD.class, factory = true)
 @Component(service = Context.class, scope = SINGLETON, configurationPid = BASIC_CONTEXT_PID)
@@ -395,6 +401,42 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     public void unbindCustomAgregators(CustomAggregatorFactory aggregator) {
         customAggregators.remove(aggregator);
+    }
+
+    /**
+     * A URL action this context offers its clients: the service carries its own logic for the content.
+     * Every one in the framework binds unless the configuration narrows it with {@code action.url.target}.
+     */
+    @Reference(name = BASIC_CONTEXT_REF_NAME_URL_ACTION, cardinality = MULTIPLE, policy = DYNAMIC)
+    public void bindUrlAction(UrlAction action) {
+        addAction(action);
+    }
+
+    public void unbindUrlAction(UrlAction action) {
+        removeAction(action);
+    }
+
+    /** A report action this context offers, narrowed like the URL actions with {@code action.report.target}. */
+    @Reference(name = BASIC_CONTEXT_REF_NAME_REPORT_ACTION, cardinality = MULTIPLE, policy = DYNAMIC)
+    public void bindReportAction(ReportAction action) {
+        addAction(action);
+    }
+
+    public void unbindReportAction(ReportAction action) {
+        removeAction(action);
+    }
+
+    /**
+     * A drill-through action handed in as a service, beside those the catalog describes, narrowed with
+     * {@code action.drillthrough.target}. Every kind of action is a service of the context.
+     */
+    @Reference(name = BASIC_CONTEXT_REF_NAME_DRILL_THROUGH_ACTION, cardinality = MULTIPLE, policy = DYNAMIC)
+    public void bindDrillThroughAction(DrillThroughAction action) {
+        addAction(action);
+    }
+
+    public void unbindDrillThroughAction(DrillThroughAction action) {
+        removeAction(action);
     }
 
     private void activate1() throws Exception {

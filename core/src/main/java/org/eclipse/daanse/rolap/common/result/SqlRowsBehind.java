@@ -82,7 +82,7 @@ public final class SqlRowsBehind implements RowsBehindCells {
         if (request == null) {
             return null;
         }
-        request.setMaxRowCount(ask.maxRows());
+        request.setMaxRowCount(rowsToFetch(ask));
         return aggregationManager(ask).getDrillThroughSql(request, slicer, new ArrayList<>(ask.fields()), false);
     }
 
@@ -115,6 +115,24 @@ public final class SqlRowsBehind implements RowsBehindCells {
         }
     }
 
+    /**
+     * The rows the statement skips before the first it hands back: FIRSTROWSET counts from 1, 0 and 1 are the start,
+     * and the statement skips as many rows as it is given.
+     */
+    private static int rowsToSkip(Ask ask) {
+        return Math.max(0, ask.firstRow() - 1);
+    }
+
+    /**
+     * The rows the SQL and the JDBC statement fetch: MAXROWS after the skipped ones, as both limits count the rows
+     * before the skip -- FIRSTROWSET 2 MAXROWS 2 read no row when the limit of 2 was spent on the rows skipped
+     * 0 is no limit.
+     */
+    private static int rowsToFetch(Ask ask) {
+        return ask.maxRows() > 0 ? (int) Math.min((long) ask.maxRows() + rowsToSkip(ask), Integer.MAX_VALUE)
+            : ask.maxRows();
+    }
+
     @Override
     public DrillThroughRows rows(Ask ask) {
         String sql = statement(ask);
@@ -132,7 +150,7 @@ public final class SqlRowsBehind implements RowsBehindCells {
             ExecutionMetadata.of("SqlRowsBehind.rows", "Error in drill through", Purpose.DRILL_THROUGH, 0),
             Optional.empty());
         SqlStatementI rows = RolapUtil.executeQuery(statement.getDaanseConnection().getContext(), sql, null,
-            ask.maxRows(), ask.firstRow(), context, resultSetType, resultSetConcurrency, null);
+            rowsToFetch(ask), rowsToSkip(ask), context, resultSetType, resultSetConcurrency, null);
         if (rows == null) {
             throw Util.newError("Cannot do DrillThrough operation on the cell");
         }

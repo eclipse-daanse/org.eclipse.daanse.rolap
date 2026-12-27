@@ -64,8 +64,9 @@ final class SqlLevelReaders {
     /**
      * RolapCubeLevel.ParentChildLevelReaderImpl: a member of a parent-child level with a closure constrains the
      * closure's ancestor column to its key, which reaches the facts of the member and every descendant and lets the
-     * database aggregate; a drill-through reads the member's own rows. A member of the tree the binder builds
-     * stands for itself and its descendants; its data member (RuntimeDataMember) for its own rows only.
+     * database aggregate. A member of the tree the binder builds stands for itself and its descendants; its data
+     * member (RuntimeDataMember) for its own rows only. A drill-through reads the rows the cell sums -- the member's
+     * and its descendants'; Mondrian read the member's own rows only.
      */
     private static final class ParentChild implements LevelReader {
         private final SqlLevelBinding binding;
@@ -84,15 +85,16 @@ final class SqlLevelReaders {
                 return regular.constrainRequest(member, factGroup, request);
             }
             RolapStar.Column closure = binding.closureColumn(factGroup);
-            if (closure == null && !request.drillThrough && !member.isCalculated()
+            if (closure == null && !member.isCalculated()
                     && member instanceof RuntimeMember inner
                     && !inner.childMembers().isEmpty()) {
                 return constrainToDescendants(inner, factGroup, request);
             }
-            if (closure == null || request.drillThrough || member.isCalculated()) {
+            if (closure == null || member.isCalculated()) {
                 return regular.constrainRequest(member, factGroup, request);
             }
-            // the closure's ancestor level is unique by key: no parent to constrain
+            // the closure's ancestor level is unique by key: no parent to constrain; a drill-through joins the closure
+            // as the cell does and reads the subtree's rows
             request.addConstrainedColumn(closure, new ValueColumnPredicate(closure, Star.keyOf(member).key()));
             return false;
         }

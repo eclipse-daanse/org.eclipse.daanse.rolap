@@ -73,6 +73,10 @@ import org.eclipse.daanse.rolap.testkit.assertions.Cells;
 @RolapContextTest(FoodmartTestInstance.class)
 class ParentChildHierarchyTest {
 
+    /** The rows of 1997 below Sheri Nowmer, all of them, and below Derrick Whelply, through the closure. */
+    private static final int SHERI_ROWS = 7392;
+    private static final int DERRICK_ROWS = 7236;
+
     /** Named bridge onto the FoodMart CSVs (for the data=-Supplier form). */
 
 
@@ -3067,53 +3071,50 @@ expected);
                 : "order by `time_by_day`.`the_year` ASC"),
             7392);
 
-        // Drill-through for row #1, [Employees].[All].[Sheri Nowmer]
-        // Note that the SQL does not contain the employee_closure table.
-        // That's because when we drill through, we don't want to roll up
-        // measures along the hierarchy.
+        // Drill-through for row #1, [Employees].[All].[Sheri Nowmer]: the rows the cell sums, her whole subtree through
+        // the closure; Mondrian read her own rows only, without the closure
         checkDrillThroughSql(context.getConnectionWithDefaultRole(),
             result,
             1,
             extendedContext,
             "[Employees].[Employee].[Sheri Nowmer]",
             "" + currency(39431.67) + "",
-            "select `time_by_day`.`the_year` as `Year`,"
-            + " `employee`.`employee_id` as `Employee Id (Key)`,"
+            "select `employee_closure`.`supervisor_id` as `Closure`,"
+            + " `time_by_day`.`the_year` as `Year`,"
             + " `salary`.`salary_paid` as `Org Salary` "
             + "from `salary` =as= `salary`"
+            + " join `employee_closure` =as= `employee_closure`"
+            + " on `salary`.`employee_id` = `employee_closure`.`employee_id`"
             + " join `time_by_day` =as= `time_by_day`"
-            + " on `salary`.`pay_date` = `time_by_day`.`the_date`"
-            + " join `employee` =as= `employee`"
-            + " on `salary`.`employee_id` = `employee`.`employee_id` "
-            + "where `time_by_day`.`the_year` = 1997"
-            + " and `employee`.`employee_id` = 1 "
+            + " on `salary`.`pay_date` = `time_by_day`.`the_date` "
+            + "where `employee_closure`.`supervisor_id` = 1"
+            + " and `time_by_day`.`the_year` = 1997 "
             + (getDialect(context.getConnectionWithDefaultRole()).requiresOrderByAlias()
-                ? "order by `Year` ASC, `Employee Id (Key) ASC"
-                : "order by `time_by_day`.`the_year` ASC, `employee`.`employee_id` ASC"),
-            12);
+                ? "order by `Closure` ASC, `Year` ASC"
+                : "order by `employee_closure`.`supervisor_id` ASC, `time_by_day`.`the_year` ASC"),
+            SHERI_ROWS);
 
-        // Drill-through for row #2, [Employees].[All].[Sheri Nowmer].
-        // Note that the SQL does not contain the employee_closure table.
+        // Drill-through for row #2, [Employees].[All].[Sheri Nowmer].[Derrick Whelply]: his subtree
         checkDrillThroughSql(context.getConnectionWithDefaultRole(),
             result,
             2,
             extendedContext,
             "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]",
             "" + currency(36494.07) + "",
-            "select `time_by_day`.`the_year` as `Year`,"
-            + " `employee`.`employee_id` as `Employee Id (Key)`,"
+            "select `employee_closure`.`supervisor_id` as `Closure`,"
+            + " `time_by_day`.`the_year` as `Year`,"
             + " `salary`.`salary_paid` as `Org Salary` "
             + "from `salary` =as= `salary`"
+            + " join `employee_closure` =as= `employee_closure`"
+            + " on `salary`.`employee_id` = `employee_closure`.`employee_id`"
             + " join `time_by_day` =as= `time_by_day`"
-            + " on `salary`.`pay_date` = `time_by_day`.`the_date`"
-            + " join `employee` =as= `employee`"
-            + " on `salary`.`employee_id` = `employee`.`employee_id` "
-            + "where `time_by_day`.`the_year` = 1997"
-            + " and `employee`.`employee_id` = 2 "
-                + (getDialect(context.getConnectionWithDefaultRole()).requiresOrderByAlias()
-                ? "order by `Year` ASC, `Employee Id (Key) ASC"
-                : "order by `time_by_day`.`the_year` ASC, `employee`.`employee_id` ASC"),
-            12);
+            + " on `salary`.`pay_date` = `time_by_day`.`the_date` "
+            + "where `employee_closure`.`supervisor_id` = 2"
+            + " and `time_by_day`.`the_year` = 1997 "
+            + (getDialect(context.getConnectionWithDefaultRole()).requiresOrderByAlias()
+                ? "order by `Closure` ASC, `Year` ASC"
+                : "order by `employee_closure`.`supervisor_id` ASC, `time_by_day`.`the_year` ASC"),
+            DERRICK_ROWS);
     }
 
     @Test
@@ -3132,6 +3133,7 @@ expected);
             "[Employees].[Employee].[Sheri Nowmer].[Derrick Whelply]",
             "" + currency(36494.07) + "",
             "select"
+            + " `employee_closure`.`supervisor_id` as `Closure`,"
             + " `time_by_day`.`the_year` as `Year`,"
             + " `time_by_day`.`quarter` as `Quarter`,"
             + " `time_by_day`.`the_month` as `Month`,"
@@ -3150,6 +3152,8 @@ expected);
             + " `salary`.`salary_paid` as `Org Salary` "
             + "from"
             + " `salary` =as= `salary`"
+            + " join `employee_closure` =as= `employee_closure`"
+            + " on `salary`.`employee_id` = `employee_closure`.`employee_id`"
             + " join `time_by_day` =as= `time_by_day`"
             + " on `salary`.`pay_date` = `time_by_day`.`the_date`"
             + " join `employee` =as= `employee`"
@@ -3161,11 +3165,12 @@ expected);
             + " join `department` =as= `department`"
             + " on `salary`.`department_id` = `department`.`department_id` "
             + "where"
-            + " `time_by_day`.`the_year` = 1997"
-            + " and `employee`.`employee_id` = 2 "
+            + " `employee_closure`.`supervisor_id` = 2"
+            + " and `time_by_day`.`the_year` = 1997 "
             + "order by"
             + (getDialect(context.getConnectionWithDefaultRole()).requiresOrderByAlias()
-                ? " `Year` ASC,"
+                ? " `Closure` ASC,"
+                + " `Year` ASC,"
                 + " `Quarter` ASC,"
                 + " `Month` ASC,"
                 + " `Month (Key)` ASC,"
@@ -3180,7 +3185,8 @@ expected);
                 + " `Department Description` ASC,"
                 + " `Employee Id` ASC,"
                 + " `Employee Id (Key)` ASC"
-                : " `time_by_day`.`the_year` ASC,"
+                : " `employee_closure`.`supervisor_id` ASC,"
+                + " `time_by_day`.`the_year` ASC,"
                 + " `time_by_day`.`quarter` ASC,"
                 + " `time_by_day`.`the_month` ASC,"
                 + " `time_by_day`.`month_of_year` ASC,"
@@ -3198,7 +3204,7 @@ expected);
                 + " `department`.`department_id` ASC,"
                 + " `employee`.`full_name` ASC,"
                 + " `employee`.`employee_id` ASC"),
-            12);
+            DERRICK_ROWS);
     }
 
     private void checkDrillThroughSql(Connection connection,

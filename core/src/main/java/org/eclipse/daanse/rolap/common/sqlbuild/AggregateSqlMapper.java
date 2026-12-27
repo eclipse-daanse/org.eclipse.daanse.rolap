@@ -42,6 +42,7 @@ import org.eclipse.daanse.sql.statement.api.model.SelectStatement;
 import org.eclipse.daanse.sql.statement.api.model.SortDirection;
 import org.eclipse.daanse.sql.statement.api.model.SortSpec;
 import org.eclipse.daanse.sql.statement.api.model.TableAlias;
+import java.util.stream.IntStream;
 
 /**
  * Builds the segment / aggregate-measure SELECT for a {@link RolapStar} query with the generic
@@ -595,6 +596,39 @@ public final class AggregateSqlMapper {
         long rowLimit,
         Dialect dialect)
     {
+        return drillThrough(fact, columns, extraFilters, rawProjections, countOnly, rowLimit, dialect, null);
+    }
+
+    /** Whether {@code order} names each of {@code 0 .. size-1} exactly once. */
+    private static boolean isPermutation(List<Integer> order, int size) {
+        if (order == null || order.size() != size) {
+            return false;
+        }
+        boolean[] seen = new boolean[size];
+        for (Integer position : order) {
+            if (position == null || position < 0 || position >= size || seen[position]) {
+                return false;
+            }
+            seen[position] = true;
+        }
+        return true;
+    }
+
+    /**
+     * As {@link #drillThrough(RolapStar.Table, List, List, List, boolean, long, Dialect)}, the projections selected in
+     * {@code selectOrder}: positions counting the selected columns first, then the raw projections. {@code null}, or a
+     * list that is no such permutation, selects them in that order. The ORDER BY keeps the order of the columns.
+     */
+    public static SelectStatement drillThrough(
+        RolapStar.Table fact,
+        List<DrillColumn> columns,
+        List<Predicate> extraFilters,
+        List<RawProjection> rawProjections,
+        boolean countOnly,
+        long rowLimit,
+        Dialect dialect,
+        List<Integer> selectOrder)
+    {
         SelectStatementBuilder q = SelectStatementBuilder.create();
         // Diagnostic provenance (rendered only when comments are on; never part of the executed SQL).
         q.header("drill-through fact " + fact.getAlias());
@@ -645,22 +679,30 @@ public final class AggregateSqlMapper {
         // is dialect-free: it subsumes the former requiresOrderByAlias/rendered-string signatures
         // (an alias-keyed dedup only approximated expression identity, and collapsing two aliases
         // of the same expression to one sort key is a semantic no-op).
-        Set<SqlExpression> orderedColumns = new LinkedHashSet<>();
-        for (DrillColumn c : columns) {
-            if (!c.selected()) {
-                continue;
-            }
-            // Dialect-aware so a computed column renders its dialect-specific SQL;
-            // plain columns render identically to expressionFor(RolapStar.Column).
-            SqlExpression colExpr = JoinPlanner.expressionFor(c.column().getExpression());
-            ProjectionRef ref = q.project(colExpr, c.column().getInternalType(),
-                    c.alias() == null ? null : ColumnAlias.of(c.alias()));
-            if (c.ordered() && orderedColumns.add(colExpr)) {
-                q.orderOn(ref, SortSpec.asc());
+        List<DrillColumn> shown = columns.stream().filter(DrillColumn::selected).toList();
+        int projections = shown.size() + rawProjections.size();
+        List<Integer> sequence = isPermutation(selectOrder, projections) ? selectOrder
+                : IntStream.range(0, projections).boxed().toList();
+        ProjectionRef[] refs = new ProjectionRef[shown.size()];
+        SqlExpression[] expressions = new SqlExpression[shown.size()];
+        for (int position : sequence) {
+            if (position < shown.size()) {
+                DrillColumn c = shown.get(position);
+                // Dialect-aware so a computed column renders its dialect-specific SQL;
+                // plain columns render identically to expressionFor(RolapStar.Column).
+                expressions[position] = JoinPlanner.expressionFor(c.column().getExpression());
+                refs[position] = q.project(expressions[position], c.column().getInternalType(),
+                        c.alias() == null ? null : ColumnAlias.of(c.alias()));
+            } else {
+                RawProjection p = rawProjections.get(position - shown.size());
+                q.project(p.expr(), p.type(), p.alias() == null ? null : ColumnAlias.of(p.alias()), p.comment());
             }
         }
-        for (RawProjection p : rawProjections) {
-            q.project(p.expr(), p.type(), p.alias() == null ? null : ColumnAlias.of(p.alias()), p.comment());
+        Set<SqlExpression> orderedColumns = new LinkedHashSet<>();
+        for (int i = 0; i < shown.size(); i++) {
+            if (shown.get(i).ordered() && orderedColumns.add(expressions[i])) {
+                q.orderOn(refs[i], SortSpec.asc());
+            }
         }
         // Row limit inlined only for dialects that require MaxRows in the LIMIT clause; others
         // enforce it outside the SQL.

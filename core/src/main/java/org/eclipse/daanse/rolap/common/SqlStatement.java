@@ -449,6 +449,19 @@ public class SqlStatement implements SqlStatementI {
     } catch (RuntimeException ignored) {
       // Ignoring cleanup exception during error handling
     }
+    // An execution that ran out of time or was cancelled ends with that, not with what the cancel did to its statement:
+    // Derby closes the result set of a cancelled statement, and the query failed with "ResultSet not open" instead of
+    // "Query timeout". Every failure of a statement passes here, while executing and while its rows
+    // are read; the SQL error stays attached.
+    if ( executionContext != null && executionContext.getExecution() != null
+        && executionContext.getExecution().isCancelOrTimeout() ) {
+      try {
+        executionContext.getExecution().checkCancelOrTimeout();
+      } catch ( RuntimeException stopped ) {
+        stopped.addSuppressed( runtimeException );
+        return stopped;
+      }
+    }
     return runtimeException;
   }
 

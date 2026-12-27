@@ -121,16 +121,19 @@ public abstract class RolapAggregationManager {
     {
         assert cube != null;
 
-        List<OlapElement> applicableMembers = getApplicableReturnClauseMembers(
-            cube, members, returnClauseMembers, extendedContext);
+        List<OlapElement> applicableMembers = new ArrayList<>();
+        List<OlapElement> nonApplicableMembers = new ArrayList<>();
+        List<OlapElement> inOrder = new ArrayList<>();
+        splitReturnClauseMembers(
+            cube, members, returnClauseMembers, extendedContext, applicableMembers, nonApplicableMembers, inOrder);
 
-        List<OlapElement> nonApplicableMembers =new ArrayList<>();
-        nonApplicableMembers.addAll(returnClauseMembers);
-        nonApplicableMembers.removeAll(applicableMembers);
-
-        return (DrillThroughCellRequest) makeCellRequest(
+        DrillThroughCellRequest request = (DrillThroughCellRequest) makeCellRequest(
             members, true, extendedContext, cube, null, applicableMembers,
             nonApplicableMembers);
+        if (request != null) {
+            request.returnOrder(inOrder);
+        }
+        return request;
     }
 
     /**
@@ -138,38 +141,85 @@ public abstract class RolapAggregationManager {
      * the base cube in context.  If drillthrough is happening on a virtual
      * cube this may exclude non-conforming dimensions, for example.
  */
-    private static List<OlapElement> getApplicableReturnClauseMembers(
+    private static void splitReturnClauseMembers(
         Cube cube, Member[] members,
-        List<OlapElement> returnClauseMembers, boolean extendedContext)
+        List<OlapElement> returnClauseMembers, boolean extendedContext,
+        List<OlapElement> applicable, List<OlapElement> nonApplicable, List<OlapElement> inOrder)
     {
-        if (!extendedContext || returnClauseMembers == null) {
-            return Collections.emptyList();
+        if (returnClauseMembers == null) {
+            return;
         }
-        List<OlapElement> applicableReturnClauseMembers =
-            new ArrayList<>();
+        if (!extendedContext) {
+            nonApplicable.addAll(returnClauseMembers);
+            inOrder.addAll(returnClauseMembers);
+            return;
+        }
         final Cube drillthroughCube = getDrillthroughCube(cube, members);
         final Map<String, OlapElement> measureUniqueNameMap =
             getMeasureUniqueNameMap(drillthroughCube);
 
         for (OlapElement olapElement : returnClauseMembers) {
+            boolean applies = false;
             if (isClosureFor(olapElement)) {
+                nonApplicable.add(olapElement);
+                inOrder.add(olapElement);
                 continue;
             }
+            int before = applicable.size();
             if (olapElement instanceof RolapProperty) {
-            	applicableReturnClauseMembers.add(olapElement);
+                applicable.add(olapElement);
+                applies = true;
             }
+            OlapElement onTheBaseCube;
             if (hierarchyPresentOnCube(drillthroughCube, olapElement)) {
-                applicableReturnClauseMembers.add(olapElement);
+                applicable.add(olapElement);
+                applies = true;
             } else if (measureUniqueNameMap
                 .containsKey(olapElement.getUniqueName()))
             {
                 // add the drillthrough cubes measure, not the one
                 // potentially from a virtual cube
-                applicableReturnClauseMembers.add(
+                applicable.add(
                     measureUniqueNameMap.get(olapElement.getUniqueName()));
+                applies = true;
+            } else if ((onTheBaseCube = sameOnCube(drillthroughCube, olapElement)) != null) {
+                // a hierarchy or level of a virtual cube is its own object: the base cube has it under the same name,
+                // as it has a measure
+                applicable.add(onTheBaseCube);
+                applies = true;
+            }
+            if (!applies) {
+                nonApplicable.add(olapElement);
+                inOrder.add(olapElement);
+            } else {
+                // the element the request reads for it: the base cube's, where the field is a virtual cube's
+                inOrder.add(applicable.get(before));
             }
         }
-        return applicableReturnClauseMembers;
+    }
+
+    /** The hierarchy or level of the cube with the unique name of the given one, or {@code null}. */
+    private static OlapElement sameOnCube(Cube cube, OlapElement element) {
+        Hierarchy wanted = element.getHierarchy();
+        if (wanted == null || element instanceof Member) {
+            return null;
+        }
+        for (Hierarchy hierarchy : cube.getHierarchies()) {
+            if (!hierarchy.getUniqueName().equals(wanted.getUniqueName())) {
+                continue;
+            }
+            if (element instanceof Hierarchy) {
+                return hierarchy;
+            }
+            if (element instanceof Level) {
+                for (Level level : hierarchy.getLevels()) {
+                    if (level.getUniqueName().equals(element.getUniqueName())) {
+                        return level;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private static Map<String, OlapElement> getMeasureUniqueNameMap(
@@ -309,7 +359,13 @@ public abstract class RolapAggregationManager {
                 // happens when the MDX is a DRILLTHROUGH operation and
                 // includes a RETURN clause.
                 for (OlapElement member : fieldsList) {
+                    if (request instanceof DrillThroughCellRequest drill) {
+                        drill.reading(member);
+                    }
                     addNonConstrainingColumns(member, drillGroup, request);
+                }
+                if (request instanceof DrillThroughCellRequest drill) {
+                    drill.reading(null);
                 }
                 isAllowDefaultMembers = false;
             }

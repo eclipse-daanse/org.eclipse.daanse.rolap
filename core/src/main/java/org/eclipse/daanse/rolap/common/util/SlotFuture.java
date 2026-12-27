@@ -34,6 +34,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import java.util.concurrent.CancellationException;
 
 /**
  * Implementation of {@link java.util.concurrent.Future} that completes
@@ -112,7 +113,10 @@ public class SlotFuture<V> implements Future<V> {
         dataGate.await();
 
         // Now a put, fail or cancel has occurred, state does not change; we
-        // don't need even a read lock.
+        // don't need even a read lock. A cancelled slot throws, as Future requires.
+        if (cancelled) {
+            throw new CancellationException();
+        }
         if (throwable != null) {
             throw new ExecutionException(throwable);
         }
@@ -129,7 +133,10 @@ public class SlotFuture<V> implements Future<V> {
         }
 
         // Now a put, fail or cancel has occurred, state does not change; we
-        // don't need even a read lock.
+        // don't need even a read lock. A cancelled slot throws, as Future requires.
+        if (cancelled) {
+            throw new CancellationException();
+        }
         if (throwable != null) {
             throw new ExecutionException(throwable);
         }
