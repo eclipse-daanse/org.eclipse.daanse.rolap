@@ -31,6 +31,9 @@ public class Constants {
     public static final String BASIC_CONTEXT_REF_NAME_SQL_GUARD_FACTORY = "sqlGuardFactory";
     public static final String BASIC_CONTEXT_REF_NAME_AGG_MATCH_RULES_SUPPLIER = "aggMatchRulesSupplier";
     public static final String BASIC_CONTEXT_REF_NAME_CUSTOM_AGGREGATOR = "customAggregator";
+    public static final String BASIC_CONTEXT_REF_NAME_URL_ACTION = "action.url";
+    public static final String BASIC_CONTEXT_REF_NAME_REPORT_ACTION = "action.report";
+    public static final String BASIC_CONTEXT_REF_NAME_DRILL_THROUGH_ACTION = "action.drillthrough";
 
     // OCD related constants
     public static final String OCD_LOCALIZATION_PATH = "OSGI-INF/l10n/org.eclipse.daanse.rolap.core.ocd";

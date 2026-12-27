@@ -24,6 +24,8 @@
  */
 package org.eclipse.daanse.rolap.common.sql;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,14 +41,18 @@ import java.util.Optional;
 import org.eclipse.daanse.olap.api.connection.Connection;
 import org.eclipse.daanse.olap.api.execution.ExecutionContext;
 import org.eclipse.daanse.olap.api.execution.QueryCanceledException;
+import org.eclipse.daanse.olap.api.execution.QueryTimeoutException;
 import org.eclipse.daanse.olap.api.monitor.EventBus;
 import org.eclipse.daanse.olap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.execution.AbstractStatement;
 import org.eclipse.daanse.rolap.common.SqlStatement;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import java.util.concurrent.Semaphore;
+import java.sql.SQLException;
+import javax.sql.DataSource;
+import org.mockito.Mockito;
 
 /**
  * @author Andrey Khayrutdinov
@@ -80,13 +86,14 @@ class SqlStatementTest {
             .when(execution).checkCancelOrTimeout();
 
     executionContext = execution.asContext();
+    // the context holds the execution it was made from, not the spy: without this the stubbed check never runs
+    executionContext.setExecution(execution);
 
     statement = new SqlStatement(context, "sql", null, 0, 0, executionContext, 0, 0, null);
     statement = spy(statement);
   }
 
   @Test
-  @Disabled("Disabled until we have a way to cancel before start")
   void printingNilDurationIfCancelledBeforeStart() throws Exception {
     ExecutionContext.where(executionContext, () -> {
       try {
@@ -96,12 +103,32 @@ class SqlStatementTest {
         if (!(cause instanceof QueryCanceledException)) {
           String message = "Expected QueryCanceledException but caught "
             + ((cause == null) ? null : cause.getClass().getSimpleName());
-            fail(message);
+            fail(message, e);
         }
       }
 
       verify(statement).formatTimingStatus(eq(Duration.ZERO), anyInt());
     });
+  }
+
+  /**
+   * A statement that fails while its execution has run out of time fails with the timeout, the SQL error attached: Derby
+   * closes the result set of a cancelled statement, and the query reported "ResultSet not open".
+   */
+  @Test
+  void aStatementThatFailsAfterItsTimeRanOutReportsTheTimeout() throws Exception {
+    when(context.getQueryLimitSemaphore()).thenReturn(new Semaphore(1));
+    DataSource dataSource = mock(DataSource.class);
+    when(dataSource.getConnection()).thenThrow(new SQLException("ResultSet not open"));
+    when(context.getDataSource()).thenReturn(dataSource);
+    Mockito.doNothing().doThrow(new QueryTimeoutException("Query timeout of 1 ms reached"))
+        .when(execution).checkCancelOrTimeout();
+    Mockito.doReturn(true).when(execution).isCancelOrTimeout();
+
+    ExecutionContext.where(executionContext, () -> assertThatThrownBy(statement::execute)
+        .isInstanceOf(QueryTimeoutException.class)
+        .satisfies(e -> assertThat(e.getSuppressed()).anySatisfy(
+            s -> assertThat(s).hasStackTraceContaining("ResultSet not open"))));
   }
 
 }

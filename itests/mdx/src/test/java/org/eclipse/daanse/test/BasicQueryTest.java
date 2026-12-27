@@ -5258,15 +5258,21 @@ public class BasicQueryTest {
 
     final Statement stmt = connection.createStatement();
 
-    es.submit( new Callable<CellSet>() {
+    final Future<CellSet> first = es.submit( new Callable<CellSet>() {
       @Override
 	public CellSet call() throws Exception {
         return stmt.executeQuery( mdxQuery );
       }
     } );
 
-    // Give some time to the first query so it enters a "running" state.
-    Thread.sleep( 100 );
+    // Wait until the first query runs. A fixed 100 ms let the first query, under the load of a chain, reach
+    // executeInternal after the second one: it then ended the second's execution (the newest execution of a statement
+    // ends the one before, MONDRIAN-1014), and the second failed at its own end with "CellSetImpl@.. != null"
+    // A first query that is done before it is seen running leaves nothing to end.
+    final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 30 );
+    while ( stmt.getCurrentExecution() == null && !first.isDone() && System.nanoTime() < deadline ) {
+      Thread.sleep( 5 );
+    }
 
     es.submit( new Callable<CellSet>() {
       @Override

@@ -73,12 +73,15 @@ public class DrillThroughQuerySpec extends AbstractQuerySpec {
     {
         super(request.getMeasure().getStar(), countOnly);
         this.request = request;
+        // the slicer's predicate and the request's own compound predicates: a parent-child member stands for its
+        // descendants as one, and its rows are theirs -- they were left out, so a drill-through of Ben read
+        // every row of the fact table
+        List<StarPredicate> predicates = new ArrayList<>();
         if (starPredicateSlicer != null) {
-            this.listOfStarPredicates =
-                Collections.singletonList(starPredicateSlicer);
-        } else {
-            this.listOfStarPredicates = Collections.emptyList();
+            predicates.add(starPredicateSlicer);
         }
+        predicates.addAll(request.getCompoundPredicateList());
+        this.listOfStarPredicates = List.copyOf(predicates);
         int tmpMaxColumnNameLength =
             SqlQueryCapabilities.of(getStar().getDialect())
                 .maxColumnNameLength();
@@ -293,6 +296,8 @@ public class DrillThroughQuerySpec extends AbstractQuerySpec {
         // SELECT extras: measures (raw, named) then NULL placeholders for inapplicable members.
         // (Skipped for countOnly — the mapper projects count(*) over the same FROM+WHERE.)
         List<AggregateSqlMapper.RawProjection> raw = new ArrayList<>();
+        // what each raw projection shows: its measure, or the field the cube does not have
+        List<Object> rawShows = new ArrayList<>();
         if (!countOnly) {
             for (int i = 0, n = getMeasureCount(); i < n; i++) {
                 RolapStar.Measure measure = getMeasure(i);
@@ -308,6 +313,7 @@ public class DrillThroughQuerySpec extends AbstractQuerySpec {
                         : JoinPlanner.expressionFor(
                             measure.getExpression()),
                     null, getMeasureAlias(i), "measure " + measure.getName()));
+                rawShows.add(measure);
             }
             for (OlapElement member : request.getNonApplicableMembers()) {
                 // Derby rejects a bare NULL in the select list (42X01) — it needs a typed
@@ -319,11 +325,49 @@ public class DrillThroughQuerySpec extends AbstractQuerySpec {
                         "derby", "CAST(NULL AS VARCHAR(255))")),
                     BestFitColumnType.STRING, member.getName(),
                     "inapplicable member"));
+                rawShows.add(member);
             }
         }
 
         return AggregateSqlMapper.drillThrough(getStar().getFactTable(), drillColumns, extraFilters, raw,
-            countOnly, request.getMaxRowCount(), dialect);
+            countOnly, request.getMaxRowCount(), dialect, countOnly ? null : selectOrder(drillColumns, rawShows));
+    }
+
+    /**
+     * The order the projections are selected in: the fields of RETURN in the order named, each with its columns and
+     * measures (Analysis Services); a projection no field names follows in
+     * its own order. {@code null} without RETURN: the levels, then the measures, then the fields the cube does not have.
+     * The positions count the selected columns first, then the raw projections, as the mapper projects them.
+     */
+    private List<Integer> selectOrder(List<AggregateSqlMapper.DrillColumn> drillColumns, List<Object> rawShows) {
+        List<Object> inReturnOrder = request.shownInReturnOrder();
+        if (inReturnOrder.isEmpty()) {
+            return null;
+        }
+        List<Object> projected = new ArrayList<>();
+        for (AggregateSqlMapper.DrillColumn column : drillColumns) {
+            if (column.selected()) {
+                projected.add(column.column());
+            }
+        }
+        projected.addAll(rawShows);
+        List<Integer> order = new ArrayList<>();
+        boolean[] taken = new boolean[projected.size()];
+        for (Object shown : inReturnOrder) {
+            for (int p = 0; p < projected.size(); p++) {
+                if (!taken[p] && projected.get(p) == shown) {
+                    taken[p] = true;
+                    order.add(p);
+                    break;
+                }
+            }
+        }
+        for (int p = 0; p < projected.size(); p++) {
+            if (!taken[p]) {
+                order.add(p);
+            }
+        }
+        return order;
     }
 
     /**

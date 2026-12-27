@@ -1201,6 +1201,7 @@ class ParameterTest {
     /**
      * Tests accessing system properties as parameters in a statement.
      */
+    // the provider side: QueryParameterTest in olap itests/common
     @Test
     @RolapConfig(key = ConfigConstants.RESULT_LIMIT, value = "4321", type = Integer.class)
     @RolapConfig(key = ConfigConstants.NULL_MEMBER_REPRESENTATION, value = "#nix", type = String.class)
