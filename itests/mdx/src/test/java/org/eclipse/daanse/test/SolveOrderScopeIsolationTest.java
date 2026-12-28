@@ -524,7 +524,7 @@ class SolveOrderScopeIsolationTest {
             + "Row #0: 3.07\n"
             + "Row #0: 128,901\n"
             + "Row #0: 41,956\n"
-            + "Row #1: 3\n"
+            + "Row #1: 3.07\n"
             + "Row #1: 128,901\n"
             + "Row #1: 41,956\n"
             + "Row #2: 3.07\n"

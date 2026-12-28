@@ -487,7 +487,7 @@ public final class MappingConnector {
             builder.dimension(usageName(connector), sharedNames.get(connector.getDimension()), u -> usage(u, connector));
             if (connector.getForeignKey() != null) {
                 builder.join(usageName(connector), new UsageJoin(foreignKey(cube, connector.getForeignKey()),
-                        connector.getLevel() == null ? null : connector.getLevel().getName(), connector.getUsagePrefix()));
+                        connector.getLevel() == null ? null : connector.getLevel().getName(), connector.getUsagePrefix(), null));
             }
         }
         // one distinct count per measure group, as SSAS has it (the designer gives each its own group); a mapping
