@@ -47,6 +47,7 @@ import org.eclipse.daanse.olap.api.evaluator.NativeEvaluator;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.NameSegment;
 import org.eclipse.daanse.olap.api.query.component.Expression;
+import org.eclipse.daanse.olap.api.element.Perspective;
 
 public class SpyCatalogReader implements CatalogReader {
 
@@ -230,6 +231,11 @@ public class SpyCatalogReader implements CatalogReader {
 	@Override
 	public List<Cube> getCubes() {
 		return delegate.getCubes();
+	}
+
+	@Override
+	public List<Perspective> getPerspectives() {
+		return delegate.getPerspectives();
 	}
 
 	@Override
