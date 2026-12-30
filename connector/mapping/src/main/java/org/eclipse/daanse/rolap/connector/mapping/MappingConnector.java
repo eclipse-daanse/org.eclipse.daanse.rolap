@@ -118,13 +118,15 @@ public final class MappingConnector {
     private final Map<Dimension, String> sharedNames = new IdentityHashMap<>();
     /**
      * The name a dimension without one of its own is called by, before it is made unique among the shared
-     * dimensions: the usage's, which its unnamed hierarchy is named after. The unique key
-     * ({@link #sharedNames}) may carry apostrophes ("Customers'") and is no name a query would write.
+     * dimensions: the usage's, which its unnamed hierarchy is named after. The unique name ({@link #sharedNames})
+     * may carry a number ("Region 2"), as Analysis Services numbers a second object of one name; a query names the
+     * dimension by its usage, not by it.
      */
     private final Map<Dimension, String> calledBy = new IdentityHashMap<>();
     // the names given so far, compared by content: the identity map above compares its values by identity, which
     // let a third dimension of one name take the second's name (FoodMart: four dimensions named Store Type)
     private final Set<String> usedSharedNames = new HashSet<>();
+    private final List<String> changes = new ArrayList<>();
 
 
     public MappingConnector(Catalog mapping) {
@@ -134,6 +136,11 @@ public final class MappingConnector {
     /** The description of a mapping catalog. */
     public static CatalogDef describe(Catalog mapping) {
         return new MappingConnector(mapping).catalog();
+    }
+
+    /** What the description {@link #catalog()} made holds otherwise than the mapping says it, one line each. */
+    public List<String> changes() {
+        return List.copyOf(changes);
     }
 
     /** The schemas, tables and columns of the mapping as the description's own, met while translating. */
@@ -178,9 +185,16 @@ public final class MappingConnector {
                     // a dimension without a name is called by its usage (RolapDimension.getDimensionName)
                     String name = dimension.getName() != null && !dimension.getName().isBlank() ? dimension.getName()
                             : usageName(connector);
-                    // unique as the model counts names, without regard to case (ModelValidator: TIME and Time clash)
-                    while (!usedSharedNames.add(name.toLowerCase(Locale.ROOT))) {
-                        name = name + "'";
+                    // unique as the model counts names, without regard to case (ModelValidator: TIME and Time clash),
+                    // numbered as Analysis Services numbers them: an apostrophe is a character a dimension's name
+                    // may not carry there
+                    String given = name;
+                    for (int n = 2; !usedSharedNames.add(name.toLowerCase(Locale.ROOT)); n++) {
+                        name = given + " " + n;
+                    }
+                    if (!name.equals(given)) {
+                        changes.add("dimension " + given + ": another dimension of the mapping has the name, this one"
+                                + " is the shared dimension " + name);
                     }
                     calledBy.put(dimension, dimension.getName() != null && !dimension.getName().isBlank()
                             ? dimension.getName() : usageName(connector));

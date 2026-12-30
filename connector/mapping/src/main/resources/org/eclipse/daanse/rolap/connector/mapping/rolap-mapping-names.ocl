@@ -1,0 +1,71 @@
+-- Copyright (c) 2026 Contributors to the Eclipse Foundation.
+--
+-- This program and the accompanying materials are made
+-- available under the terms of the Eclipse Public License 2.0
+-- which is available at https://www.eclipse.org/legal/epl-2.0/
+--
+-- SPDX-License-Identifier: EPL-2.0
+--
+-- Contributors:
+--   Stefan Bischof (bipolis.org) - initial
+
+-- The rules for names of a rolap mapping, as Analysis Services has them.
+-- Class A holds for every catalog; classes B and C are warnings here: B are the rules of the
+-- server profile ssas-multidimensional, which the description validator makes errors when a
+-- catalog names it (tagged value daanse:compatibility).
+import 'https://www.daanse.org/spec/org.eclipse.daanse.rolap.mapping'
+
+package model
+
+context model::AbstractElement
+-- A, error, always: has no name
+-- [MS-SSAS] 2.2.4.2.1.1; AMO Utils.IsSyntacticallyValid (ValueIsRequired)
+inv NameNotBlank: not ((self.oclIsKindOf(model::catalog::Catalog) or self.oclIsKindOf(model::cube::Cube) or self.oclIsKindOf(model::dimension::Dimension) or self.oclIsKindOf(model::dimension::hierarchy::Hierarchy) or self.oclIsKindOf(model::dimension::hierarchy::level::Level) or self.oclIsKindOf(model::cube::measure::BaseMeasure) or self.oclIsKindOf(model::cube::Kpi) or self.oclIsKindOf(model::common::AccessRole) or self.oclIsKindOf(model::cube::action::Action)) or (self.oclIsKindOf(model::dimension::hierarchy::level::CalculatedMember) or self.oclIsKindOf(model::dimension::NamedSet))) or (not self.name.oclIsUndefined() and self.name.trim().size() > 0)
+-- A, error, always: has a blank at its edge; Analysis Services trims it, and between brackets it cannot be seen
+-- [MS-SSAS] note 54, the server trims every string; calculated members and named sets keep their blanks
+inv NameNoEdgeBlank: not (self.oclIsKindOf(model::catalog::Catalog) or self.oclIsKindOf(model::cube::Cube) or self.oclIsKindOf(model::dimension::Dimension) or self.oclIsKindOf(model::dimension::hierarchy::Hierarchy) or self.oclIsKindOf(model::dimension::hierarchy::level::Level) or self.oclIsKindOf(model::cube::measure::BaseMeasure) or self.oclIsKindOf(model::cube::Kpi) or self.oclIsKindOf(model::common::AccessRole) or self.oclIsKindOf(model::cube::action::Action)) or self.name.oclIsUndefined() or self.name = self.name.trim()
+-- A, error, always: has a control character; Analysis Services strikes it from a name
+-- [MS-SSAS] note 54; tab, line feed and carriage return stay
+inv NameNoControlChar: not ((self.oclIsKindOf(model::catalog::Catalog) or self.oclIsKindOf(model::cube::Cube) or self.oclIsKindOf(model::dimension::Dimension) or self.oclIsKindOf(model::dimension::hierarchy::Hierarchy) or self.oclIsKindOf(model::dimension::hierarchy::level::Level) or self.oclIsKindOf(model::cube::measure::BaseMeasure) or self.oclIsKindOf(model::cube::Kpi) or self.oclIsKindOf(model::common::AccessRole) or self.oclIsKindOf(model::cube::action::Action)) or (self.oclIsKindOf(model::dimension::hierarchy::level::CalculatedMember) or self.oclIsKindOf(model::dimension::NamedSet))) or self.name.oclIsUndefined() or not self.name.matches('.*[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F].*')
+-- B, warning, ssas-multidimensional: The 'Name' property is too long; the maximum number of characters is 100.
+-- [MS-SSAS] note 52; AMO NamedComponent.MaxNameLength
+inv NameLength: not (self.oclIsKindOf(model::catalog::Catalog) or self.oclIsKindOf(model::cube::Cube) or self.oclIsKindOf(model::dimension::Dimension) or self.oclIsKindOf(model::dimension::hierarchy::Hierarchy) or self.oclIsKindOf(model::dimension::hierarchy::level::Level) or self.oclIsKindOf(model::cube::measure::BaseMeasure) or self.oclIsKindOf(model::cube::Kpi) or self.oclIsKindOf(model::common::AccessRole) or self.oclIsKindOf(model::cube::action::Action) or self.oclIsKindOf(model::dimension::hierarchy::level::MemberProperty) or self.oclIsKindOf(model::cube::MeasureGroup)) or self.name.oclIsUndefined() or self.name.size() <= 100
+-- B, warning, ssas-multidimensional: The value of the 'Name' property cannot be a reserved string.
+-- [MS-SSAS] note 52; AMO Utils.invalidStrings
+inv NameNoReservedDevice: not (self.oclIsKindOf(model::catalog::Catalog) or self.oclIsKindOf(model::cube::Cube) or self.oclIsKindOf(model::dimension::Dimension) or self.oclIsKindOf(model::dimension::hierarchy::Hierarchy) or self.oclIsKindOf(model::dimension::hierarchy::level::Level) or self.oclIsKindOf(model::cube::measure::BaseMeasure) or self.oclIsKindOf(model::cube::Kpi) or self.oclIsKindOf(model::common::AccessRole) or self.oclIsKindOf(model::cube::action::Action) or self.oclIsKindOf(model::dimension::hierarchy::level::MemberProperty) or self.oclIsKindOf(model::cube::MeasureGroup)) or self.name.oclIsUndefined() or not self.name.toUpper().matches('AUX|CLOCK[$]|CON|NUL|PRN|COM[1-9]|LPT[1-9]')
+-- B, warning, ssas-multidimensional: The 'Name' property cannot contain any of the following characters: . , ; ' ` : / \ * | ? " & % $ ! + = ( ) [ ] { } < >
+-- AMO Utils.invalidChars; an attribute relationship, which a member property is, takes the full set
+inv NameCharsOther: not (self.oclIsKindOf(model::cube::Cube) or self.oclIsKindOf(model::cube::measure::BaseMeasure) or self.oclIsKindOf(model::cube::MeasureGroup) or self.oclIsKindOf(model::cube::Kpi) or self.oclIsKindOf(model::common::AccessRole) or self.oclIsKindOf(model::cube::action::Action) or self.oclIsKindOf(model::dimension::hierarchy::level::MemberProperty)) or self.name.oclIsUndefined() or not self.name.matches('.*[.,;\'`:/\\\\*|?"&%$!+=()\\[\\]{}<>].*')
+-- C, warning, always: has a dot; a client that splits a unique name at its dots reads it wrong
+-- client behaviour
+inv NameHasDot: not (self.oclIsKindOf(model::catalog::Catalog) or self.oclIsKindOf(model::cube::Cube) or self.oclIsKindOf(model::dimension::Dimension) or self.oclIsKindOf(model::dimension::hierarchy::Hierarchy) or self.oclIsKindOf(model::dimension::hierarchy::level::Level) or self.oclIsKindOf(model::cube::measure::BaseMeasure) or self.oclIsKindOf(model::cube::Kpi) or self.oclIsKindOf(model::common::AccessRole) or self.oclIsKindOf(model::cube::action::Action) or self.oclIsKindOf(model::dimension::hierarchy::level::MemberProperty) or self.oclIsKindOf(model::cube::MeasureGroup)) or self.name.oclIsUndefined() or self.name.indexOf('.') = 0
+-- C, warning, always: has a closing bracket, which MDX writes twice
+-- MDX identifiers, Util.quoteMdxIdentifier
+inv NameHasBracket: not (self.oclIsKindOf(model::catalog::Catalog) or self.oclIsKindOf(model::cube::Cube) or self.oclIsKindOf(model::dimension::Dimension) or self.oclIsKindOf(model::dimension::hierarchy::Hierarchy) or self.oclIsKindOf(model::dimension::hierarchy::level::Level) or self.oclIsKindOf(model::cube::measure::BaseMeasure) or self.oclIsKindOf(model::cube::Kpi) or self.oclIsKindOf(model::common::AccessRole) or self.oclIsKindOf(model::cube::action::Action) or self.oclIsKindOf(model::dimension::hierarchy::level::MemberProperty) or self.oclIsKindOf(model::cube::MeasureGroup)) or self.name.oclIsUndefined() or self.name.indexOf(']') = 0
+
+context model::dimension::hierarchy::level::Level
+-- B, warning, ssas-multidimensional: The 'Name' property cannot contain any of the following characters: . , ; ' ` : / \ * | ? " & % $ ! + = [ ] { } < >
+-- AMO Utils.invalidCharsForLevelAndAttribute
+inv NameCharsLevel: self.name.oclIsUndefined() or not self.name.matches('.*[.,;\'`:/\\\\*|?"&%$!+=\\[\\]{}<>].*')
+
+context model::dimension::hierarchy::Hierarchy
+-- B, warning, ssas-multidimensional: The 'Name' property cannot contain any of the following characters: . , ; ' ` : / \ * | ? " & % $ ! + = [ ] { } < >
+-- AMO Utils.GetInvalidChars, a hierarchy as a level; the specification's table forbids the parentheses as for a dimension
+inv NameCharsHierarchy: self.name.oclIsUndefined() or not self.name.matches('.*[.,;\'`:/\\\\*|?"&%$!+=\\[\\]{}<>].*')
+
+context model::dimension::Dimension
+-- B, warning, ssas-multidimensional: The 'Name' property cannot contain any of the following characters: . , ; ' ` : / \ * | ? " & % $ ! + = ( ) [ ] { } < >
+-- AMO Utils.invalidCharsForDimensionAndHierarchy (Dimension, CubeDimension)
+inv NameCharsDimension: self.name.oclIsUndefined() or not self.name.matches('.*[.,;\'`:/\\\\*|?"&%$!+=()\\[\\]{}<>].*')
+
+context model::dimension::DimensionConnector
+-- B, warning, ssas-multidimensional: The name of a usage breaks a rule of Analysis Services for the name of a cube dimension: at most 100 characters, no reserved string, none of the characters . , ; ' ` : / \ * | ? " & % $ ! + = ( ) [ ] { } < >
+-- AMO Utils.IsSyntacticallyValid (CubeDimension)
+inv UsageName: self.overrideDimensionName.oclIsUndefined() or (self.overrideDimensionName.size() <= 100 and not self.overrideDimensionName.toUpper().matches('AUX|CLOCK[$]|CON|NUL|PRN|COM[1-9]|LPT[1-9]') and not self.overrideDimensionName.matches('.*[.,;\'`:/\\\\*|?"&%$!+=()\\[\\]{}<>].*'))
+
+context model::dimension::hierarchy::level::MemberProperty
+-- B, warning, ssas-multidimensional: The value of the 'Name' property cannot be the reserved string of a member rowset column.
+-- AMO Utils.IsSyntacticallyValid (AttributeRelationship)
+inv MemberPropertyNotRowsetColumn: self.name.oclIsUndefined() or not self.name.toUpper().matches('LCID|NAME|DIMENSION_UNIQUE_NAME|HIERARCHY_UNIQUE_NAME|CUSTOM_ROLLUP|IS_DATAMEMBER|LEVEL_NUMBER|MEMBER_VALUE|PARENT_COUNT|PARENT_LEVEL|MEMBER_CAPTION|SKIPPED_LEVELS|UNARY_OPERATOR|ACTION_TYPE|MEMBER_NAME|MEMBER_TYPE|UNIQUE_NAME|MEMBER_UNIQUE_NAME|PARENT_UNIQUE_NAME|[.]|KEY|[(]ALL[)]|ID|CHILDREN_CARDINALITY|LEVEL_UNIQUE_NAME|CUSTOM_ROLLUP_PROPERTIES')
+
+endpackage

@@ -57,6 +57,7 @@ import org.eclipse.daanse.jdbc.datasource.pools.api.ConnectionPool;
 
 import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.findings.FindingException;
+import org.eclipse.daanse.olap.metadata.Olap;
 import org.eclipse.daanse.olap.metadata.model.ElementInfo;
 import org.eclipse.daanse.olap.metadata.model.MetaItem;
 import org.eclipse.daanse.rolap.connector.mapping.MappingConnector;
@@ -550,6 +551,8 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
                 description = mapping != null
                         ? MappingConnector.describe(mapping)
                         : catalogDescriptionSupplier.get();
+                // a catalog that names no compatibility is held to the one the context has in force
+                Olap.requireValidFor(description, getConfig().catalogCompatibility());
             } catch (FindingException e) {
                 throw new OlapRuntimeException(e.getMessage(), e);
             }
