@@ -60,7 +60,7 @@ import org.eclipse.daanse.olap.findings.FindingException;
 import org.eclipse.daanse.olap.metadata.Olap;
 import org.eclipse.daanse.olap.metadata.model.ElementInfo;
 import org.eclipse.daanse.olap.metadata.model.MetaItem;
-import org.eclipse.daanse.rolap.connector.mapping.MappingConnector;
+import org.eclipse.daanse.rolap.connector.mapping.MappingCatalogDescriptionSupplier;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.dialect.api.DialectFactory;
@@ -100,6 +100,7 @@ import org.eclipse.daanse.rolap.core.api.BasicContextOCD;
 import org.eclipse.daanse.rolap.mapping.model.catalog.Catalog;
 import org.eclipse.daanse.rolap.mapping.model.provider.CatalogMappingSupplier;
 import org.eclipse.daanse.sql.guard.api.SqlGuardFactory;
+import org.osgi.annotation.bundle.Requirement;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -114,6 +115,10 @@ import org.eclipse.daanse.olap.api.action.UrlAction;
 
 @Designate(ocd = BasicContextOCD.class, factory = true)
 @Component(service = Context.class, scope = SINGLETON, configurationPid = BASIC_CONTEXT_PID)
+// The requirement Declarative Services derives from the reference is effective:=active, which a resolver passes over by
+// default. Said again for the resolver, it pulls in a provider of descriptions.
+@Requirement(namespace = "osgi.service",
+        filter = "(objectClass=org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier)")
 public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     private static final String ERR_MSG_DIALECT_INIT = "Could not activate context. Error on initialisation of Dialect";
@@ -124,11 +129,8 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     private DialectFactory dialectFactory;
 
-    private CatalogMappingSupplier catalogMappingSupplier;
-
     private volatile Catalog cachedCatalogMapping;
 
-    // a catalog described without a mapping, and the identity it stands for in the pool when its source names none
     private CatalogDescriptionSupplier catalogDescriptionSupplier;
 
     private byte[] supplierInstanceIdentity;
@@ -284,49 +286,41 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
         }
     }
 
+    /**
+     * The catalog this context serves, as a description. The reference keeps the name the deployments configure
+     * ({@code catalogMappingSuppier.target}); a rolap mapping arrives here translated by the mapping connector's
+     * whiteboard, which offers a description supplier with the mapping supplier's properties. A description whose
+     * source names no identity ({@link CatalogDescriptionSupplier#contentSha256()}) is a catalog of its own.
+     */
     @Reference(name = BASIC_CONTEXT_REF_NAME_CATALOG_MAPPING_SUPPLIER, target = UNRESOLVABLE_FILTER)
+    protected void setCatalogDescriptionSupplier(CatalogDescriptionSupplier catalogDescriptionSupplier) {
+        this.catalogDescriptionSupplier = catalogDescriptionSupplier;
+        this.supplierInstanceIdentity = UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
+        forgetCatalog();
+    }
+
+    protected void unsetCatalogDescriptionSupplier(CatalogDescriptionSupplier catalogDescriptionSupplier) {
+        if (this.catalogDescriptionSupplier == catalogDescriptionSupplier) {
+            this.catalogDescriptionSupplier = null;
+            forgetCatalog();
+        }
+    }
+
+    /** Serves the catalog of a mapping, translated by the mapping connector, where no whiteboard does. */
     protected void setCatalogMappingSupplier(CatalogMappingSupplier catalogMappingSupplier) {
-        this.catalogMappingSupplier = catalogMappingSupplier;
+        setCatalogDescriptionSupplier(MappingCatalogDescriptionSupplier.of(catalogMappingSupplier));
+    }
+
+    private void forgetCatalog() {
         this.cachedCatalogMapping = null;
         this.cachedCatalogDescription = null;
         this.cachedContentIdentitySha256 = null;
     }
 
-    protected void unsetCatalogMappingSupplier(CatalogMappingSupplier catalogMappingSupplier) {
-        if (this.catalogMappingSupplier == catalogMappingSupplier) {
-            this.catalogMappingSupplier = null;
-            this.cachedCatalogMapping = null;
-            this.cachedCatalogDescription = null;
-            this.cachedContentIdentitySha256 = null;
-        }
-    }
-
-    /**
-     * Serves a catalog description instead of a mapping: the catalog is bound from it by the tree the common binder
-     * builds. A description whose source names no identity ({@link
-     * org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier#contentSha256()}) is a catalog of its own.
-     */
-    protected void setCatalogDescriptionSupplier(
-            CatalogDescriptionSupplier catalogDescriptionSupplier) {
-        this.catalogDescriptionSupplier = catalogDescriptionSupplier;
-        this.supplierInstanceIdentity = UUID.randomUUID().toString()
-                .getBytes(StandardCharsets.UTF_8);
-        this.cachedCatalogDescription = null;
-        this.cachedContentIdentitySha256 = null;
-    }
-
-    protected void unsetCatalogDescriptionSupplier(
-            CatalogDescriptionSupplier catalogDescriptionSupplier) {
-        if (this.catalogDescriptionSupplier == catalogDescriptionSupplier) {
-            this.catalogDescriptionSupplier = null;
-            this.cachedCatalogDescription = null;
-            this.cachedContentIdentitySha256 = null;
-        }
-    }
-
     @Override
     public Optional<CatalogDescriptionSupplier> getCatalogDescriptionSupplier() {
-        return catalogMappingSupplier == null ? Optional.ofNullable(catalogDescriptionSupplier) : Optional.empty();
+        return catalogDescriptionSupplier instanceof MappingCatalogDescriptionSupplier ? Optional.empty()
+                : Optional.ofNullable(catalogDescriptionSupplier);
     }
 
     @Reference(name = BASIC_CONTEXT_REF_NAME_EXPRESSION_COMPILER_FACTORY)
@@ -541,16 +535,13 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
     public CatalogDef getCatalogDescription() {
         CatalogDef description = cachedCatalogDescription;
         if (description == null) {
-            Catalog mapping = getCatalogMapping();
-            if (mapping == null && catalogDescriptionSupplier == null) {
+            if (catalogDescriptionSupplier == null) {
                 throw new IllegalStateException("the context serves neither a mapping nor a description");
             }
             // a description the model refuses is the engine's runtime error, as a bad catalog is when it binds (the
             // findings depend on nothing, so they know no engine exception)
             try {
-                description = mapping != null
-                        ? MappingConnector.describe(mapping)
-                        : catalogDescriptionSupplier.get();
+                description = catalogDescriptionSupplier.get();
                 // a catalog that names no compatibility is held to the one the context has in force
                 Olap.requireValidFor(description, getConfig().catalogCompatibility());
             } catch (FindingException e) {
@@ -581,8 +572,9 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
 
     @Override
     public Catalog getCatalogMapping() {
-        if (cachedCatalogMapping == null && catalogMappingSupplier != null) {
-            cachedCatalogMapping = catalogMappingSupplier.get();
+        if (cachedCatalogMapping == null
+                && catalogDescriptionSupplier instanceof MappingCatalogDescriptionSupplier translated) {
+            cachedCatalogMapping = translated.mapping().get();
         }
         return cachedCatalogMapping;
     }
@@ -597,11 +589,9 @@ public class BasicContext extends AbstractRolapContext implements RolapContext {
                 if (identity == null) {
                     try (Connection connection = getDataSource().getConnection()) {
                         DatabaseMetaData metaData = connection.getMetaData();
-                        // the identity of the mapping, or of the description's source; a description without one is
-                        // a catalog of its own
-                        byte[] source = catalogMappingSupplier != null ? catalogMappingSupplier.sha256()
-                                : catalogDescriptionSupplier.contentSha256().orElse(supplierInstanceIdentity);
-                        identity = ContentIdentity.sha256(source,
+                        // the identity of the description's source; one without identity is a catalog of its own
+                        identity = ContentIdentity.sha256(
+                                catalogDescriptionSupplier.contentSha256().orElse(supplierInstanceIdentity),
                                 metaData.getURL(), metaData.getUserName(), connection.getCatalog(),
                                 schemaOf(connection));
                         cachedContentIdentitySha256 = identity;
