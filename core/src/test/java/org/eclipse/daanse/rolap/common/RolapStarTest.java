@@ -36,7 +36,7 @@ import org.eclipse.daanse.rolap.common.star.RolapStar.Column;
 import org.eclipse.daanse.rolap.common.binding.Star;
 import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.junit.jupiter.api.Test;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.rolap.common.RolapStatisticsCache;
 
 /**

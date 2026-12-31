@@ -28,7 +28,7 @@ import org.eclipse.daanse.olap.common.ExecutionConfig;
 import org.eclipse.daanse.sql.dialect.api.Dialect;
 import org.eclipse.daanse.sql.model.type.BestFitColumnType;
 import org.eclipse.daanse.sql.dialect.db.common.AnsiDialect;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.rolap.aggregator.DistinctCountAggregator;
 import org.eclipse.daanse.rolap.common.SqlRender;
 import org.eclipse.daanse.rolap.common.sql.QueryRecorder;

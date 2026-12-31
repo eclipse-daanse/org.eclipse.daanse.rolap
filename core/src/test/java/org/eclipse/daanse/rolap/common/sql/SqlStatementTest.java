@@ -43,7 +43,7 @@ import org.eclipse.daanse.olap.api.execution.ExecutionContext;
 import org.eclipse.daanse.olap.api.execution.QueryCanceledException;
 import org.eclipse.daanse.olap.api.execution.QueryTimeoutException;
 import org.eclipse.daanse.olap.api.monitor.EventBus;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.execution.ExecutionImpl;
 import org.eclipse.daanse.olap.execution.AbstractStatement;
 import org.eclipse.daanse.rolap.common.SqlStatement;

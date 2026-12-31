@@ -48,6 +48,7 @@ class DialectConfinementInvariantTest {
         "common/binding/WritebackSupport.java",           // the dialect a writeback view of the bound tree renders in
         "common/binding/SqlCubeBinding.java",             // hands that dialect to the writeback of a bound cube
         "common/catalog/SqlCatalogBinding.java",          // the dialect a catalog's writeback renders in
+        "api/relational/RelationalContext.java",          // declares getDialect(), where the seam gets the dialect
         "core/internal/BasicContext.java",                // dialect creation (DialectFactory)
         // --- the narrow-view adapter itself (permanent) ---
         "common/sqlbuild/QueryBuildContext.java",

@@ -56,8 +56,8 @@ import org.eclipse.daanse.olap.api.monitor.event.SqlStatementEndEvent;
 import org.eclipse.daanse.olap.api.monitor.event.SqlStatementEventCommon;
 import org.eclipse.daanse.olap.api.monitor.event.SqlStatementExecuteEvent;
 import org.eclipse.daanse.olap.api.monitor.event.SqlStatementStartEvent;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
-import org.eclipse.daanse.olap.api.relational.SqlStatementI;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.SqlStatementI;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.rolap.common.util.Counters;
 import org.eclipse.daanse.rolap.common.util.DelegatingInvocationHandler;
@@ -298,7 +298,7 @@ public class SqlStatement implements SqlStatementI {
       if ( guard != null ) {
         guard.markClosed();
       }
-      Util.close( null, statement, null );
+      JdbcResources.close( null, statement, null );
 
       // Now handle this exception.
       throw handle( e );
@@ -351,7 +351,7 @@ public class SqlStatement implements SqlStatementI {
     // its result sets, and closing a connection automatically closes its
     // statements. But let's be conservative and close everything
     // explicitly.
-    SQLException ex = Util.close( resultSet, null, jdbcConnection );
+    SQLException ex = JdbcResources.close( resultSet, null, jdbcConnection );
     resultSet = null;
     jdbcConnection = null;
 

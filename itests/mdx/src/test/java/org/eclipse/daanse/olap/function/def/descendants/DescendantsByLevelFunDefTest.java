@@ -24,7 +24,7 @@ import static org.eclipse.daanse.rolap.testkit.assertions.MdxAssert.assertThatEx
 import javax.sql.DataSource;
 
 import org.eclipse.daanse.olap.api.Context;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.rolap.mapping.instance.emf.complex.foodmart.FoodmartTestInstance;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Disabled;

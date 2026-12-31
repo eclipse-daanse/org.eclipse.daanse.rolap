@@ -59,7 +59,7 @@ import org.eclipse.daanse.olap.spi.SegmentBody;
 import org.eclipse.daanse.olap.spi.SegmentHeader;
 import org.eclipse.daanse.olap.spi.SegmentIdentity;
 import  org.eclipse.daanse.olap.util.Pair;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.rolap.common.RolapAggregationManager;
 import org.eclipse.daanse.olap.api.element.Member;
 import org.eclipse.daanse.olap.provider.api.spi.CellQuery;

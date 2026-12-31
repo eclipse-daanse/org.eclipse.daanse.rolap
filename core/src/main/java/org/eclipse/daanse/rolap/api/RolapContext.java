@@ -17,7 +17,7 @@ import java.util.Optional;
 
 import org.eclipse.daanse.jdbc.datasource.pools.api.ConnectionPool;
 import org.eclipse.daanse.olap.api.connection.Connection;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.metadata.CatalogDescriptionSupplier;
 import org.eclipse.daanse.olap.metadata.model.CatalogDef;
 import org.eclipse.daanse.rolap.api.aggmatch.AggregationMatchRulesSupplier;
@@ -56,8 +56,8 @@ public interface RolapContext extends RelationalContext<Connection> {
 	/**
 	 * The pool the context draws its JDBC connections from.
 	 * <p>
-	 * Declared here and deliberately not on {@link RelationalContext}: the olap
-	 * api names the data source only, while {@link ConnectionPool} is a type of
+	 * Declared here and deliberately not on {@link RelationalContext}: that
+	 * one names the data source only, while {@link ConnectionPool} is a type of
 	 * the pool implementation. Callers that only need to open a connection keep
 	 * using {@link RelationalContext#getDataSource()},
 	 * which already returns the pool's own DataSource. This getter is for the ones

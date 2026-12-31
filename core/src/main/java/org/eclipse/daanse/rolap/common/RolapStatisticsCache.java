@@ -48,7 +48,7 @@ import org.eclipse.daanse.sql.statement.api.model.TableAlias;
 import org.eclipse.daanse.rolap.sql.SqlStatisticsProviderNew;
 
 import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
