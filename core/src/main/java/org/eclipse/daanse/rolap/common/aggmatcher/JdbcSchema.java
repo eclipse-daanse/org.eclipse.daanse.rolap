@@ -27,6 +27,7 @@ package org.eclipse.daanse.rolap.common.aggmatcher;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.sql.JDBCType;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.text.MessageFormat;
@@ -694,7 +695,9 @@ public class JdbcSchema {
             this.modelTable = modelTable;
 
             for (PhysicalColumnDef described : list) {
-                String typeName = described.sqlType().orElse(null);
+                // a column that names no SQL type is of the standard type of its kind
+                String typeName = described.sqlType().orElseGet(() -> described.type() == null ? null
+                        : JDBCType.valueOf(jdbcTypeOf(described.type())).getName());
                 // a description that names no JDBC code -- one built in code, or from a model that speaks of value
                 // kinds only (the MS connector) -- is typed by its kind, else a numeric column read as none
                 int type = described.jdbcType().orElseGet(() -> jdbcTypeOf(described.type()));
