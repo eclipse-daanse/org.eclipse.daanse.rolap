@@ -36,7 +36,7 @@ import org.eclipse.daanse.olap.api.exception.OlapRuntimeException;
 import org.eclipse.daanse.olap.api.formatter.CellFormatter;
 import org.eclipse.daanse.olap.api.formatter.MemberFormatter;
 import org.eclipse.daanse.olap.api.formatter.MemberPropertyFormatter;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.core.AbstractBasicContext;
 import org.eclipse.daanse.olap.element.db.DatabaseColumnImpl;
 import org.eclipse.daanse.olap.element.db.DatabaseSchemaImpl;

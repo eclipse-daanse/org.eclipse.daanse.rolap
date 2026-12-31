@@ -41,7 +41,7 @@ import org.eclipse.daanse.olap.metadata.relational.RelationalSource;
 import org.eclipse.daanse.rolap.mapping.model.database.source.SqlStatement;
 import org.eclipse.daanse.rolap.testkit.junit.api.RolapContextTest;
 import org.junit.jupiter.api.Test;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.rolap.common.RolapStatisticsCache;
 
 /**

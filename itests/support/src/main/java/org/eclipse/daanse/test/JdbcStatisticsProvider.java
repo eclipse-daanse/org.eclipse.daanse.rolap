@@ -31,8 +31,8 @@ import java.sql.SQLException;
 
 import org.eclipse.daanse.olap.api.Context;
 import org.eclipse.daanse.olap.api.execution.Execution;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
-import org.eclipse.daanse.olap.common.Util;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.common.JdbcResources;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -89,7 +89,7 @@ public class JdbcStatisticsProvider implements StatisticsProvider {
             }
             return -1;
         } finally {
-            Util.close(resultSet, null, connection);
+            JdbcResources.close(resultSet, null, connection);
         }
     }
 
@@ -144,7 +144,7 @@ public class JdbcStatisticsProvider implements StatisticsProvider {
             }
             return -1;
         } finally {
-            Util.close(resultSet, null, connection);
+            JdbcResources.close(resultSet, null, connection);
         }
     }
 }

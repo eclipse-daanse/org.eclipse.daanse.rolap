@@ -59,7 +59,7 @@ import org.eclipse.daanse.olap.api.execution.ExecutionContext;
 import org.eclipse.daanse.olap.api.execution.ExecutionMetadata;
 import org.eclipse.daanse.olap.api.function.FunctionDefinition;
 import org.eclipse.daanse.olap.api.query.component.Expression;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.olap.common.Util;
 import org.eclipse.daanse.olap.element.db.DatabaseSchemaImpl;
 import org.eclipse.daanse.olap.element.db.DatabaseTableImpl;

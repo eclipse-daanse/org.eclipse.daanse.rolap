@@ -41,7 +41,7 @@ import org.eclipse.daanse.rolap.common.RolapUtil;
 import org.eclipse.daanse.rolap.common.agg.SegmentCacheManager;
 import org.eclipse.daanse.rolap.common.catalog.SqlCatalog;
 import org.eclipse.daanse.rolap.mapping.model.database.source.RelationalSource;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 import org.eclipse.daanse.rolap.common.RolapStatisticsCache;
 
 /**

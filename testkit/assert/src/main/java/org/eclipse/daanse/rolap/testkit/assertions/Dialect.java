@@ -13,7 +13,7 @@
 package org.eclipse.daanse.rolap.testkit.assertions;
 
 import org.eclipse.daanse.olap.api.connection.Connection;
-import org.eclipse.daanse.olap.api.relational.RelationalContext;
+import org.eclipse.daanse.rolap.api.relational.RelationalContext;
 
 /**
  * SQL dialect lookup for a connection - replaces the legacy {@code TestUtil.getDialect}.
